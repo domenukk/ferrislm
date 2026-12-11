@@ -22,6 +22,7 @@ EXPECTED_RELEASE_VERSION = "0.2.2"
 EXPECTED_RELEASE_DATE = "2026-12-11"
 EXPECTED_RUST_CHANNEL = "1.100.0"
 FORBIDDEN_INTERNAL_BUILD_PREFIX = "bl" + "aze-"
+FORBIDDEN_LEGACY_REPO_SLUG = "edge" + "0-rs"
 
 WORKFLOW_REL_PATHS: tuple[str, ...] = (
     ".github/workflows/ci.yml",
@@ -359,6 +360,23 @@ class TestReleaseWorkflowsAndArtifacts(unittest.TestCase):
         self.assertNotIn(FORBIDDEN_INTERNAL_BUILD_PREFIX, applets_rg)
         for bazel_dir in ("bazel-out", "bazel-bin", "bazel-testlogs"):
             self.assertIn(f'"{bazel_dir}"', applets_rg)
+
+    def test_pages_workflow_and_repository_urls_target_ferrislm(self) -> None:
+        pages_text = (REPO_ROOT / ".github/workflows/pages.yml").read_text(encoding="utf-8")
+        self.assertIn("uses: actions/configure-pages@v5", pages_text)
+        self.assertIn("--base-href", pages_text)
+        self.assertIn("steps.pages.outputs.base_path", pages_text)
+        self.assertIn("scripts/pack_web.py", pages_text)
+
+        cargo_data = tomllib.loads((REPO_ROOT / "Cargo.toml").read_text(encoding="utf-8"))
+        self.assertEqual(
+            cargo_data["workspace"]["package"]["repository"],
+            "https://github.com/domenukk/ferrislm",
+        )
+        landing_html = (REPO_ROOT / "landing/index.html").read_text(encoding="utf-8")
+        self.assertIn("https://github.com/domenukk/ferrislm", landing_html)
+        self.assertNotIn("ferrisLM-AI/ferrisLM", landing_html)
+        self.assertNotIn(FORBIDDEN_LEGACY_REPO_SLUG, landing_html.lower())
 
 
 if __name__ == "__main__":

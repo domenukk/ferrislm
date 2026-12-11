@@ -77,8 +77,9 @@ const LCG_MUL: u64 = 6_364_136_223_846_793_005;
 const LCG_INC: u64 = 1_442_695_040_888_963_407;
 
 fn ensure_crypto_provider() {
-    match rustls::crypto::CryptoProvider::install_default(rustls::crypto::ring::default_provider())
-    {
+    match rustls::crypto::CryptoProvider::install_default(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ) {
         Ok(()) => tracing::debug!("installed rustls crypto provider"),
         Err(err) => tracing::trace!(error = ?err, "rustls crypto provider already installed"),
     }

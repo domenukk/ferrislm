@@ -46,8 +46,9 @@ impl DetRng {
 }
 
 pub(super) fn ensure_crypto() {
-    match rustls::crypto::CryptoProvider::install_default(rustls::crypto::ring::default_provider())
-    {
+    match rustls::crypto::CryptoProvider::install_default(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ) {
         Ok(()) => {}
         Err(err) => tracing::trace!(error = ?err, "rustls provider already set"),
     }

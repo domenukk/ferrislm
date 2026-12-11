@@ -143,10 +143,10 @@ class _HermeticLocalCloneCoordinator extends SshVaultFfiDispatchCoordinator {
     required bool isWeb,
     required bool isMobile,
   }) {
-    if (rawUrl == 'git@github.com:ferrisLM-AI/ferrisLM.git' ||
-        rawUrl == 'https://github.com/ferrisLM-AI/web-repo.git') {
+    if (rawUrl == 'git@github.com:domenukk/ferrislm.git' ||
+        rawUrl == 'https://github.com/domenukk/web-repo.git') {
       final String repoName =
-          rawUrl.contains('web-repo') ? 'web-repo' : 'ferrisLM';
+          rawUrl.contains('web-repo') ? 'web-repo' : 'ferrislm';
       final Directory repoDir = Directory('${sourceRoot.path}/$repoName')
         ..createSync(recursive: true);
       File('${repoDir.path}/README.md')
@@ -222,23 +222,23 @@ void main() {
       expect(generated.publicKeyOpenSsh, startsWith('ssh-ed25519 '));
       expect(generated.fingerprintSha256, startsWith('SHA256:'));
       expect(
-        find.textContaining('Ready to clone "ferrisLM"'),
+        find.textContaining('Ready to clone "ferrislm"'),
         findsOneWidget,
       );
 
-      // 2. Execute in-app `jj git clone git@github.com:ferrisLM-AI/ferrisLM.git`
+      // 2. Execute in-app `jj git clone git@github.com:domenukk/ferrislm.git`
       await tester.tap(find.byKey(const Key('ssh_execute_clone_button')));
       await tester.pumpAndSettle();
 
       expect(
-        vault.clonedRepositoryFiles.containsKey('ferrisLM/README.md'),
+        vault.clonedRepositoryFiles.containsKey('ferrislm/README.md'),
         isTrue,
       );
 
-      // 3. Also test HTTPS Smart-Git clone (`https://github.com/ferrisLM-AI/web-repo.git`)
+      // 3. Also test HTTPS Smart-Git clone (`https://github.com/domenukk/web-repo.git`)
       await tester.enterText(
         find.byKey(const Key('ssh_clone_url_preview_field')),
-        'https://github.com/ferrisLM-AI/web-repo.git',
+        'https://github.com/domenukk/web-repo.git',
       );
       await tester.pumpAndSettle();
       expect(

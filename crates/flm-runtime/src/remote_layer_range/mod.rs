@@ -177,7 +177,7 @@ impl RemoteLayerRangeDevice {
             }
         };
         match rustls::crypto::CryptoProvider::install_default(
-            rustls::crypto::ring::default_provider(),
+            rustls::crypto::aws_lc_rs::default_provider(),
         ) {
             Ok(()) => {
                 tracing::debug!(

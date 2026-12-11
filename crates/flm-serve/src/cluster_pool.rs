@@ -287,8 +287,9 @@ struct PeerStatsProbeDto {
 
 /// Ensures the process-wide `rustls` ring `CryptoProvider` is installed before constructing a `reqwest::Client`.
 pub fn ensure_rustls_crypto_provider() {
-    match rustls::crypto::CryptoProvider::install_default(rustls::crypto::ring::default_provider())
-    {
+    match rustls::crypto::CryptoProvider::install_default(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ) {
         Ok(()) => {
             tracing::debug!("Installed rustls default ring crypto provider for cluster client");
         }

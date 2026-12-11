@@ -127,13 +127,13 @@ fn test_git_clone_and_jj_git_clone_into_workspace_vfs() -> Result<(), Box<dyn st
     let mut env = BoxEnv::new("/workspace").with_external_handler(handler);
 
     vfs.register_http_response(
-        "https://github.com/ferrisLM-AI/starter-template",
+        "https://github.com/domenukk/starter-template",
         br##"{"README.md":"# Starter Template\n","src/main.rs":"fn main() {}\n"}"##.to_vec(),
     )?;
 
     // 1. Clone via `git clone <url>` in shell pipeline
     let git_clone = execute_pipeline(
-        "git clone https://github.com/ferrisLM-AI/starter-template",
+        "git clone https://github.com/domenukk/starter-template",
         vfs.as_ref(),
         &mut env,
     )?;
@@ -144,7 +144,7 @@ fn test_git_clone_and_jj_git_clone_into_workspace_vfs() -> Result<(), Box<dyn st
 
     // 2. Clone via `jj git clone <url> <dest>` in shell pipeline
     let jj_clone = execute_pipeline(
-        "jj git clone https://github.com/ferrisLM-AI/starter-template custom-dir",
+        "jj git clone https://github.com/domenukk/starter-template custom-dir",
         vfs.as_ref(),
         &mut env,
     )?;
@@ -153,7 +153,7 @@ fn test_git_clone_and_jj_git_clone_into_workspace_vfs() -> Result<(), Box<dyn st
 
     // 3. Direct `clone_repository_into_vfs` API verification
     let summary = clone_repository_into_vfs(
-        "https://github.com/ferrisLM-AI/starter-template",
+        "https://github.com/domenukk/starter-template",
         "/workspace/direct-clone",
         Some("develop"),
         vfs.clone(),

@@ -376,7 +376,7 @@ async fn fetch_pinned_probe_metadata_json(
     const MAX_PROBE_BODY_BYTES: usize = 2 * 1024 * 1024;
     use futures::StreamExt as _;
 
-    if let Err(err) = rustls::crypto::ring::default_provider().install_default() {
+    if let Err(err) = rustls::crypto::aws_lc_rs::default_provider().install_default() {
         tracing::trace!(error = ?err, "rustls default crypto provider already installed");
     }
     let mut builder = reqwest::Client::builder()

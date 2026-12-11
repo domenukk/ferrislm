@@ -165,7 +165,7 @@ String _buildShellPreview() => jsonEncode(<String, Object?>{
         ToolVisualizationJson.kindKey: ToolVisualizationJson.kindShellCommand,
         ToolVisualizationJson.command:
             'cargo test -p flm-engine --test slot_residency -- --test-threads=2',
-        ToolVisualizationJson.cwd: '/workspace/edge0-rs',
+        ToolVisualizationJson.cwd: '/workspace/ferrislm',
         ToolVisualizationJson.exitCode: 0,
         ToolVisualizationJson.stdout:
             'running 4 tests\ntest verify_slot_admission ... ok\ntest result: ok. 4 passed; 0 failed; finished in 0.42s',

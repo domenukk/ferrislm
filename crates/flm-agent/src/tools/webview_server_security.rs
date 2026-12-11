@@ -84,7 +84,7 @@ pub(crate) fn generate_server_csrf_token() -> Result<String, CsrfTokenError> {
     let mut raw = [0_u8; LOOPBACK_CSRF_TOKEN_BYTES];
     #[cfg(not(target_arch = "wasm32"))]
     {
-        if let Err(err) = rustls::crypto::ring::default_provider()
+        if let Err(err) = rustls::crypto::aws_lc_rs::default_provider()
             .secure_random
             .fill(&mut raw)
         {

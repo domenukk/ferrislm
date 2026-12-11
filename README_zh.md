@@ -52,8 +52,8 @@
 需要 **Rust 1.100+**（[`rust-toolchain.toml`](./rust-toolchain.toml)）。
 
 ```bash
-git clone https://github.com/ferrisLM-AI/ferrisLM.git
-cd ferrisLM
+git clone https://github.com/domenukk/ferrislm.git
+cd ferrislm
 
 cargo build --release --bin flm
 export PATH="$PWD/target/release:$PATH"

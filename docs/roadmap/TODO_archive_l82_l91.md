@@ -1,4 +1,4 @@
-# edge0-rs Archived Completed Tracks (L76.D–F, L82, L83.B–C/E–H, L84.A–F/H/J, L85.A–E, L87, L88.A/C, L90, L91)
+# ferrislm Archived Completed Tracks (L76.D–F, L82, L83.B–C/E–H, L84.A–F/H/J, L85.A–E, L87, L88.A/C, L90, L91)
 
 > Archived from [`TODO.md`](../../TODO.md) on 2026-09-22 after 10-Gate verification (`todo_verifier` & codebase audit).
 

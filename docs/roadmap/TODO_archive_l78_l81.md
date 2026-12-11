@@ -1,4 +1,4 @@
-# edge0-rs Archived Completed Tracks (L78 — L81, L76.D.1, L82.A–B)
+# ferrislm Archived Completed Tracks (L78 — L81, L76.D.1, L82.A–B)
 
 > Archived verbatim from `TODO.md` on 2026-09-21 after 10-Gate verification.
 

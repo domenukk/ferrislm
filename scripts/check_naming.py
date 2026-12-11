@@ -45,11 +45,9 @@ def main():
         
         # HuggingFace/MLX benchmark comparisons and Edge0/ model namespace
         re.compile(r'huggingface\.co.*/edge0', re.IGNORECASE),
-        re.compile(r'github\.com.*/edge0', re.IGNORECASE),
-        re.compile(r'edge0-rs', re.IGNORECASE),
+        re.compile(r'github\.com.*/edge0(?!/|-rs\b)', re.IGNORECASE),
         re.compile(r'Edge0\s*(?:145B|120B|35B|8B|9B)', re.IGNORECASE),
         re.compile(r'Edge0(?:Medium|Large)\d+B', re.IGNORECASE),
-        re.compile(r'edge0-ui-visual-audits', re.IGNORECASE),
         re.compile(r'"Edge0"'),
         re.compile(r'"edge0"'),
         re.compile(r"'Edge0'"),

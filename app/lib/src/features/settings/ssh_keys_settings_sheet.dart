@@ -68,7 +68,7 @@ class _SshKeysSettingsSheetState extends ConsumerState<SshKeysSettingsSheet> {
   );
   final TextEditingController _privateKeyController = TextEditingController();
   final TextEditingController _cloneUrlController = TextEditingController(
-    text: 'git@github.com:ferrisLM-AI/ferrisLM.git',
+    text: 'git@github.com:domenukk/ferrislm.git',
   );
 
   String? _statusBannerText;

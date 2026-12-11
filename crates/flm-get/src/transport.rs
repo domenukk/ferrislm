@@ -323,7 +323,7 @@ impl ReqwestHubTransport {
         );
         if ::rustls::crypto::CryptoProvider::get_default().is_none()
             && let Err(already_installed) =
-                ::rustls::crypto::ring::default_provider().install_default()
+                ::rustls::crypto::aws_lc_rs::default_provider().install_default()
         {
             tracing::trace!(
                 ?already_installed,
@@ -399,7 +399,7 @@ impl ReqwestHubTransport {
     pub fn build_no_redirect_tls_client(connect_timeout: Duration) -> reqwest::Client {
         if ::rustls::crypto::CryptoProvider::get_default().is_none()
             && let Err(already_installed) =
-                ::rustls::crypto::ring::default_provider().install_default()
+                ::rustls::crypto::aws_lc_rs::default_provider().install_default()
         {
             tracing::trace!(
                 ?already_installed,

@@ -94,7 +94,7 @@ void main() {
           id: 'req-shell-01',
           toolName: 'run_command',
           formattedArgs:
-              '{"command": "cargo test --workspace -- --test-threads=2", "cwd": "/workspace/edge0-rs"}',
+              '{"command": "cargo test --workspace -- --test-threads=2", "cwd": "/workspace/ferrislm"}',
           provenanceTurnId: 'turn-42',
         ),
         similarCount: 3,
@@ -116,7 +116,7 @@ void main() {
           ShellCommandCard(
             result: ShellCommandVisualization(
               command: 'cargo test -p flm-agent -- --test-threads=2',
-              cwd: '/workspace/edge0-rs',
+              cwd: '/workspace/ferrislm',
               exitCode: 0,
               stdout:
                   'running 14 tests\ntest tools::fs::ledger::tests::tracks_sha256_provenance ... ok\ntest result: ok. 14 passed; 0 failed',
@@ -129,7 +129,7 @@ void main() {
           ShellCommandCard(
             result: ShellCommandVisualization(
               command: 'python3 scripts/lint_hygiene.py --strict',
-              cwd: '/workspace/edge0-rs',
+              cwd: '/workspace/ferrislm',
               exitCode: 1,
               stdout: 'Scanning 182 files across workspace...',
               stderr:

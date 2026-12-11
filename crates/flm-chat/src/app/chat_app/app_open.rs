@@ -140,7 +140,7 @@ impl ChatApp {
         backend: Arc<dyn InferenceBackend>,
     ) -> Result<Self, ChatError> {
         if ::rustls::crypto::CryptoProvider::get_default().is_none()
-            && let Err(err) = ::rustls::crypto::ring::default_provider().install_default()
+            && let Err(err) = ::rustls::crypto::aws_lc_rs::default_provider().install_default()
         {
             tracing::debug!(error = ?err, "Rustls ring CryptoProvider was already installed");
         }

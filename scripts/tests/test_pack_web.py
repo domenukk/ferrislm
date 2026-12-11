@@ -169,6 +169,30 @@ class TestPackWebExternalOutDir(unittest.TestCase):
                 "Redundant typo alias DYNAMIC_BASE_BASE_HREF must be removed from pack_web.py",
             )
 
+    def test_explicit_ferrislm_pages_base_href_preserves_static_base_tag(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_repo, tempfile.TemporaryDirectory() as raw_ext:
+            repo_root = Path(raw_repo).resolve()
+            _populate_fake_repo(repo_root)
+            (repo_root / "app" / "build" / "web" / "index.html").write_text(
+                '<!DOCTYPE html><html><head><base href="/ferrislm/app/"></head><body>App</body></html>',
+                encoding="utf-8",
+            )
+            out_dir = Path(raw_ext).resolve() / "_site"
+
+            stdout_buf = io.StringIO()
+            with redirect_stdout(stdout_buf):
+                pw.assemble_dist_bundle(
+                    repo_root=repo_root,
+                    out_dir=out_dir,
+                    base_href="/ferrislm/app/",
+                    create_zip=False,
+                )
+
+            app_html = (out_dir / "app" / "index.html").read_text(encoding="utf-8")
+            self.assertIn('<base href="/ferrislm/app/">', app_html)
+            self.assertNotIn(pw.DYNAMIC_BASE_HREF_SNIPPET, app_html)
+            self.assertTrue((out_dir / ".nojekyll").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -22,6 +22,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
       - name: Install Rust toolchain & wasm32 target
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -34,6 +38,11 @@ jobs:
       - name: Install binaryen (wasm-opt)
         run: sudo apt-get update && sudo apt-get install -y binaryen
 
+      - name: Cache Rust wasm32 dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: pages-wasm32
+
       - name: Setup Flutter SDK
         uses: subosito/flutter-action@v2
         with:
@@ -41,9 +50,12 @@ jobs:
           cache: true
 
       - name: Build & Package GitHub Pages Site (_site/) via scripts/pack_web.py
+        env:
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
         run: |
           cd app && flutter pub get && cd ..
-          python3 scripts/pack_web.py --out-dir _site --no-zip
+          APP_BASE_HREF="${PAGES_BASE_PATH%/}/app/"
+          python3 scripts/pack_web.py --out-dir _site --no-zip --base-href "${APP_BASE_HREF}"
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

@@ -284,8 +284,9 @@ async fn test_sec05_ws_and_non_stream_strip_thinking_when_disabled() {
 
 #[tokio::test]
 async fn test_egress_blocked_domains_enforced_in_host_allowlist_and_http_tools() {
-    match rustls::crypto::CryptoProvider::install_default(rustls::crypto::ring::default_provider())
-    {
+    match rustls::crypto::CryptoProvider::install_default(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ) {
         Ok(()) => {
             tracing::debug!("Installed rustls default ring crypto provider");
         }

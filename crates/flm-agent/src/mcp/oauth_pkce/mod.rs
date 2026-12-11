@@ -135,7 +135,7 @@ impl PkceChallengePair {
 fn fill_os_csprng(buf: &mut [u8]) {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        if let Err(err) = rustls::crypto::ring::default_provider()
+        if let Err(err) = rustls::crypto::aws_lc_rs::default_provider()
             .secure_random
             .fill(buf)
         {

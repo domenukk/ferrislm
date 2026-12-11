@@ -33,7 +33,7 @@ void main() {
             stateLabel: 'running',
             headline: 'cargo check -p flm-agent',
             scriptDescription: 'cargo check --all-targets',
-            cwd: '/workspace/edge0-rs',
+            cwd: '/workspace/ferrislm',
             ramUsedBytes: 67108864,
           ),
         ],
@@ -88,7 +88,7 @@ void main() {
       // Headline is primary title; subtitle has scriptDescription, cwd, and formatted RAM
       expect(find.text('cargo check -p flm-agent'), findsOneWidget);
       expect(
-        find.text('cargo check --all-targets • /workspace/edge0-rs • 64.0 MB'),
+        find.text('cargo check --all-targets • /workspace/ferrislm • 64.0 MB'),
         findsOneWidget,
       );
 

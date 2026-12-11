@@ -130,7 +130,7 @@ async fn gate_r_wire_pr_checkout_rejects_unconfigured_offline_deadbeef_stub() ->
     let res = execute_pr_checkout(&PrCliArgs {
         subcommand: None,
         number: Some(42),
-        repo: "ferrisLM-AI/ferrisLM".to_owned(),
+        repo: "domenukk/ferrislm".to_owned(),
         worktree_dir: Some(ws.path().join("pr42")),
         api_base: None,
         source_repo: Some(ws.path().to_path_buf()),

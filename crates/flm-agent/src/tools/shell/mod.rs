@@ -129,7 +129,7 @@ pub struct ShellResult<'a> {
 fn generate_unique_shell_turn_id() -> String {
     let mut bytes = [0_u8; 12];
     #[cfg(not(target_arch = "wasm32"))]
-    if let Err(err) = rustls::crypto::ring::default_provider()
+    if let Err(err) = rustls::crypto::aws_lc_rs::default_provider()
         .secure_random
         .fill(&mut bytes)
     {

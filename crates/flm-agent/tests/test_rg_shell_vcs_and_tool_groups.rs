@@ -564,10 +564,10 @@ fn test_git_wrapper_over_jj_checkout_commit_diff_merge_reflog_revert_and_clone()
 
     // 8. `git clone` / `jj git clone` inside `FlmBoxEngine` from a registered HTTP manifest
     engine.vfs().register_http_response(
-        "https://github.com/ferrisLM-AI/mini-lib",
+        "https://github.com/domenukk/mini-lib",
         br#"{"Cargo.toml":"[package]\nname = \"mini-lib\"\n","src/lib.rs":"pub fn mini() -> u8 { 7 }\n"}"#.to_vec(),
     )?;
-    let clone_cmd = engine.exec("git clone https://github.com/ferrisLM-AI/mini-lib")?;
+    let clone_cmd = engine.exec("git clone https://github.com/domenukk/mini-lib")?;
     assert_eq!(clone_cmd.exit_code, Some(0));
     assert!(engine.vfs().exists("/workspace/mini-lib/Cargo.toml"));
     assert!(engine.vfs().exists("/workspace/mini-lib/src/lib.rs"));

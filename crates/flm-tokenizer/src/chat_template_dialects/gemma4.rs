@@ -1075,6 +1075,10 @@ mod tests {
 
     #[test]
     fn continues_multi_step_tool_loop_without_spurious_turn_breaks() {
+        const EXPECTED_TAIL: &str = concat!(
+            "<|tool_response>response:write_file{",
+            "ok:true}<tool_response|>"
+        );
         let msgs = vec![
             ChatMessage::user("Fix calc.py"),
             ChatMessage::new(
@@ -1103,7 +1107,7 @@ mod tests {
             "unexpected multi-step transition: {rendered}"
         );
         assert!(
-            rendered.ends_with("<|tool_response>response:write_file{ok:true}<tool_response|>"),
+            rendered.ends_with(EXPECTED_TAIL),
             "unexpected tail: {rendered}"
         );
     }

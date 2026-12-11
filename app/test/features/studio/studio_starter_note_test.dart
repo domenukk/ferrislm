@@ -92,7 +92,7 @@ void main() {
       () async {
         const StudioSnapshot expectedSnapshot = StudioSnapshot(
           workspaceRoot: '/workspace',
-          activeCwd: '/workspace/edge0-rs',
+          activeCwd: '/workspace/ferrislm',
           terminalBlocks: <WireTerminalCommandBlock>[],
           scrollback: '',
         );
@@ -128,10 +128,10 @@ void main() {
             await notifier.refreshWorkspaceSnapshot();
 
         expect(refreshed, isNotNull);
-        expect(refreshed!.activeCwd, '/workspace/edge0-rs');
+        expect(refreshed!.activeCwd, '/workspace/ferrislm');
         expect(
           notifier.state.workspaceSnapshot?.activeCwd,
-          '/workspace/edge0-rs',
+          '/workspace/ferrislm',
         );
         expect(notifier.state.workspaceSnapshotError, isNull);
 
@@ -141,7 +141,7 @@ void main() {
         );
         expect(
           note,
-          contains('- **Active Directory**: `/workspace/edge0-rs`\n'),
+          contains('- **Active Directory**: `/workspace/ferrislm`\n'),
         );
       },
     );

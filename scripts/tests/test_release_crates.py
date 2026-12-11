@@ -38,7 +38,7 @@ EXPECTED_BOUNDED_JOBS = "2"
 AMBIENT_UNBOUNDED_JOBS = "64"
 
 
-SYNTHETIC_REPOSITORY_URL = "https://github.com/ferrisLM-AI/ferrisLM"
+SYNTHETIC_REPOSITORY_URL = "https://github.com/domenukk/ferrislm"
 DISTINCT_HOMEPAGE_URL = "https://ferrislm.dev"
 
 
@@ -620,7 +620,7 @@ def test_verify_packages_wave0_never_injects_sibling_local_patches(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    repo = tmp_path / "edge0-rs"
+    repo = tmp_path / "ferrislm"
     pkg_dir = repo / "target" / "package"
     pkg_dir.mkdir(parents=True)
     sibling = tmp_path / "agy-bridge" / "crates" / "agy-bridge"
@@ -690,7 +690,7 @@ def test_publish_waves_dry_run_forwards_prior_wave_patches_and_restores_lockfile
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    repo = tmp_path / "edge0-rs"
+    repo = tmp_path / "ferrislm"
     repo.mkdir(parents=True)
     sibling = tmp_path / "agy-bridge" / "crates" / "agy-bridge"
     sibling.mkdir(parents=True)

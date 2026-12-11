@@ -75,9 +75,9 @@ const SHARD_2_NAME: &str = "model-00002-of-00002.safetensors";
 const MODEL_SUBDIR: &str = "flm-test-20m";
 
 fn install_rustls() {
-    if let Err(err) =
-        rustls::crypto::CryptoProvider::install_default(rustls::crypto::ring::default_provider())
-    {
+    if let Err(err) = rustls::crypto::CryptoProvider::install_default(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ) {
         tracing::trace!(error = ?err, "rustls ring provider already installed");
     }
 }

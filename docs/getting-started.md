@@ -13,8 +13,8 @@ This guide gets you running `ferrisLM` (`flm`) locally in a few minutes — via 
 Build the `flm` binary in release mode:
 
 ```bash
-git clone https://github.com/ferrisLM-AI/ferrisLM.git
-cd ferrisLM
+git clone https://github.com/domenukk/ferrislm.git
+cd ferrislm
 
 cargo build --release --bin flm
 export PATH="$PWD/target/release:$PATH"

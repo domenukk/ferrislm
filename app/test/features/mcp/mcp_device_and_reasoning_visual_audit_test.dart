@@ -194,7 +194,7 @@ final List<McpRpcLogEntry> _sampleTrafficLogs = <McpRpcLogEntry>[
     serverId: 'memory-mfs',
     method: 'tools/call -> result',
     jsonPayload:
-        '{"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": "Found 3 matching entries in /projects/edge0-ui-visual-audits.md"}]}}',
+        '{"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": "Found 3 matching entries in /projects/ferrislm-ui-visual-audits.md"}]}}',
     latencyMs: 34,
   ),
   McpRpcLogEntry(

@@ -277,7 +277,7 @@ struct ApiClient {
 
 impl ApiClient {
     fn new(addr: SocketAddr) -> TestResult<Self> {
-        if rustls::crypto::ring::default_provider()
+        if rustls::crypto::aws_lc_rs::default_provider()
             .install_default()
             .is_err()
         {

@@ -15,7 +15,7 @@ edition = "2024"
 rust-version = "1.100.0"
 license = "MIT OR Apache-2.0"
 authors = ["ferrisLM authors"]
-repository = "https://github.com/ferrisLM-AI/ferrisLM"
+repository = "https://github.com/domenukk/ferrislm"
 keywords = ["llm", "moe", "vulkan", "webgpu", "inference"]
 categories = ["science", "command-line-utilities", "web-programming"]
 

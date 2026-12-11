@@ -184,8 +184,9 @@ fn load_private_key_from_pem(path: &Path) -> io::Result<PrivateKeyDer<'static>> 
 }
 
 fn load_tls_acceptor(cert_path: &Path, key_path: &Path) -> io::Result<TlsAcceptor> {
-    match rustls::crypto::CryptoProvider::install_default(rustls::crypto::ring::default_provider())
-    {
+    match rustls::crypto::CryptoProvider::install_default(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ) {
         Ok(()) => {
             tracing::debug!("Installed rustls default ring crypto provider");
         }

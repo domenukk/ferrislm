@@ -221,7 +221,7 @@ pub(super) fn shared_strata_http_client() -> std::result::Result<reqwest::Client
     static CLIENT: OnceLock<std::result::Result<reqwest::Client, String>> = OnceLock::new();
     let init = CLIENT.get_or_init(|| {
         match rustls::crypto::CryptoProvider::install_default(
-            rustls::crypto::ring::default_provider(),
+            rustls::crypto::aws_lc_rs::default_provider(),
         ) {
             Ok(()) => tracing::debug!("installed rustls crypto provider for Strata ring client"),
             Err(err) => tracing::trace!(error = ?err, "rustls crypto provider already active"),

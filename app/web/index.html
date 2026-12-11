@@ -195,9 +195,20 @@
         var workerSpawnWaiters = [];
         var hydratePromise = null;
 
+        function resolveAgainstBaseUri(relPath) {
+          try {
+            if (typeof document !== "undefined" && document.baseURI) {
+              return new URL(relPath, document.baseURI).href;
+            }
+          } catch (urlErr) {
+            console.debug("[ferrisLM] Base URI resolution fallback:", urlErr);
+          }
+          return relPath;
+        }
+
         function loadWasmGlueModule() {
           if (glueModulePromise === null) {
-            glueModulePromise = import(WASM_GLUE_MODULE_PATH);
+            glueModulePromise = import(resolveAgainstBaseUri(WASM_GLUE_MODULE_PATH));
           }
           return glueModulePromise;
         }
@@ -308,7 +319,9 @@
               return loadWasmGlueModule().then(function (glue) {
                 var resolvedMod = workerMod || sharedWorkerModule;
                 var usedShared = resolvedMod instanceof WebAssembly.Module;
-                var initSource = usedShared ? resolvedMod : WASM_BINARY_PATH;
+                var initSource = usedShared
+                  ? resolvedMod
+                  : resolveAgainstBaseUri(WASM_BINARY_PATH);
                 return glue.default({ module_or_path: initSource }).then(function () {
                   bootState.reusedWorkerModule = usedShared;
                   bootState.wasmReadyAtMs = performance.now();

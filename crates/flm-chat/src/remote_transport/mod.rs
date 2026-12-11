@@ -317,7 +317,7 @@ impl ReqwestTransport {
         connect_timeout: std::time::Duration,
         block_cross_origin_redirects: bool,
     ) -> Result<reqwest::Client, String> {
-        if let Err(e) = rustls::crypto::ring::default_provider().install_default() {
+        if let Err(e) = rustls::crypto::aws_lc_rs::default_provider().install_default() {
             tracing::debug!(error = ?e, "Rustls default crypto provider already installed");
         }
         let redirect_policy = reqwest::redirect::Policy::custom(move |attempt| {

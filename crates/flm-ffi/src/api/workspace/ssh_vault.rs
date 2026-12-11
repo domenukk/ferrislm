@@ -943,11 +943,11 @@ mod tests {
         let mut seeded = BTreeMap::new();
         seeded.insert("src/lib.rs".to_owned(), b"pub fn v1() {}\n".to_vec());
         vault
-            .register_virtual_ssh_repository("git@github.com:ferrisLM-AI/native_repo.git", seeded)
+            .register_virtual_ssh_repository("git@github.com:domenukk/native_repo.git", seeded)
             .expect("seed");
 
         let clone_resp: SshVaultCloneSuccessResponse = serde_json::from_str(&ssh_vault_dispatch_json(
-            &serde_json::json!({"op": "clone", "workspace_root": ws_root, "url": "git@github.com:ferrisLM-AI/native_repo.git", "is_web": false, "is_mobile": true}).to_string(),
+            &serde_json::json!({"op": "clone", "workspace_root": ws_root, "url": "git@github.com:domenukk/native_repo.git", "is_web": false, "is_mobile": true}).to_string(),
         )).expect("clone JSON");
         assert!(clone_resp.ok);
         assert!(temp.path().join("native_repo/src/lib.rs").is_file());
@@ -970,7 +970,7 @@ mod tests {
         );
 
         let push_resp: SshVaultPushSuccessResponse = serde_json::from_str(&ssh_vault_dispatch_json(
-            &serde_json::json!({"op": "push", "workspace_root": ws_root, "url": "git@github.com:ferrisLM-AI/native_repo.git", "is_web": false, "is_mobile": true, "head_change_id": parsed.commit_record.change_id, "head_commit_id": parsed.commit_record.commit_id}).to_string(),
+            &serde_json::json!({"op": "push", "workspace_root": ws_root, "url": "git@github.com:domenukk/native_repo.git", "is_web": false, "is_mobile": true, "head_change_id": parsed.commit_record.change_id, "head_commit_id": parsed.commit_record.commit_id}).to_string(),
         )).expect("push JSON");
         assert!(push_resp.ok);
     }

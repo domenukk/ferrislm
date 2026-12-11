@@ -133,7 +133,7 @@ impl ServerCertVerifier for PinnedWsCertVerifier {
 }
 
 fn ensure_crypto_provider() {
-    match CryptoProvider::install_default(rustls::crypto::ring::default_provider()) {
+    match CryptoProvider::install_default(rustls::crypto::aws_lc_rs::default_provider()) {
         Ok(()) => tracing::debug!("Installed rustls ring CryptoProvider for BinaryRingWsPool"),
         Err(err) => tracing::trace!(error = ?err, "rustls CryptoProvider already installed"),
     }
@@ -144,7 +144,7 @@ fn build_tls_connector(pinned_sha256: Option<[u8; 32]>) -> TlsConnector {
     let cfg = if let Some(expected) = pinned_sha256 {
         let verifier = Arc::new(PinnedWsCertVerifier {
             expected_sha256: expected,
-            provider: Arc::new(rustls::crypto::ring::default_provider()),
+            provider: Arc::new(rustls::crypto::aws_lc_rs::default_provider()),
         });
         rustls::ClientConfig::builder()
             .dangerous()

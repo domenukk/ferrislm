@@ -122,8 +122,8 @@ class _HermeticCliScreenshotCloneCoordinator
     required bool isWeb,
     required bool isMobile,
   }) {
-    if (rawUrl == 'git@github.com:ferrisLM-AI/ferrisLM.git' ||
-        rawUrl == 'https://github.com/ferrisLM-AI/web-repo.git') {
+    if (rawUrl == 'git@github.com:domenukk/ferrislm.git' ||
+        rawUrl == 'https://github.com/domenukk/web-repo.git') {
       final String repoName =
           rawUrl.contains('web-repo') ? 'web-repo' : 'ferrisLM';
       final Directory repoDir = Directory('${sourceRoot.path}/$repoName')
@@ -336,7 +336,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(vault.keys.length, 1);
 
-      // Clone `git@github.com:ferrisLM-AI/ferrisLM.git` into the active workspace
+      // Clone `git@github.com:domenukk/ferrislm.git` into the active workspace
       await tester.tap(find.byKey(const Key('ssh_execute_clone_button')));
       await tester.pumpAndSettle();
 
@@ -449,7 +449,7 @@ void main() {
 
       final Finder cliInput = find.byKey(const Key('terminal_input_cli_full'));
       for (final String cmd in <String>[
-        'jj git clone https://github.com/ferrisLM-AI/web-repo.git',
+        'jj git clone https://github.com/domenukk/web-repo.git',
         'echo "pub const FAST_PATH: bool = true;" > ferrisLM/src/fast_path.rs',
         'jj commit -m "feat: add fast_path module"',
         'jj git push',

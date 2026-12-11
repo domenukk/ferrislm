@@ -51,7 +51,7 @@ impl PinnedLeafCertVerifier {
     fn new(expected_sha256: [u8; 32]) -> Self {
         Self {
             expected_sha256,
-            provider: Arc::new(rustls::crypto::ring::default_provider()),
+            provider: Arc::new(rustls::crypto::aws_lc_rs::default_provider()),
         }
     }
 }

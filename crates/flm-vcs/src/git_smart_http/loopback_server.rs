@@ -302,7 +302,7 @@ pub fn spawn_loopback_tls_smart_http_git_server(
     cert_der: Vec<u8>,
     key_pkcs8_der: Vec<u8>,
 ) -> Result<(SocketAddr, SharedRemoteFileMap), VcsError> {
-    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let cert = rustls_pki_types::CertificateDer::from(cert_der);
     let key = rustls_pki_types::PrivateKeyDer::Pkcs8(rustls_pki_types::PrivatePkcs8KeyDer::from(
         key_pkcs8_der,

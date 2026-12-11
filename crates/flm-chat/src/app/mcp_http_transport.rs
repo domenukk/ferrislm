@@ -204,7 +204,7 @@ impl HttpMcpTransport {
         timeout: Duration,
     ) -> Result<Self, McpError> {
         validate_url(server_id, url)?;
-        if let Err(err) = rustls::crypto::ring::default_provider().install_default() {
+        if let Err(err) = rustls::crypto::aws_lc_rs::default_provider().install_default() {
             tracing::trace!(error = ?err, "rustls ring provider already installed");
         }
         let client = reqwest::Client::builder()

@@ -255,7 +255,7 @@ void main() {
         );
         helper.recordToolCallTraffic(
           toolName: 'mcp__github__list_issues',
-          params: const <String, Object?>{'repo': 'edge0-rs'},
+          params: const <String, Object?>{'repo': 'ferrislm'},
           result: const <String, Object?>{'issues': <Object?>[]},
           latencyMs: 35,
         );

@@ -608,7 +608,7 @@ mod tests {
         );
 
         let unreachable_resp: SshVaultErrorResponse = serde_json::from_str(&dispatch_ssh_vault_json(
-            r#"{"op":"clone","workspace_root":"/workspace/test_web_vault","url":"git@github.com:ferrisLM-AI/unreachable.git","is_web":true,"is_mobile":false}"#,
+            r#"{"op":"clone","workspace_root":"/workspace/test_web_vault","url":"git@github.com:domenukk/unreachable.git","is_web":true,"is_mobile":false}"#,
         ))
         .expect("valid JSON");
         assert!(!unreachable_resp.ok);
@@ -621,25 +621,25 @@ mod tests {
         );
         vault
             .register_virtual_ssh_repository(
-                "git@github.com:ferrisLM-AI/ferrisLM.git",
+                "git@github.com:domenukk/ferrislm.git",
                 seeded_files,
             )
             .expect("seed virtual ssh repo");
 
         let clone_resp: SshVaultCloneSuccessResponse = serde_json::from_str(&dispatch_ssh_vault_json(
-            r#"{"op":"clone","workspace_root":"/workspace/test_web_vault","url":"git@github.com:ferrisLM-AI/ferrisLM.git","is_web":true,"is_mobile":false}"#,
+            r#"{"op":"clone","workspace_root":"/workspace/test_web_vault","url":"git@github.com:domenukk/ferrislm.git","is_web":true,"is_mobile":false}"#,
         ))
         .expect("valid JSON");
         assert!(clone_resp.ok);
-        assert_eq!(clone_resp.repo_name, "ferrisLM");
+        assert_eq!(clone_resp.repo_name, "ferrislm");
         assert!(
             clone_resp
                 .materialized_files
-                .contains_key("ferrisLM/Cargo.toml")
+                .contains_key("ferrislm/Cargo.toml")
         );
 
         let commit_resp: SshVaultRecordCommitResponse = serde_json::from_str(&dispatch_ssh_vault_json(
-            r##"{"op":"record_commit","workspace_root":"/workspace/test_web_vault","message":"feat: web commit","seq":1,"files":{"ferrisLM/README.md":"# Web Pushed\n"}}"##,
+            r##"{"op":"record_commit","workspace_root":"/workspace/test_web_vault","message":"feat: web commit","seq":1,"files":{"ferrislm/README.md":"# Web Pushed\n"}}"##,
         ))
         .expect("valid JSON");
         assert!(commit_resp.ok);
@@ -650,20 +650,20 @@ mod tests {
         );
 
         let push_resp: SshVaultPushSuccessResponse = serde_json::from_str(&dispatch_ssh_vault_json(
-            r#"{"op":"push","workspace_root":"/workspace/test_web_vault","url":"git@github.com:ferrisLM-AI/ferrisLM.git","is_web":false,"is_mobile":true,"head_change_id":"chg-0001","head_commit_id":"abcd1234"}"#,
+            r#"{"op":"push","workspace_root":"/workspace/test_web_vault","url":"git@github.com:domenukk/ferrislm.git","is_web":false,"is_mobile":true,"head_change_id":"chg-0001","head_commit_id":"abcd1234"}"#,
         ))
         .expect("valid JSON");
         assert!(push_resp.ok);
 
         let parsed_remote =
-            flm_vcs::SshGitRemoteUrl::parse("git@github.com:ferrisLM-AI/ferrisLM.git")
+            flm_vcs::SshGitRemoteUrl::parse("git@github.com:domenukk/ferrislm.git")
                 .expect("parse ssh remote");
         let (_meta, remote_files) = vault
             .broker_ssh_clone(&parsed_remote)
             .expect("broker_ssh_clone after push");
         assert!(
             remote_files.contains_key("README.md")
-                || remote_files.contains_key("ferrisLM/README.md"),
+                || remote_files.contains_key("ferrislm/README.md"),
             "push must transmit updated workspace files to remote"
         );
     }

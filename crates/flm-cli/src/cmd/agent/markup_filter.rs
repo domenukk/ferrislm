@@ -351,7 +351,7 @@ mod tests {
             ],
         );
         assert_eq!(prose, "Checking a < b first.\nDone!Fixed!");
-        assert!(thinking.is_empty());
+        assert_eq!(thinking, "");
     }
 
     #[test]
@@ -361,7 +361,7 @@ mod tests {
 
         let (prose, thinking) = stream_single_chars(input, true);
         assert_eq!(prose, expected);
-        assert!(thinking.is_empty());
+        assert_eq!(thinking, "");
 
         let mut f2 = ToolCallMarkupFilter::new(true);
         let (prose2, _) = collect_prose(&mut f2, &["before <tool_call", "_extra> after"]);
@@ -379,7 +379,7 @@ mod tests {
         // With --no-thinking (`suppress_thinking = true`), neither raw tags nor thought leak.
         let (prose_off, think_off) = stream_single_chars(input, true);
         assert_eq!(prose_off, "Fixed calc.py!");
-        assert!(think_off.is_empty());
+        assert_eq!(think_off, "");
 
         let mut single_off = ToolCallMarkupFilter::new(true);
         assert_eq!(
@@ -402,7 +402,7 @@ mod tests {
         // Near-match `<|channel>other` must pass through intact.
         let (prose_near, think_near) = stream_single_chars("Keep <|channel>other ok", true);
         assert_eq!(prose_near, "Keep <|channel>other ok");
-        assert!(think_near.is_empty());
+        assert_eq!(think_near, "");
 
         // Legacy `<|thought>...<thought|>` and `<think>...</think>` blocks behave identically.
         let (p_legacy, t_legacy) = stream_single_chars(

@@ -341,7 +341,7 @@ pub(crate) async fn send_pinned_model_probe_request(
     resolved_addrs: &[std::net::SocketAddr],
     api_key: Option<&str>,
 ) -> Result<String, String> {
-    if let Err(err) = rustls::crypto::ring::default_provider().install_default() {
+    if let Err(err) = rustls::crypto::aws_lc_rs::default_provider().install_default() {
         tracing::trace!(error = ?err, "rustls default crypto provider already installed");
     }
     let mut client_builder = reqwest::Client::builder()

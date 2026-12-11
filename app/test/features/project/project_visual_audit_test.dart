@@ -97,7 +97,7 @@ WorkspaceRoot _sandboxRoot() => const WorkspaceRoot(
       kind: WorkspaceRootKind.sandboxWorkspace,
       access: WorkspaceRootAccess.nativeFs,
       displayName: 'Sandbox Workspace',
-      pathOrUri: '/workspace/edge0-rs',
+      pathOrUri: '/workspace/ferrislm',
       writable: true,
     );
 

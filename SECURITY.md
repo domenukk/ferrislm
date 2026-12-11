@@ -13,7 +13,7 @@ This document describes how to report security vulnerabilities in `ferrisLM` (`f
 
 **Do not open a public GitHub issue or pull request for suspected security vulnerabilities.**
 
-Report vulnerabilities privately through [GitHub Security Advisories](https://github.com/ferrisLM-AI/ferrisLM/security/advisories/new). Include:
+Report vulnerabilities privately through [GitHub Security Advisories](https://github.com/domenukk/ferrislm/security/advisories/new). Include:
 
 1. **Affected component and surface** (for example `crates/flm-serve`, `crates/flm-agent`, `crates/flm-safetensors`, `crates/flm-web`, or `app/`).
 2. **Exact version or commit SHA** tested and target OS/architecture.

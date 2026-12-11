@@ -188,8 +188,9 @@ async fn spawn_test_server(
 
 #[tokio::test]
 async fn test_l143_bert_embeddings_and_rerank_e2e_over_http() {
-    match rustls::crypto::CryptoProvider::install_default(rustls::crypto::ring::default_provider())
-    {
+    match rustls::crypto::CryptoProvider::install_default(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ) {
         Ok(()) => {
             tracing::debug!("Installed rustls default ring crypto provider");
         }

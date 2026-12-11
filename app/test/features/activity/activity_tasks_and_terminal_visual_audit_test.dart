@@ -54,7 +54,7 @@ ActivitySnapshotModel _sampleSnapshot() {
         stateLabel: 'running',
         headline: 'cargo test --workspace -- --test-threads=2',
         scriptDescription: 'cargo test --workspace -- --test-threads=2',
-        cwd: '/workspace/edge0-rs',
+        cwd: '/workspace/ferrislm',
         activeNestedTool: 'cargo_test',
       ),
     ],
@@ -347,7 +347,7 @@ void main() {
                             flex: 6,
                             child: UserTerminalPane(
                               sessionId: 'audit_active_$slug',
-                              cwd: '/workspace/edge0-rs',
+                              cwd: '/workspace/ferrislm',
                               blocks: _sampleTerminalBlocks(),
                             ),
                           ),
@@ -356,7 +356,7 @@ void main() {
                             flex: 5,
                             child: UserTerminalPane(
                               sessionId: 'audit_empty_$slug',
-                              cwd: '/workspace/edge0-rs',
+                              cwd: '/workspace/ferrislm',
                               blocks: const <TerminalCommandBlock>[],
                             ),
                           ),

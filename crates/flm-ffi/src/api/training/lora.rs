@@ -285,6 +285,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_studio_distil_and_pretrain_plan_and_start() {
+        const TEST_BUDGET_BYTES: u64 = 16 * 1024 * 1024 * 1024;
         let temp = tempfile::tempdir().expect("tempdir");
         let corpus_file = temp.path().join("corpus.txt");
         std::fs::write(
@@ -294,7 +295,6 @@ mod tests {
         )
         .expect("write corpus");
 
-        const TEST_BUDGET_BYTES: u64 = 16 * 1024 * 1024 * 1024;
         for arch in ["nano-15m", "micro-moe-120m", "compact-350m"] {
             let out_dir = temp.path().join(format!("pretrain_{arch}"));
             let req = TrainingStudioJobRequestDto {

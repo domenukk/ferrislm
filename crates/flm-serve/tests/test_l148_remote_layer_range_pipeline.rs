@@ -179,8 +179,9 @@ fn peer_ranges() -> (LayerRange, LayerRange) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn test_l148_two_remote_peers_match_single_device_decode_bit_for_bit() {
-    match rustls::crypto::CryptoProvider::install_default(rustls::crypto::ring::default_provider())
-    {
+    match rustls::crypto::CryptoProvider::install_default(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ) {
         Ok(()) => {
             tracing::debug!("Installed rustls default ring crypto provider");
         }
@@ -267,8 +268,9 @@ fn raw_forward_request(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn test_l148_mismatched_hidden_size_is_400_and_missing_auth_is_401() {
-    match rustls::crypto::CryptoProvider::install_default(rustls::crypto::ring::default_provider())
-    {
+    match rustls::crypto::CryptoProvider::install_default(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ) {
         Ok(()) => {
             tracing::debug!("Installed rustls default ring crypto provider");
         }
@@ -442,8 +444,9 @@ async fn test_l148_worker_rss_after_resets_is_constant() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn test_gate_r_uncapped_prompt_fails_413() {
-    match rustls::crypto::CryptoProvider::install_default(rustls::crypto::ring::default_provider())
-    {
+    match rustls::crypto::CryptoProvider::install_default(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ) {
         Ok(()) => {}
         Err(err) => {
             tracing::trace!(?err, "provider already installed");

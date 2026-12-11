@@ -43,7 +43,7 @@ edition = "2024"
 rust-version = "1.100.0"
 license = "MIT OR Apache-2.0"
 authors = ["ferrisLM authors"]
-repository = "https://github.com/ferrisLM-AI/ferrisLM"
+repository = "https://github.com/domenukk/ferrislm"
 keywords = ["llm", "moe", "vulkan", "webgpu", "inference"]
 categories = ["science", "command-line-utilities", "web-programming"]
 
@@ -60,16 +60,16 @@ agent-vcs-core = { version = "0.2.2", path = "crates/agent-vcs-core" }
 agy-bridge = { version = "0.16.9", default-features = false, features = [
   "md-tmpl",
 ] }
-flm-agent = { version = "0.2.2", path = "crates/flm-agent" }
+flm-agent = { version = "0.2.3", path = "crates/flm-agent" }
 flm-audio = { version = "0.2.2", path = "crates/flm-audio" }
 flm-box = { version = "0.2.2", path = "crates/flm-box" }
-flm-chat = { version = "0.2.2", path = "crates/flm-chat" }
+flm-chat = { version = "0.2.3", path = "crates/flm-chat" }
 flm-config = { version = "0.2.2", path = "crates/flm-config" }
 flm-common = { version = "0.2.2", path = "crates/flm-common" }
 flm-cpu-kernels = { version = "0.2.2", path = "crates/flm-cpu-kernels" }
-flm-get = { version = "0.2.2", path = "crates/flm-get" }
+flm-get = { version = "0.2.3", path = "crates/flm-get" }
 flm-safetensors = { version = "0.2.2", path = "crates/flm-safetensors" }
-flm-vcs = { version = "0.2.2", path = "crates/flm-vcs" }
+flm-vcs = { version = "0.2.3", path = "crates/flm-vcs" }
 jj-tree-sync = { version = "0.2.2", path = "crates/jj-tree-sync" }
 flm-quant = { version = "0.2.2", path = "crates/flm-quant" }
 flm-simd = { version = "0.2.2", path = "crates/flm-simd" }
@@ -79,8 +79,8 @@ flm-train = { version = "0.2.2", path = "crates/flm-train" }
 flm-stream = { version = "0.2.2", path = "crates/flm-stream" }
 flm-tokenizer = { version = "0.2.2", path = "crates/flm-tokenizer" }
 flm-engine = { version = "0.2.2", path = "crates/flm-engine" }
-flm-runtime = { version = "0.2.2", path = "crates/flm-runtime" }
-flm-serve = { version = "0.2.2", path = "crates/flm-serve" }
+flm-runtime = { version = "0.2.3", path = "crates/flm-runtime" }
+flm-serve = { version = "0.2.3", path = "crates/flm-serve" }
 flm-markdown = { version = "0.2.2", path = "crates/flm-markdown" }
 tmpl-core = "0.10.9"
 wgsl-tmpl = { version = "0.2.2", path = "crates/wgsl-tmpl" }
@@ -161,12 +161,16 @@ monty = "1.6.0"
 monty-types = "1.6.0"
 boa_engine = { version = "0.22.0", default-features = false }
 vt100 = "0.18.1"
-rustls = { version = "0.23.46", default-features = false, features = [
-  "ring",
+rustls = { version = "0.23.48", default-features = false, features = [
+  "aws_lc_rs",
+  "prefer-post-quantum",
+  "logging",
+  "tls12",
   "std",
 ] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = [
-  "ring",
+  "aws_lc_rs",
+  "tls12",
 ] }
 rustls-pki-types = { version = "1.16.0", features = ["std"] }
 webpki-roots = { version = "1.0.12", default-features = false }

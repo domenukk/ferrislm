@@ -358,7 +358,7 @@ AwaitRouting, AwaitToken, Done}` — with the loop body platform-independent and
 
 ## L23 — Upstream Python parity (`python/main`)
 
-The Rust port is a rewrite of the Python project [`ferrisLM-AI/ferrisLM`](https://github.com/ferrisLM-AI/ferrisLM), wired up as
+The Rust port is a rewrite of the Python project [`domenukk/ferrislm`](https://github.com/domenukk/ferrislm), wired up as
 the git remote `python` (`git fetch python main` → ref `python/main`). Fork point: `fbab5f8`.
 
 > [!NOTE]
