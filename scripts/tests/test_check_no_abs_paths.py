@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Unit and Gate-R tests for `scripts/check_no_abs_paths.py`."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+import unittest
+
+SCRIPTS_DIR = Path(__file__).resolve().parent.parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import check_no_abs_paths  # noqa: E402
+
+
+class CheckNoAbsPathsTest(unittest.TestCase):
+    def test_rejects_fqdn_host_machine_and_vendor_kernel_in_json(self) -> None:
+        bad_json = "\n".join(
+            [
+                "{",
+                '  "os_kernel": "linux 7.1.6-1custom1-amd64",',
+                '  "host_machine": "workstation.internal.example.test"',
+                "}",
+            ]
+        )
+        paths, secrets, prov = check_no_abs_paths.scan_text_violations(
+            "benches/mpr/sample.json", bad_json
+        )
+        self.assertEqual(paths, [])
+        self.assertEqual(secrets, [])
+        self.assertEqual(len(prov), 2)
+
+    def test_allows_sanitized_short_host_ipv4_and_standard_kernels(self) -> None:
+        clean_json = "\n".join(
+            [
+                "{",
+                '  "os_kernel": "linux 7.1.6-amd64",',
+                '  "os_kernel_version": "linux 6.12.0-28-generic",',
+                '  "host_machine": "linux-x86_64-dev"',
+                "}",
+            ]
+        )
+        ipv4_json = '{"host_machine": "127.0.0.1", "os_kernel": "android unix"}'
+        for payload in (clean_json, ipv4_json):
+            paths, secrets, prov = check_no_abs_paths.scan_text_violations(
+                "benches/mpr/clean.json", payload
+            )
+            self.assertEqual((paths, secrets, prov), ([], [], []))
+
+    def test_rejects_hardware_udid_and_factory_serial_even_in_excluded_docs(self) -> None:
+        synthetic_udid = "00008140-" + "0123456789ABCDEF"
+        synthetic_serial = "41081" + "FDAP999ZZ"
+        doc_text = f"Verified on phone ({synthetic_udid}) and handset ({synthetic_serial}).\n"
+        paths, secrets, prov = check_no_abs_paths.scan_text_violations(
+            "TODO.md", doc_text, check_paths_and_secrets=False
+        )
+        self.assertEqual(paths, [])
+        self.assertEqual(secrets, [])
+        self.assertEqual(len(prov), 1)
+
+    def test_rejects_abs_paths_and_api_key_prefixes_in_prod_sources(self) -> None:
+        home_path = "/" + "home/" + "dev/project"
+        dot_gemini = "." + "gemini/config"
+        fake_key = "sk-" + "a" * 24
+        src = f'let p = "{home_path}";\nlet g = "{dot_gemini}";\nlet k = "{fake_key}";\n'
+        paths, secrets, prov = check_no_abs_paths.scan_text_violations(
+            "crates/flm-common/src/lib.rs", src
+        )
+        self.assertEqual(len(paths), 2)
+        self.assertEqual(len(secrets), 1)
+        self.assertEqual(prov, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

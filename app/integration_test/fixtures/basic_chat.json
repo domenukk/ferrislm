@@ -1,0 +1,53 @@
+{
+  "id": "basic_chat",
+  "title": "Basic Streaming Chat",
+  "description": "Simple conversational turn demonstrating streaming delta tokens and done completion",
+  "execution_path": "mock",
+  "initial_conversations": [
+    {
+      "id": "conv_basic",
+      "title": "General Conversation",
+      "preset": "default"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "What is Ferrislm?",
+      "step_delay_ms": 10,
+      "events": [
+        {
+          "type": "delta",
+          "text": "Ferrislm is a modular "
+        },
+        {
+          "type": "delta",
+          "text": "MoE inference engine "
+        },
+        {
+          "type": "delta",
+          "text": "running locally on Vulkan."
+        },
+        {
+          "type": "done",
+          "finish_reason": "stop"
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "initial_view",
+      "description": "Empty or pre-loaded conversation before generation",
+      "target_action": "none",
+      "feature_id": "L18.7"
+    },
+    {
+      "name": "stream_completed",
+      "description": "Assistant stream completes cleanly with expected text",
+      "target_action": "send_message",
+      "action_parameter": "What is Ferrislm?",
+      "expected_text": "Ferrislm is a modular MoE inference engine running locally on Vulkan.",
+      "feature_id": "L18.8"
+    }
+  ]
+}

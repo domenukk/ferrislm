@@ -1,0 +1,12 @@
+error[E0599]: no method named `unknown_param` found for struct `ParamsBuilder<BuilderSlot0, BuilderSlot2, BOUND_1>` in the current scope
+ --> tests/ui/fail_unknown_param.rs:8:10
+  |
+6 |     let _params = demo::Params::builder()
+7 |         .workgroup_size(64)
+8 |         .unknown_param(true) // No such field
+  |          ^^^^^^^^^^^^^ method not found in `ParamsBuilder<(), u32>`
+  |
+ ::: tests/ui/generated.rs
+  |
+  |         pub struct ParamsBuilder<BuilderSlot0 = (), BuilderSlot2 = (), const BOUND_1: bool = false> {
+  |         ------------------------------------------------------------------------------------------- method `unknown_param` not found for this struct

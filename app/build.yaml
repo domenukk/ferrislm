@@ -1,0 +1,11 @@
+targets:
+  $default:
+    builders:
+      freezed:
+        options:
+          when:
+            all: true
+          map:
+            all: true
+        generate_for:
+          - lib/src/rust/api/**

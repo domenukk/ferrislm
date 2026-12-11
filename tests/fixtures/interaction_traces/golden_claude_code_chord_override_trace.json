@@ -1,0 +1,54 @@
+{
+  "_golden_header": {
+    "generator": "scripts/check_goldens.py",
+    "upstream_commit": "818b1cec",
+    "command": "python3 scripts/check_goldens.py --regenerate"
+  },
+  "trace_id": "golden_claude_code_chord_override_trace",
+  "description": "Cross-surface golden trace verifying Claude Code keybindings.json import, 2-step chord (ctrl+x ctrl+e), custom override (ctrl+shift+p), and null unbinding across Rust InteractionEngine and Flutter KeybindingsNotifier.",
+  "claude_code_keybindings_json": {
+    "bindings": [
+      {
+        "context": "Global",
+        "bindings": {
+          "ctrl+shift+p": "app:openCommandPalette",
+          "ctrl+l": null
+        }
+      },
+      {
+        "context": "Chat",
+        "bindings": {
+          "ctrl+x ctrl+e": "chat:externalEditor",
+          "shift+tab": "chat:cycleMode"
+        }
+      }
+    ]
+  },
+  "steps": [
+    {
+      "keystroke": "ctrl+shift+p",
+      "advance_clock_ms": 50,
+      "expected_action": "app_command_palette"
+    },
+    {
+      "keystroke": "ctrl+l",
+      "advance_clock_ms": 50,
+      "expected_action": null
+    },
+    {
+      "keystroke": "ctrl+x",
+      "advance_clock_ms": 100,
+      "expected_action": null
+    },
+    {
+      "keystroke": "ctrl+e",
+      "advance_clock_ms": 100,
+      "expected_action": "chat_external_editor"
+    },
+    {
+      "keystroke": "shift+tab",
+      "advance_clock_ms": 50,
+      "expected_action": "chat_cycle_mode"
+    }
+  ]
+}

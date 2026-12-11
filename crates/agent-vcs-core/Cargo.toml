@@ -1,0 +1,25 @@
+[package]
+name = "agent-vcs-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "Shared cross-platform agentic VCS primitives: BloatGuard, hierarchical .gitignore/.jjignore matcher, Histogram diff & 3-way algebraic merge, content-addressed blob manifests, deleted-path DAG recovery, and multi-actor/script provenance"
+keywords = ["vcs", "diff", "merge", "git", "jujutsu"]
+categories = ["development-tools", "text-processing", "filesystem"]
+
+[dependencies]
+hex = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

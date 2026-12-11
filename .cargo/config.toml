@@ -1,0 +1,60 @@
+# Enforce 16 KiB ELF PT_LOAD segment alignment (Android 15+ compliance, L40.5)
+[target.aarch64-linux-android]
+rustflags = [
+  "-Clink-arg=-Wl,-z,max-page-size=16384",
+  "-Clink-arg=-z",
+  "-Clink-arg=max-page-size=16384",
+]
+
+[target.x86_64-linux-android]
+rustflags = [
+  "-Clink-arg=-Wl,-z,max-page-size=16384",
+  "-Clink-arg=-z",
+  "-Clink-arg=max-page-size=16384",
+]
+
+[target.armv7-linux-androideabi]
+rustflags = [
+  "-Clink-arg=-Wl,-z,max-page-size=16384",
+  "-Clink-arg=-z",
+  "-Clink-arg=max-page-size=16384",
+]
+
+[target.i686-linux-android]
+rustflags = [
+  "-Clink-arg=-Wl,-z,max-page-size=16384",
+  "-Clink-arg=-z",
+  "-Clink-arg=max-page-size=16384",
+]
+
+# Static Linux/Android Cuttlefish x86_64 target with 16 KiB page alignment
+[target.x86_64-unknown-linux-musl]
+rustflags = ["-Clink-arg=-Wl,-z,max-page-size=16384"]
+
+# SIMD128 (Chrome 91+, Firefox 89+, Safari 16.4+) so the `wide` CPU kernels use wasm SIMD
+# instead of scalar fallbacks.
+[target.wasm32-unknown-unknown]
+rustflags = [
+  "--cfg",
+  "getrandom_backend=\"wasm_js\"",
+  "-Ctarget-feature=+simd128",
+]
+
+# Windows MSVC default stack is 1 MiB (vs 8 MiB on Linux/macOS). Set 8 MiB to prevent clap overflow.
+# Desktop x86_64 targets build for x86-64-v3 (AVX2 + FMA + F16C; every CPU Windows 11 supports,
+# Intel Haswell / AMD Zen and newer) so the portable `wide` kernels compile to 256-bit AVX2.
+# Entry points refuse to start on older CPUs (`CpuFeatureSet::missing_compiled_features`).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-Clink-arg=/STACK:8388608", "-Ctarget-cpu=x86-64-v3"]
+
+[target.x86_64-pc-windows-gnu]
+rustflags = ["-Clink-arg=-Wl,--stack,8388608", "-Ctarget-cpu=x86-64-v3"]
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-Ctarget-cpu=x86-64-v3"]
+
+[target.x86_64-apple-darwin]
+rustflags = ["-Ctarget-cpu=x86-64-v3"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-Clink-arg=/STACK:8388608"]

@@ -1,0 +1,1033 @@
+{
+  "mpr": {
+    "schema_version": 1,
+    "id": "20260930053908-e3624fb0-llvmpipe--llvm-2",
+    "timestamp": "2026-09-30T05:39:08Z",
+    "host": {
+      "cpu_model": "Intel(R) Xeon(R) CPU @ 2.60GHz",
+      "cpu_logical_cores": 8,
+      "mem_total_bytes": 253523046400,
+      "os_kernel": "linux 7.1.6-amd64",
+      "target_triple": "x86_64-unknown-linux-gnu",
+      "host_machine": "linux-x86_64-dev"
+    },
+    "device": {
+      "device_name": "llvmpipe (LLVM 21.1.8, 256 bits)",
+      "device_kind": "Cpu",
+      "driver_version_raw": 109056006,
+      "driver_version": "26.1.6",
+      "device_id": "0x10005:0x0000",
+      "icd_files": {
+        "value": "/usr/share/vulkan/icd.d/lvp_icd.json"
+      },
+      "icd_source": "VK_DRIVER_FILES",
+      "vulkan_api_version": "1.3.0",
+      "subgroup_size": 8,
+      "kernel_providers": ["coop_matrix_qmm"]
+    },
+    "build": {
+      "commit_sha": "e3624fb04bdccb3c7d476e853dcdaf3ed1a9b518",
+      "dirty": true,
+      "profile": "dev",
+      "rustc_version": "rustc 1.95.0 (59807616e 2026-04-14)",
+      "features": []
+    },
+    "invocation": {
+      "command": "/tmp/test_l153_bench_ttft --nocapture",
+      "binary_path": "test_l153_bench_ttft-e2a20358d7629c50",
+      "relevant_env": {
+        "VK_DRIVER_FILES": "/usr/share/vulkan/icd.d/lvp_icd.json"
+      },
+      "model_dir": "/tmp/tmp.rLTZ6QTNkP/flm_test_l153_bench_ttft_wwWz3Y",
+      "model_config_digest": "d085054cb12a9aebb28c5e550e4a91916a863d691dc5a3c340e1785cc62e8068"
+    },
+    "operating_point": {
+      "execution_class": "ResidentMoe",
+      "host_tier": "T3",
+      "tier_basis_bytes": 140535053892,
+      "slot_pool_size": 128,
+      "prefetch_depth": null,
+      "kv_budget_tokens": 131072,
+      "measured_h": {
+        "n": 1,
+        "p10": 1.0,
+        "p50": 1.0,
+        "p90": 1.0,
+        "quantiles": [1.0, 1.0, 1.0],
+        "median": 1.0,
+        "p05": 1.0,
+        "p95": 1.0,
+        "min": 1.0,
+        "max": 1.0,
+        "iqr": 0.0,
+        "cumulative_h": 1.0,
+        "histogram_20": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+        "warmup_token_index": 0,
+        "total_hits": 1,
+        "total_misses": 0,
+        "per_token_h": [1.0]
+      }
+    },
+    "sampling": {
+      "warmup_count": 1,
+      "sample_count": 19,
+      "sample_unit": "chat-request",
+      "headline_statistic": "median"
+    },
+    "thermal_pre": {
+      "unavailable": {
+        "reason": "no thermal_zone sensor present in /sys/class/thermal"
+      }
+    },
+    "thermal_post": {
+      "unavailable": {
+        "reason": "no thermal_zone sensor present in /sys/class/thermal"
+      }
+    }
+  },
+  "stages": [
+    {
+      "stage": "cold_launch",
+      "request_count": 1,
+      "breakdowns": [
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 1276596
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 92277
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 28610985
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 476315103
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 181,
+          "reused_tokens": 0,
+          "reuse_outcome": "Cold",
+          "pipeline_compiles": 3,
+          "host_syncs": 2,
+          "prefill_chunks": 2
+        }
+      ],
+      "final_breakdown": {
+        "mount": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "warm_up_wait": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "prepare": {
+          "secs": 0,
+          "nanos": 1276596
+        },
+        "prefix_lookup": {
+          "secs": 0,
+          "nanos": 92277
+        },
+        "restore": {
+          "secs": 0,
+          "nanos": 28610985
+        },
+        "prefill": {
+          "secs": 0,
+          "nanos": 476315103
+        },
+        "first_sample": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "prompt_tokens": 181,
+        "reused_tokens": 0,
+        "reuse_outcome": "Cold",
+        "pipeline_compiles": 3,
+        "host_syncs": 2,
+        "prefill_chunks": 2
+      },
+      "total_ttft_ms": 506.29496100000006
+    },
+    {
+      "stage": "warm_launch",
+      "request_count": 1,
+      "breakdowns": [
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 822226
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 1176651
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 3039796
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 117152836
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 183,
+          "reused_tokens": 125,
+          "reuse_outcome": "CrossSessionFork",
+          "pipeline_compiles": 0,
+          "host_syncs": 1,
+          "prefill_chunks": 1
+        }
+      ],
+      "final_breakdown": {
+        "mount": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "warm_up_wait": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "prepare": {
+          "secs": 0,
+          "nanos": 822226
+        },
+        "prefix_lookup": {
+          "secs": 0,
+          "nanos": 1176651
+        },
+        "restore": {
+          "secs": 0,
+          "nanos": 3039796
+        },
+        "prefill": {
+          "secs": 0,
+          "nanos": 117152836
+        },
+        "first_sample": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "prompt_tokens": 183,
+        "reused_tokens": 125,
+        "reuse_outcome": "CrossSessionFork",
+        "pipeline_compiles": 0,
+        "host_syncs": 1,
+        "prefill_chunks": 1
+      },
+      "total_ttft_ms": 122.19150900000001
+    },
+    {
+      "stage": "turn1",
+      "request_count": 1,
+      "breakdowns": [
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 852802
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 1148909
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 3147933
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 114441890
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 171,
+          "reused_tokens": 125,
+          "reuse_outcome": "CrossSessionFork",
+          "pipeline_compiles": 0,
+          "host_syncs": 1,
+          "prefill_chunks": 1
+        }
+      ],
+      "final_breakdown": {
+        "mount": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "warm_up_wait": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "prepare": {
+          "secs": 0,
+          "nanos": 852802
+        },
+        "prefix_lookup": {
+          "secs": 0,
+          "nanos": 1148909
+        },
+        "restore": {
+          "secs": 0,
+          "nanos": 3147933
+        },
+        "prefill": {
+          "secs": 0,
+          "nanos": 114441890
+        },
+        "first_sample": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "prompt_tokens": 171,
+        "reused_tokens": 125,
+        "reuse_outcome": "CrossSessionFork",
+        "pipeline_compiles": 0,
+        "host_syncs": 1,
+        "prefill_chunks": 1
+      },
+      "total_ttft_ms": 119.591534
+    },
+    {
+      "stage": "turn5",
+      "request_count": 5,
+      "breakdowns": [
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 852802
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 1148909
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 3147933
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 114441890
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 171,
+          "reused_tokens": 125,
+          "reuse_outcome": "CrossSessionFork",
+          "pipeline_compiles": 0,
+          "host_syncs": 1,
+          "prefill_chunks": 1
+        },
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 1076551
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 156202
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 13673
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 138832641
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 252,
+          "reused_tokens": 171,
+          "reuse_outcome": "Extension",
+          "pipeline_compiles": 0,
+          "host_syncs": 3,
+          "prefill_chunks": 3
+        },
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 1567712
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 779991
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 15021
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 140103086
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 333,
+          "reused_tokens": 252,
+          "reuse_outcome": "Extension",
+          "pipeline_compiles": 0,
+          "host_syncs": 3,
+          "prefill_chunks": 3
+        },
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 1211460
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 632726
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 12154
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 132868373
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 414,
+          "reused_tokens": 333,
+          "reuse_outcome": "Extension",
+          "pipeline_compiles": 0,
+          "host_syncs": 2,
+          "prefill_chunks": 2
+        },
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 1357595
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 990293
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 16168
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 128935937
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 495,
+          "reused_tokens": 414,
+          "reuse_outcome": "Extension",
+          "pipeline_compiles": 0,
+          "host_syncs": 2,
+          "prefill_chunks": 2
+        }
+      ],
+      "final_breakdown": {
+        "mount": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "warm_up_wait": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "prepare": {
+          "secs": 0,
+          "nanos": 1357595
+        },
+        "prefix_lookup": {
+          "secs": 0,
+          "nanos": 990293
+        },
+        "restore": {
+          "secs": 0,
+          "nanos": 16168
+        },
+        "prefill": {
+          "secs": 0,
+          "nanos": 128935937
+        },
+        "first_sample": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "prompt_tokens": 495,
+        "reused_tokens": 414,
+        "reuse_outcome": "Extension",
+        "pipeline_compiles": 0,
+        "host_syncs": 2,
+        "prefill_chunks": 2
+      },
+      "total_ttft_ms": 131.299993
+    },
+    {
+      "stage": "tool_loop10_step",
+      "request_count": 10,
+      "breakdowns": [
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 1012803
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 4952162
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 2553179
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 152377244
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 156,
+          "reused_tokens": 0,
+          "reuse_outcome": "Cold",
+          "pipeline_compiles": 0,
+          "host_syncs": 2,
+          "prefill_chunks": 2
+        },
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 1071591
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 501907
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 13278
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 135270603
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 222,
+          "reused_tokens": 156,
+          "reuse_outcome": "Extension",
+          "pipeline_compiles": 0,
+          "host_syncs": 3,
+          "prefill_chunks": 3
+        },
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 1202280
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 823716
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 15726
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 119902369
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 288,
+          "reused_tokens": 222,
+          "reuse_outcome": "Extension",
+          "pipeline_compiles": 0,
+          "host_syncs": 2,
+          "prefill_chunks": 2
+        },
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 1225842
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 520978
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 13138
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 123067649
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 354,
+          "reused_tokens": 288,
+          "reuse_outcome": "Extension",
+          "pipeline_compiles": 0,
+          "host_syncs": 2,
+          "prefill_chunks": 2
+        },
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 1288505
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 518409
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 12610
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 123432514
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 420,
+          "reused_tokens": 354,
+          "reuse_outcome": "Extension",
+          "pipeline_compiles": 0,
+          "host_syncs": 2,
+          "prefill_chunks": 2
+        },
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 1406398
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 1376744
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 15608
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 139533454
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 486,
+          "reused_tokens": 420,
+          "reuse_outcome": "Extension",
+          "pipeline_compiles": 0,
+          "host_syncs": 3,
+          "prefill_chunks": 3
+        },
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 1456862
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 1062859
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 14351
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 124141125
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 552,
+          "reused_tokens": 486,
+          "reuse_outcome": "Extension",
+          "pipeline_compiles": 0,
+          "host_syncs": 2,
+          "prefill_chunks": 2
+        },
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 1435852
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 1046052
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 14566
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 126676563
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 618,
+          "reused_tokens": 552,
+          "reuse_outcome": "Extension",
+          "pipeline_compiles": 0,
+          "host_syncs": 2,
+          "prefill_chunks": 2
+        },
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 1493032
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 1270021
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 14482
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 134219286
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 684,
+          "reused_tokens": 618,
+          "reuse_outcome": "Extension",
+          "pipeline_compiles": 0,
+          "host_syncs": 2,
+          "prefill_chunks": 2
+        },
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 1595912
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 1332067
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 15283
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 148001992
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 751,
+          "reused_tokens": 684,
+          "reuse_outcome": "Extension",
+          "pipeline_compiles": 0,
+          "host_syncs": 3,
+          "prefill_chunks": 3
+        }
+      ],
+      "final_breakdown": {
+        "mount": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "warm_up_wait": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "prepare": {
+          "secs": 0,
+          "nanos": 1595912
+        },
+        "prefix_lookup": {
+          "secs": 0,
+          "nanos": 1332067
+        },
+        "restore": {
+          "secs": 0,
+          "nanos": 15283
+        },
+        "prefill": {
+          "secs": 0,
+          "nanos": 148001992
+        },
+        "first_sample": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "prompt_tokens": 751,
+        "reused_tokens": 684,
+        "reuse_outcome": "Extension",
+        "pipeline_compiles": 0,
+        "host_syncs": 3,
+        "prefill_chunks": 3
+      },
+      "total_ttft_ms": 150.945254
+    },
+    {
+      "stage": "paste16k",
+      "request_count": 1,
+      "breakdowns": [
+        {
+          "mount": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "warm_up_wait": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prepare": {
+            "secs": 0,
+            "nanos": 944511
+          },
+          "prefix_lookup": {
+            "secs": 0,
+            "nanos": 1214538
+          },
+          "restore": {
+            "secs": 0,
+            "nanos": 3298092
+          },
+          "prefill": {
+            "secs": 0,
+            "nanos": 121182170
+          },
+          "first_sample": {
+            "secs": 0,
+            "nanos": 0
+          },
+          "prompt_tokens": 221,
+          "reused_tokens": 125,
+          "reuse_outcome": "CrossSessionFork",
+          "pipeline_compiles": 0,
+          "host_syncs": 1,
+          "prefill_chunks": 1
+        }
+      ],
+      "final_breakdown": {
+        "mount": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "warm_up_wait": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "prepare": {
+          "secs": 0,
+          "nanos": 944511
+        },
+        "prefix_lookup": {
+          "secs": 0,
+          "nanos": 1214538
+        },
+        "restore": {
+          "secs": 0,
+          "nanos": 3298092
+        },
+        "prefill": {
+          "secs": 0,
+          "nanos": 121182170
+        },
+        "first_sample": {
+          "secs": 0,
+          "nanos": 0
+        },
+        "prompt_tokens": 221,
+        "reused_tokens": 125,
+        "reuse_outcome": "CrossSessionFork",
+        "pipeline_compiles": 0,
+        "host_syncs": 1,
+        "prefill_chunks": 1
+      },
+      "total_ttft_ms": 126.639311
+    }
+  ],
+  "total_requests": 19
+}

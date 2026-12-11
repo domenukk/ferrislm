@@ -1,0 +1,48 @@
+{
+  "id": "cancellation_storm",
+  "title": "Cancellation Storm",
+  "description": "Rapid send and immediate stop requests asserting stream halts within <= 1 token event",
+  "execution_path": "mock",
+  "initial_conversations": [
+    {
+      "id": "conv_cancel_storm",
+      "title": "Cancellation Test",
+      "preset": "default"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "Generate a long essay on distributed systems.",
+      "step_delay_ms": 50,
+      "events": [
+        {
+          "type": "delta",
+          "text": "Distributed systems "
+        },
+        {
+          "type": "delta",
+          "text": "require consensus protocols "
+        },
+        {
+          "type": "delta",
+          "text": "such as Raft or Paxos."
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "start_streaming",
+      "description": "Initiate generation stream",
+      "target_action": "send_message",
+      "action_parameter": "Generate a long essay on distributed systems.",
+      "feature_id": "L18.8"
+    },
+    {
+      "name": "stopped_immediately",
+      "description": "Stop generation halts within <= 1 event and offers continue",
+      "target_action": "stop_turn",
+      "feature_id": "L18.8"
+    }
+  ]
+}

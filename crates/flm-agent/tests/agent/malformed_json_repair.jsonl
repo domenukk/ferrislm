@@ -1,0 +1,10 @@
+# _golden_header: {"generator": "scripts/check_goldens.py", "upstream_commit": "818b1cec", "command": "cargo test -p flm-agent --test test_golden_transcripts"}
+{"event":"phase_transition","phase":"Render","step":0}
+{"event":"phase_transition","phase":"Generate","step":0}
+{"event":"token_chunk","text":"<tool_call>{\"name\": \"calculator\", \"arguments\": {\"expression\": \"5 * 5\",,}}</tool_call>"}
+{"event":"phase_transition","phase":"Parse","step":0}
+{"event":"phase_transition","phase":"Render","step":1}
+{"event":"phase_transition","phase":"Generate","step":1}
+{"event":"token_chunk","text":"5 * 5 = 25."}
+{"event":"phase_transition","phase":"Parse","step":1}
+{"event":"finished","reason":"Stop","steps":2,"tool_calls":0}

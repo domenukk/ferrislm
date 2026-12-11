@@ -1,0 +1,59 @@
+{
+  "provenance": {
+    "commit_sha": "e50e39629f1dd80c4420561977465870d06b1c61",
+    "host_machine": "linux-x86_64-dev",
+    "cpu_model": "Intel(R) Xeon(R) CPU @ 2.60GHz",
+    "os_kernel_version": "linux 7.1.6-amd64",
+    "vulkan_driver_name": "llvmpipe (LLVM 21.1.8, 256 bits)",
+    "vulkan_device_id": "0x10005:0x0000",
+    "execution_path": "gpu",
+    "binary_path": "target/release/flm",
+    "command": "target/release/flm bench models/edge0-8b --slots 8 --regenerate-baselines benches/baseline.json --output-markdown benches/comparison.md",
+    "kernel_providers": [],
+    "timestamp": "2026-09-16T19:13:24Z"
+  },
+  "prefill_tok_per_sec": 0.46909349864614786,
+  "decode_tok_per_sec": 0.805485176295094,
+  "prefill_latency_ms": 29844.796486,
+  "decode_latency_ms": 158910.435309,
+  "peak_host_rss_bytes": 17631125504,
+  "peak_gpu_allocated_bytes": 775821760,
+  "status": "[UNVERIFIED — single n=1 Lavapipe software rasterizer run; prerouter_hit_rate counter aliased per docs/design/benchmarks_results.md §9.15.2]",
+  "expert_cache_hit_rate": 0.009759644825474586,
+  "prerouter_hit_rate": 0.009759644825474586,
+  "mb_read_per_token": 266.9776611328125,
+  "per_kernel_ms": {
+    "attention": 1341.879751086235,
+    "combine": 116.77844697237015,
+    "dense": 13.312274992465973,
+    "expert_gather": 1483.3059351444244,
+    "gather_qmv_4bit": 2073.608951985836,
+    "head": 459.5398299694061,
+    "norm_and_elementwise": 208.53219282627106,
+    "qmv_4bit": 835.6441438794136,
+    "router": 110.73253095149994,
+    "shared_expert": 362.7920389175415,
+    "total_gpu_ms": 4096.873000860214,
+    "unattributed_ms": 208.53219282627106
+  },
+  "t1_clip_guard_fires": 0,
+  "energy": {
+    "source": { "UnavailableOnHost": { "reason": "No sensors found" } },
+    "total_joules": null,
+    "joules_per_token": null,
+    "avg_watts": null
+  },
+  "browser_fixture_baseline": {
+    "r_mb_per_sec": 218.4,
+    "r_bytes_per_sec": 229007769.6,
+    "r_upload_latency_ms": 0.276,
+    "r_bytes_transferred": 60229,
+    "h_expert_cache_hit_rate": 1.0,
+    "h_cache_hits": 8,
+    "h_cache_misses": 0,
+    "h_cache_evictions": 0,
+    "http_range_download_ms": 18.6,
+    "http_range_bytes": 66947,
+    "e2e_roundtrip_ms": 11000.0
+  }
+}

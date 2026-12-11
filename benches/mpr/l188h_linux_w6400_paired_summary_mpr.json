@@ -1,0 +1,908 @@
+{
+  "provenance": {
+    "commit_sha": "63555355f0fbd9716eaa3f01ce2efa0ad7c84b7e",
+    "host_machine": "dmnk01",
+    "cpu_model": "AMD Ryzen Threadripper PRO 7985WX 64-Cores",
+    "os_kernel_version": "linux 6.x",
+    "vulkan_driver_name": "AMD Radeon Pro W6400 (RADV NAVI24)",
+    "vulkan_device_id": "0x1002:0x7422",
+    "execution_path": "gpu",
+    "binary_path": "target/release/flm",
+    "command": "./target/release/flm bench models/edge0-8b --backend vulkan --slots 512 --stream-mode replace --prerouter --tokens 32 --warmup-tokens 4 --profile-tokens 4 --json",
+    "kernel_providers": [],
+    "timestamp": "2026-11-26T05:10:01Z"
+  },
+  "mpr": {
+    "schema_version": 1,
+    "id": "20261126051001-63555355-amd-radeon-pro-w",
+    "timestamp": "2026-11-26T05:10:01Z",
+    "host": {
+      "cpu_model": "AMD Ryzen Threadripper PRO 7985WX 64-Cores",
+      "cpu_logical_cores": 32,
+      "mem_total_bytes": 269299511296,
+      "os_kernel": "linux 6.x",
+      "target_triple": "x86_64-unknown-linux-gnu",
+      "host_machine": "dmnk01"
+    },
+    "device": {
+      "device_name": "AMD Radeon Pro W6400 (RADV NAVI24)",
+      "device_kind": "Discrete",
+      "driver_version_raw": 109056006,
+      "driver_version": "26.1.6",
+      "device_id": "0x1002:0x7422",
+      "icd_files": {
+        "unavailable": {
+          "reason": "neither VK_DRIVER_FILES nor VK_ICD_FILENAMES set in environment"
+        }
+      },
+      "icd_source": null,
+      "vulkan_api_version": "1.3.0",
+      "subgroup_size": 32,
+      "kernel_providers": []
+    },
+    "build": {
+      "commit_sha": "63555355f0fbd9716eaa3f01ce2efa0ad7c84b7e",
+      "dirty": true,
+      "profile": "release",
+      "rustc_version": "rustc 1.100.0",
+      "features": []
+    },
+    "invocation": {
+      "command": "./target/release/flm bench models/edge0-8b --backend vulkan --slots 512 --stream-mode replace --prerouter --tokens 32 --warmup-tokens 4 --profile-tokens 4 --json",
+      "binary_path": "target/release/flm",
+      "relevant_env": {},
+      "model_dir": "models/edge0-8b",
+      "model_config_digest": "5790c795d490d7b90eb04b269f5db4faad08bcc560f8da6e30b61057b1606340"
+    },
+    "operating_point": {
+      "execution_class": "StreamedMoe",
+      "host_tier": "T3",
+      "tier_basis_bytes": 137407184704,
+      "slot_pool_size": 512,
+      "prefetch_depth": 2,
+      "kv_budget_tokens": 4096,
+      "measured_h": {
+        "n": 32,
+        "p10": 0.832608695652174,
+        "p50": 0.8885869565217391,
+        "p90": 0.9233695652173913,
+        "quantiles": [0.832608695652174, 0.8885869565217391, 0.9233695652173913],
+        "median": 0.8885869565217391,
+        "p05": 0.8266304347826087,
+        "p95": 0.928804347826087,
+        "min": 0.8097826086956522,
+        "max": 0.9347826086956522,
+        "iqr": 0.03804347826086962,
+        "cumulative_h": 0.8828125,
+        "histogram_20": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 15, 12, 0],
+        "warmup_token_index": 0,
+        "total_hits": 5198,
+        "total_misses": 690,
+        "per_token_h": [
+          0.9239130434782609, 0.8641304347826086, 0.8641304347826086, 0.9021739130434783,
+          0.9130434782608695, 0.8804347826086957, 0.8315217391304348, 0.9184782608695652,
+          0.8804347826086957, 0.9239130434782609, 0.8967391304347826, 0.842391304347826,
+          0.8913043478260869, 0.9021739130434783, 0.8097826086956522, 0.8206521739130435,
+          0.8913043478260869, 0.8858695652173914, 0.875, 0.9347826086956522, 0.8586956521739131,
+          0.8532608695652174, 0.8641304347826086, 0.9347826086956522, 0.9021739130434783,
+          0.8315217391304348, 0.9021739130434783, 0.9130434782608695, 0.8967391304347826, 0.875,
+          0.9021739130434783, 0.8641304347826086
+        ]
+      }
+    },
+    "sampling": {
+      "warmup_count": 4,
+      "sample_count": 32,
+      "sample_unit": "decode-token",
+      "headline_statistic": "median"
+    },
+    "thermal_pre": {
+      "unavailable": {
+        "reason": "no thermal_zone sensor present in /sys/class/thermal"
+      }
+    },
+    "thermal_post": {
+      "unavailable": {
+        "reason": "no thermal_zone sensor present in /sys/class/thermal"
+      }
+    }
+  },
+  "dense_sweeps": {
+    "qwen08b_sweep_vulkan": {
+      "before": {
+        "pp128_tg0_d0": 1155.031,
+        "pp512_tg0_d0": 1073.922,
+        "pp2048_tg0_d0": 790.773,
+        "pp0_tg64_d0": 131.023
+      },
+      "after": {
+        "pp128_tg0_d0": 1318.438,
+        "pp512_tg0_d0": 1227.914,
+        "pp2048_tg0_d0": 934.245,
+        "pp0_tg64_d0": 149.12
+      }
+    },
+    "qwen08b_sweep_wgpu": {
+      "before": {
+        "pp128_tg0_d0": 580.903,
+        "pp512_tg0_d0": 556.611,
+        "pp2048_tg0_d0": 462.388,
+        "pp0_tg64_d0": 77.984
+      },
+      "after": {
+        "pp128_tg0_d0": 595.601,
+        "pp512_tg0_d0": 527.229,
+        "pp2048_tg0_d0": 372.401,
+        "pp0_tg64_d0": 138.799
+      }
+    },
+    "qwen08b_sweep_cpu": {
+      "before": {
+        "pp128_tg0_d0": 46.679,
+        "pp512_tg0_d0": 47.066,
+        "pp2048_tg0_d0": 46.596,
+        "pp0_tg64_d0": 93.973
+      },
+      "after": {
+        "pp128_tg0_d0": 45.151,
+        "pp512_tg0_d0": 45.784,
+        "pp2048_tg0_d0": 44.193,
+        "pp0_tg64_d0": 78.856
+      }
+    },
+    "qwen2b_pp128_tg32_vulkan": {
+      "before": {
+        "pp128_tg0_d0": 527.987,
+        "pp0_tg32_d0": 50.057
+      },
+      "after": {
+        "pp128_tg0_d0": 556.965,
+        "pp0_tg32_d0": 52.019
+      }
+    },
+    "qwen2b_pp128_tg32_wgpu": {
+      "before": {
+        "pp128_tg0_d0": 282.442,
+        "pp0_tg32_d0": 45.698
+      },
+      "after": {
+        "pp128_tg0_d0": 297.465,
+        "pp0_tg32_d0": 54.081
+      }
+    },
+    "gemma4_pp128_tg32_vulkan": {
+      "before": {
+        "pp128_tg0_d0": 422.624,
+        "pp0_tg32_d0": 50.725
+      },
+      "after": {
+        "pp128_tg0_d0": 415.495,
+        "pp0_tg32_d0": 58.399
+      }
+    },
+    "gemma4_pp128_tg32_wgpu": {
+      "before": {
+        "pp128_tg0_d0": 254.055,
+        "pp0_tg32_d0": 56.617
+      },
+      "after": {
+        "pp128_tg0_d0": 235.156,
+        "pp0_tg32_d0": 52.064
+      }
+    }
+  },
+  "dense_extended_after": {
+    "qwen08b_tg128_vulkan": {
+      "pp128_tg0_d0": 1328.185,
+      "pp512_tg0_d0": 1238.726,
+      "pp2048_tg0_d0": 935.09,
+      "pp0_tg128_d0": 146.142
+    },
+    "qwen08b_tg128_wgpu": {
+      "pp128_tg0_d0": 596.126,
+      "pp512_tg0_d0": 529.822,
+      "pp2048_tg0_d0": 372.969,
+      "pp0_tg128_d0": 129.409
+    },
+    "qwen08b_tg128_cpu": {
+      "pp128_tg0_d0": 44.824,
+      "pp512_tg0_d0": 46.116,
+      "pp2048_tg0_d0": 45.071,
+      "pp0_tg128_d0": 77.072
+    },
+    "qwen2b_pp128_tg64_vulkan": {
+      "pp128_tg0_d0": 557.875,
+      "pp0_tg64_d0": 51.871
+    },
+    "qwen2b_pp128_tg64_wgpu": {
+      "pp128_tg0_d0": 297.943,
+      "pp0_tg64_d0": 54.186
+    },
+    "gemma4_pp128_tg64_vulkan": {
+      "pp128_tg0_d0": 416.57,
+      "pp0_tg64_d0": 56.884
+    },
+    "gemma4_pp128_tg64_wgpu": {
+      "pp128_tg0_d0": 235.079,
+      "pp0_tg64_d0": 50.552
+    }
+  },
+  "moe_paired": {
+    "edge0_8b_resident_vulkan": {
+      "before": {
+        "execution_class": "ResidentMoe",
+        "slot_pool_size": 2944,
+        "prefill_tok_per_sec": 40.255,
+        "decode_tok_per_sec": 35.772,
+        "expert_cache_hit_rate": 1.0,
+        "prerouter_hit_rate": 0.0,
+        "mb_read_per_token": 0.0,
+        "cache_lookups": 0,
+        "peak_host_rss_bytes": 525103104,
+        "peak_gpu_allocated_bytes": 4538224704
+      },
+      "after": {
+        "execution_class": "ResidentMoe",
+        "slot_pool_size": 2944,
+        "prefill_tok_per_sec": 58.68,
+        "decode_tok_per_sec": 38.446,
+        "expert_cache_hit_rate": 1.0,
+        "prerouter_hit_rate": 0.0,
+        "mb_read_per_token": 0.0,
+        "cache_lookups": 0,
+        "peak_host_rss_bytes": 624852992,
+        "peak_gpu_allocated_bytes": 4505085008
+      }
+    },
+    "edge0_8b_resident_wgpu": {
+      "before": {
+        "execution_class": "ResidentMoe",
+        "slot_pool_size": 2944,
+        "prefill_tok_per_sec": 27.218,
+        "decode_tok_per_sec": 22.95,
+        "expert_cache_hit_rate": 1.0,
+        "prerouter_hit_rate": 0.0,
+        "mb_read_per_token": 0.0,
+        "cache_lookups": 0,
+        "peak_host_rss_bytes": 588402688,
+        "peak_gpu_allocated_bytes": 4538626960
+      },
+      "after": {
+        "execution_class": "ResidentMoe",
+        "slot_pool_size": 2944,
+        "prefill_tok_per_sec": 41.671,
+        "decode_tok_per_sec": 27.755,
+        "expert_cache_hit_rate": 1.0,
+        "prerouter_hit_rate": 0.0,
+        "mb_read_per_token": 0.0,
+        "cache_lookups": 0,
+        "peak_host_rss_bytes": 753713152,
+        "peak_gpu_allocated_bytes": 4656555916
+      }
+    },
+    "edge0_8b_s64_replace_pr_vulkan": {
+      "before": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 368,
+        "prefill_tok_per_sec": 38.835,
+        "decode_tok_per_sec": 10.358,
+        "expert_cache_hit_rate": 0.6264,
+        "prerouter_hit_rate": 0.2294,
+        "mb_read_per_token": 261.07,
+        "cache_lookups": 10700,
+        "peak_host_rss_bytes": 3964215296,
+        "peak_gpu_allocated_bytes": 1125814496
+      },
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 368,
+        "prefill_tok_per_sec": 21.296,
+        "decode_tok_per_sec": 25.183,
+        "expert_cache_hit_rate": 0.857,
+        "prerouter_hit_rate": 1.0,
+        "mb_read_per_token": 90.69,
+        "cache_lookups": 5888,
+        "peak_host_rss_bytes": 3954155520,
+        "peak_gpu_allocated_bytes": 1165880560
+      }
+    },
+    "edge0_8b_s256_replace_pr_vulkan": {
+      "before": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 368,
+        "prefill_tok_per_sec": 38.393,
+        "decode_tok_per_sec": 10.047,
+        "expert_cache_hit_rate": 0.6262,
+        "prerouter_hit_rate": 0.2287,
+        "mb_read_per_token": 261.31,
+        "cache_lookups": 10716,
+        "peak_host_rss_bytes": 3969220608,
+        "peak_gpu_allocated_bytes": 1125814496
+      },
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 368,
+        "prefill_tok_per_sec": 20.65,
+        "decode_tok_per_sec": 24.801,
+        "expert_cache_hit_rate": 0.8568,
+        "prerouter_hit_rate": 1.0,
+        "mb_read_per_token": 90.73,
+        "cache_lookups": 5888,
+        "peak_host_rss_bytes": 3981238272,
+        "peak_gpu_allocated_bytes": 1165880560
+      }
+    },
+    "edge0_8b_s512_verify_pr_vulkan": {
+      "before": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 512,
+        "prefill_tok_per_sec": 43.901,
+        "decode_tok_per_sec": 10.975,
+        "expert_cache_hit_rate": 0.7118,
+        "prerouter_hit_rate": 0.249,
+        "mb_read_per_token": 215.0,
+        "cache_lookups": 10860,
+        "peak_host_rss_bytes": 3779887104,
+        "peak_gpu_allocated_bytes": 1316917472
+      },
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 512,
+        "prefill_tok_per_sec": 22.418,
+        "decode_tok_per_sec": 14.076,
+        "expert_cache_hit_rate": 0.7447,
+        "prerouter_hit_rate": 0.3994,
+        "mb_read_per_token": 107.58,
+        "cache_lookups": 5888,
+        "peak_host_rss_bytes": 3788718080,
+        "peak_gpu_allocated_bytes": 1356983536
+      }
+    },
+    "edge0_8b_s512_verify_nopr_vulkan": {
+      "before": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 512,
+        "prefill_tok_per_sec": 45.678,
+        "decode_tok_per_sec": 10.519,
+        "expert_cache_hit_rate": 0.6517,
+        "prerouter_hit_rate": 0.1236,
+        "mb_read_per_token": 274.72,
+        "cache_lookups": 11238,
+        "peak_host_rss_bytes": 3758624768,
+        "peak_gpu_allocated_bytes": 1312037088
+      },
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 512,
+        "prefill_tok_per_sec": 21.047,
+        "decode_tok_per_sec": 12.238,
+        "expert_cache_hit_rate": 0.6391,
+        "prerouter_hit_rate": 0.0,
+        "mb_read_per_token": 84.05,
+        "cache_lookups": 5888,
+        "peak_host_rss_bytes": 3665645568,
+        "peak_gpu_allocated_bytes": 1278897392
+      }
+    },
+    "edge0_8b_s512_replace_pr_vulkan": {
+      "before": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 512,
+        "prefill_tok_per_sec": 42.589,
+        "decode_tok_per_sec": 10.905,
+        "expert_cache_hit_rate": 0.7123,
+        "prerouter_hit_rate": 0.2489,
+        "mb_read_per_token": 214.48,
+        "cache_lookups": 10866,
+        "peak_host_rss_bytes": 3781738496,
+        "peak_gpu_allocated_bytes": 1316917472
+      },
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 512,
+        "prefill_tok_per_sec": 22.358,
+        "decode_tok_per_sec": 27.02,
+        "expert_cache_hit_rate": 0.8828,
+        "prerouter_hit_rate": 1.0,
+        "mb_read_per_token": 73.01,
+        "cache_lookups": 5888,
+        "peak_host_rss_bytes": 3802509312,
+        "peak_gpu_allocated_bytes": 1356983536
+      }
+    },
+    "edge0_8b_s512_softmiss_pr_vulkan": {
+      "before": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 512,
+        "prefill_tok_per_sec": 39.953,
+        "decode_tok_per_sec": 53.551,
+        "expert_cache_hit_rate": 0.4935,
+        "prerouter_hit_rate": 0.3062,
+        "mb_read_per_token": 20.25,
+        "cache_lookups": 11776,
+        "peak_host_rss_bytes": 3760537600,
+        "peak_gpu_allocated_bytes": 1316917472
+      },
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 512,
+        "prefill_tok_per_sec": 21.863,
+        "decode_tok_per_sec": 30.776,
+        "expert_cache_hit_rate": 0.4935,
+        "prerouter_hit_rate": 0.0,
+        "mb_read_per_token": 10.12,
+        "cache_lookups": 5888,
+        "peak_host_rss_bytes": 3770945536,
+        "peak_gpu_allocated_bytes": 1356983536
+      }
+    },
+    "edge0_8b_s512_verify_pr_wgpu": {
+      "before": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 512,
+        "prefill_tok_per_sec": 33.713,
+        "decode_tok_per_sec": 8.18,
+        "expert_cache_hit_rate": 0.6357,
+        "prerouter_hit_rate": 0.0896,
+        "mb_read_per_token": 144.0,
+        "cache_lookups": 5888,
+        "peak_host_rss_bytes": 3758952448,
+        "peak_gpu_allocated_bytes": 1312454072
+      },
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 512,
+        "prefill_tok_per_sec": 19.213,
+        "decode_tok_per_sec": 11.136,
+        "expert_cache_hit_rate": 0.7456,
+        "prerouter_hit_rate": 0.4035,
+        "mb_read_per_token": 107.74,
+        "cache_lookups": 5888,
+        "peak_host_rss_bytes": 4257845248,
+        "peak_gpu_allocated_bytes": 1508409780
+      }
+    },
+    "edge0_8b_s512_verify_nopr_wgpu": {
+      "before": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 512,
+        "prefill_tok_per_sec": 31.902,
+        "decode_tok_per_sec": 8.664,
+        "expert_cache_hit_rate": 0.6649,
+        "prerouter_hit_rate": 0.1247,
+        "mb_read_per_token": 138.63,
+        "cache_lookups": 5888,
+        "peak_host_rss_bytes": 3746299904,
+        "peak_gpu_allocated_bytes": 1312454072
+      },
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 512,
+        "prefill_tok_per_sec": 20.132,
+        "decode_tok_per_sec": 10.639,
+        "expert_cache_hit_rate": 0.6391,
+        "prerouter_hit_rate": 0.0,
+        "mb_read_per_token": 84.05,
+        "cache_lookups": 5888,
+        "peak_host_rss_bytes": 4138409984,
+        "peak_gpu_allocated_bytes": 1430323636
+      }
+    },
+    "edge0_8b_s512_replace_pr_wgpu": {
+      "before": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 512,
+        "prefill_tok_per_sec": 31.233,
+        "decode_tok_per_sec": 7.968,
+        "expert_cache_hit_rate": 0.6357,
+        "prerouter_hit_rate": 0.0896,
+        "mb_read_per_token": 144.0,
+        "cache_lookups": 5888,
+        "peak_host_rss_bytes": 3751309312,
+        "peak_gpu_allocated_bytes": 1312454072
+      },
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 512,
+        "prefill_tok_per_sec": 19.957,
+        "decode_tok_per_sec": 15.106,
+        "expert_cache_hit_rate": 0.883,
+        "prerouter_hit_rate": 1.0,
+        "mb_read_per_token": 72.97,
+        "cache_lookups": 5888,
+        "peak_host_rss_bytes": 4225298432,
+        "peak_gpu_allocated_bytes": 1508409780
+      }
+    },
+    "edge0_8b_s512_softmiss_pr_wgpu": {
+      "before": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 512,
+        "prefill_tok_per_sec": 25.497,
+        "decode_tok_per_sec": 30.086,
+        "expert_cache_hit_rate": 0.4935,
+        "prerouter_hit_rate": 0.3062,
+        "mb_read_per_token": 20.25,
+        "cache_lookups": 11776,
+        "peak_host_rss_bytes": 3767746560,
+        "peak_gpu_allocated_bytes": 1312345528
+      },
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 512,
+        "prefill_tok_per_sec": 16.51,
+        "decode_tok_per_sec": 30.099,
+        "expert_cache_hit_rate": 0.4935,
+        "prerouter_hit_rate": 0.0,
+        "mb_read_per_token": 10.12,
+        "cache_lookups": 5888,
+        "peak_host_rss_bytes": 3976785920,
+        "peak_gpu_allocated_bytes": 1508409780
+      }
+    },
+    "edge0_35b_resident_vulkan": {
+      "before": null,
+      "after": {
+        "execution_class": "ResidentMoe",
+        "slot_pool_size": 10240,
+        "prefill_tok_per_sec": 32.215,
+        "decode_tok_per_sec": 14.63,
+        "expert_cache_hit_rate": 1.0,
+        "prerouter_hit_rate": 0.0,
+        "mb_read_per_token": 0.0,
+        "cache_lookups": 0,
+        "peak_host_rss_bytes": 1944305664,
+        "peak_gpu_allocated_bytes": 20409393040
+      }
+    },
+    "edge0_35b_s409_replace_pr_vulkan": {
+      "before": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 640,
+        "prefill_tok_per_sec": 19.097,
+        "decode_tok_per_sec": 3.387,
+        "expert_cache_hit_rate": 0.7279,
+        "prerouter_hit_rate": 0.2266,
+        "mb_read_per_token": 258.4,
+        "cache_lookups": 4918,
+        "peak_host_rss_bytes": 1782628352,
+        "peak_gpu_allocated_bytes": 3107250752
+      },
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 640,
+        "prefill_tok_per_sec": 25.968,
+        "decode_tok_per_sec": 7.939,
+        "expert_cache_hit_rate": 0.898,
+        "prerouter_hit_rate": 1.0,
+        "mb_read_per_token": 94.82,
+        "cache_lookups": 2560,
+        "peak_host_rss_bytes": 1797361664,
+        "peak_gpu_allocated_bytes": 3734706720
+      }
+    },
+    "edge0_35b_s512_verify_pr_vulkan": {
+      "before": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 640,
+        "prefill_tok_per_sec": 19.043,
+        "decode_tok_per_sec": 3.372,
+        "expert_cache_hit_rate": 0.7293,
+        "prerouter_hit_rate": 0.2262,
+        "mb_read_per_token": 256.92,
+        "cache_lookups": 4928,
+        "peak_host_rss_bytes": 1791385600,
+        "peak_gpu_allocated_bytes": 3107250752
+      },
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 640,
+        "prefill_tok_per_sec": 26.949,
+        "decode_tok_per_sec": 2.884,
+        "expert_cache_hit_rate": 0.741,
+        "prerouter_hit_rate": 0.3296,
+        "mb_read_per_token": 130.04,
+        "cache_lookups": 2560,
+        "peak_host_rss_bytes": 1815625728,
+        "peak_gpu_allocated_bytes": 3734706720
+      }
+    },
+    "edge0_35b_s512_verify_nopr_vulkan": {
+      "before": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 640,
+        "prefill_tok_per_sec": 19.041,
+        "decode_tok_per_sec": 3.25,
+        "expert_cache_hit_rate": 0.6604,
+        "prerouter_hit_rate": 0.1621,
+        "mb_read_per_token": 324.53,
+        "cache_lookups": 4870,
+        "peak_host_rss_bytes": 1622491136,
+        "peak_gpu_allocated_bytes": 3098817088
+      },
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 640,
+        "prefill_tok_per_sec": 25.956,
+        "decode_tok_per_sec": 6.184,
+        "expert_cache_hit_rate": 0.6242,
+        "prerouter_hit_rate": 0.0,
+        "mb_read_per_token": 101.46,
+        "cache_lookups": 2560,
+        "peak_host_rss_bytes": 1498030080,
+        "peak_gpu_allocated_bytes": 3456395808
+      }
+    },
+    "edge0_35b_s512_replace_pr_vulkan": {
+      "before": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 640,
+        "prefill_tok_per_sec": 18.631,
+        "decode_tok_per_sec": 3.343,
+        "expert_cache_hit_rate": 0.7271,
+        "prerouter_hit_rate": 0.227,
+        "mb_read_per_token": 258.82,
+        "cache_lookups": 4918,
+        "peak_host_rss_bytes": 1778941952,
+        "peak_gpu_allocated_bytes": 3107250752
+      },
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 640,
+        "prefill_tok_per_sec": 25.783,
+        "decode_tok_per_sec": 15.11,
+        "expert_cache_hit_rate": 0.898,
+        "prerouter_hit_rate": 1.0,
+        "mb_read_per_token": 94.82,
+        "cache_lookups": 2560,
+        "peak_host_rss_bytes": 1806565376,
+        "peak_gpu_allocated_bytes": 3734706720
+      }
+    },
+    "edge0_35b_s1024_replace_pr_vulkan": {
+      "before": null,
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 717,
+        "prefill_tok_per_sec": 8.252,
+        "decode_tok_per_sec": 6.642,
+        "expert_cache_hit_rate": 0.9012,
+        "prerouter_hit_rate": 1.0,
+        "mb_read_per_token": 92.71,
+        "cache_lookups": 2560,
+        "peak_host_rss_bytes": 1806700544,
+        "peak_gpu_allocated_bytes": 3870956064
+      }
+    },
+    "edge0_35b_s1212_replace_pr_vulkan": {
+      "before": null,
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 707,
+        "prefill_tok_per_sec": 24.132,
+        "decode_tok_per_sec": 6.973,
+        "expert_cache_hit_rate": 0.9012,
+        "prerouter_hit_rate": 1.0,
+        "mb_read_per_token": 92.71,
+        "cache_lookups": 2560,
+        "peak_host_rss_bytes": 1822765056,
+        "peak_gpu_allocated_bytes": 3853261344
+      }
+    },
+    "edge0_35b_s512_verify_pr_wgpu": {
+      "before": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 640,
+        "prefill_tok_per_sec": 12.784,
+        "decode_tok_per_sec": 2.912,
+        "expert_cache_hit_rate": 0.6387,
+        "prerouter_hit_rate": 0.0666,
+        "mb_read_per_token": 171.6,
+        "cache_lookups": 2560,
+        "peak_host_rss_bytes": 1520418816,
+        "peak_gpu_allocated_bytes": 3099218304
+      },
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 640,
+        "prefill_tok_per_sec": 15.179,
+        "decode_tok_per_sec": 4.869,
+        "expert_cache_hit_rate": 0.7406,
+        "prerouter_hit_rate": 0.3237,
+        "mb_read_per_token": 129.52,
+        "cache_lookups": 2560,
+        "peak_host_rss_bytes": 1620758528,
+        "peak_gpu_allocated_bytes": 3997830856
+      }
+    },
+    "edge0_35b_s512_replace_pr_wgpu": {
+      "before": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 640,
+        "prefill_tok_per_sec": 14.919,
+        "decode_tok_per_sec": 3.014,
+        "expert_cache_hit_rate": 0.6387,
+        "prerouter_hit_rate": 0.0666,
+        "mb_read_per_token": 171.6,
+        "cache_lookups": 2560,
+        "peak_host_rss_bytes": 1528553472,
+        "peak_gpu_allocated_bytes": 3099218304
+      },
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 640,
+        "prefill_tok_per_sec": 16.204,
+        "decode_tok_per_sec": 7.86,
+        "expert_cache_hit_rate": 0.8984,
+        "prerouter_hit_rate": 1.0,
+        "mb_read_per_token": 94.71,
+        "cache_lookups": 2560,
+        "peak_host_rss_bytes": 1617555456,
+        "peak_gpu_allocated_bytes": 3997830856
+      }
+    },
+    "edge0_35b_s1212_replace_pr_wgpu": {
+      "before": null,
+      "after": {
+        "execution_class": "StreamedMoe",
+        "slot_pool_size": 1212,
+        "prefill_tok_per_sec": 9.902,
+        "decode_tok_per_sec": 7.873,
+        "expert_cache_hit_rate": 0.9273,
+        "prerouter_hit_rate": 1.0,
+        "mb_read_per_token": 63.28,
+        "cache_lookups": 2560,
+        "peak_host_rss_bytes": 1614430208,
+        "peak_gpu_allocated_bytes": 5009968840
+      }
+    }
+  },
+  "long_context_pg": {
+    "edge0_8b_long_pg2048_16_vulkan": {
+      "before": {
+        "pp2048_tg16_d0": 41.654
+      },
+      "after": {
+        "pp2048_tg16_d0": 157.487
+      }
+    },
+    "edge0_8b_long_pg2048_16_wgpu": {
+      "before": {},
+      "after": {
+        "pp2048_tg16_d0": 103.939
+      }
+    },
+    "edge0_8b_long_pg3271_64_vulkan": {
+      "before": {},
+      "after": {
+        "pp3271_tg64_d0": 194.55
+      }
+    },
+    "edge0_8b_long_pg3271_64_wgpu": {
+      "before": {},
+      "after": {
+        "pp3271_tg64_d0": 87.171
+      }
+    },
+    "edge0_35b_s512_pg64_16_verify_pr_vulkan": {
+      "before": {
+        "pp64_tg16_d0": 11.55
+      },
+      "after": {
+        "pp64_tg16_d0": 14.545
+      }
+    },
+    "edge0_35b_s512_pg64_16_replace_pr_vulkan": {
+      "before": {
+        "pp64_tg16_d0": 12.34
+      },
+      "after": {
+        "pp64_tg16_d0": 16.185
+      }
+    },
+    "edge0_35b_s512_pg64_16_verify_pr_wgpu": {
+      "before": {
+        "pp64_tg16_d0": 10.063
+      },
+      "after": {
+        "pp64_tg16_d0": 14.442
+      }
+    },
+    "edge0_35b_s512_pg64_16_replace_pr_wgpu": {
+      "before": {
+        "pp64_tg16_d0": 9.988
+      },
+      "after": {
+        "pp64_tg16_d0": 12.244
+      }
+    }
+  },
+  "greedy32_sha256_parity": {
+    "prompt": "Explain quantum entanglement in two crisp sentences.",
+    "before_resident_vulkan": "38cde9cdf39a65fa1614fa4bb1960ff61f0422f763e52925d6345299d396e3d5",
+    "after_resident_vulkan": "38cde9cdf39a65fa1614fa4bb1960ff61f0422f763e52925d6345299d396e3d5",
+    "after_streamed_s512_verify_vulkan": "38cde9cdf39a65fa1614fa4bb1960ff61f0422f763e52925d6345299d396e3d5",
+    "after_resident_wgpu": "38cde9cdf39a65fa1614fa4bb1960ff61f0422f763e52925d6345299d396e3d5",
+    "bit_identical": true
+  },
+  "direct_io_vs_mmap": {
+    "edge0_8b": {
+      "direct_io_bandwidth_mbs": 718.0758020767865,
+      "mmap_bandwidth_mbs": 13211.883691498895,
+      "direct_io_expert_latency_ms": 1.1883610764583332,
+      "mmap_expert_latency_ms": 0.06458831708333333,
+      "direct_io_ru_majflt": 0,
+      "mmap_ru_majflt": 0,
+      "rss_file_delta_bytes": 0,
+      "direct_io_mode": "FallbackPread"
+    },
+    "edge0_35b": {
+      "direct_io_bandwidth_mbs": 973.9811755505858,
+      "mmap_bandwidth_mbs": 19566.298935273408,
+      "direct_io_expert_latency_ms": 1.6427422210937501,
+      "mmap_expert_latency_ms": 0.081773257421875,
+      "direct_io_ru_majflt": 0,
+      "mmap_ru_majflt": 0,
+      "rss_file_delta_bytes": 0,
+      "direct_io_mode": "FallbackPread"
+    }
+  },
+  "edge0_145b_q3k_desktop": {
+    "resident_fast": {
+      "cpu_threads": 32,
+      "load_ms": 19908.0,
+      "benchmarks": [
+        {
+          "pp_target": 32,
+          "pp_actual": 32,
+          "tg_target": 32,
+          "tg_actual": 32,
+          "ttft_ms": 902.974195,
+          "decode_ms": 3539.541960000001,
+          "pp_tok_s": 35.43844350945157,
+          "tg_tok_s": 8.758195368306918,
+          "peak_vm_rss_mib": 47804.0859375,
+          "rss_anon_mib": 244.05078125,
+          "rss_file_mib": 47560.03515625
+        },
+        {
+          "pp_target": 128,
+          "pp_actual": 128,
+          "tg_target": 64,
+          "tg_actual": 28,
+          "ttft_ms": 3143.181281,
+          "decode_ms": 2844.0537949999994,
+          "pp_tok_s": 40.7230727587169,
+          "tg_tok_s": 9.845102103633032,
+          "peak_vm_rss_mib": 47825.30859375,
+          "rss_anon_mib": 265.5703125,
+          "rss_file_mib": 47560.03515625
+        },
+        {
+          "pp_target": 512,
+          "pp_actual": 512,
+          "tg_target": 32,
+          "tg_actual": 32,
+          "ttft_ms": 11505.661441999999,
+          "decode_ms": 3509.4453550000003,
+          "pp_tok_s": 44.4998318941497,
+          "tg_tok_s": 8.833304657624451,
+          "peak_vm_rss_mib": 47822.578125,
+          "rss_anon_mib": 267.51171875,
+          "rss_file_mib": 47557.98828125
+        }
+      ],
+      "peak_vm_rss_mib": 47813.7,
+      "peak_rss_anon_mib": 251.0,
+      "peak_vm_swap_bytes": 0
+    },
+    "low_ram_stream": {
+      "cpu_threads": 32,
+      "load_ms": 5080.8,
+      "pp_tok_s": 3.717,
+      "tg_tok_s": 0.241,
+      "peak_vm_rss_mib": 2444.7,
+      "peak_vm_swap_bytes": 0
+    }
+  }
+}

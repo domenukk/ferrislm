@@ -1,0 +1,57 @@
+{
+  "id": "tool_call_weather",
+  "title": "Weather Tool Execution",
+  "description": "Tool execution cycle showing queued, running, and done states with formatted JSON result",
+  "execution_path": "mock",
+  "initial_conversations": [
+    {
+      "id": "conv_weather",
+      "title": "Weather Forecast",
+      "preset": "agent"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "What is the weather in Tokyo?",
+      "step_delay_ms": 15,
+      "events": [
+        {
+          "type": "delta",
+          "text": "Let me check the current weather in Tokyo for you."
+        },
+        {
+          "type": "tool_call",
+          "tool_id": "call_tokyo_weather_01",
+          "tool_name": "get_weather",
+          "tool_arguments": "{\"location\": \"Tokyo, Japan\", \"units\": \"celsius\"}"
+        },
+        {
+          "type": "tool_result",
+          "tool_id": "call_tokyo_weather_01",
+          "tool_name": "get_weather",
+          "tool_result": "{\"temperature\": 18.5, \"condition\": \"Sunny\", \"humidity\": 45}",
+          "duration_ms": 120
+        },
+        {
+          "type": "delta",
+          "text": "The weather in Tokyo is currently sunny and 18.5°C."
+        },
+        {
+          "type": "done",
+          "finish_reason": "stop"
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "tool_card_rendered",
+      "description": "Tool card appears and reaches done state with duration",
+      "target_action": "send_message",
+      "action_parameter": "What is the weather in Tokyo?",
+      "expected_tool_state": "done",
+      "expected_text": "The weather in Tokyo is currently sunny and 18.5°C.",
+      "feature_id": "L18.10"
+    }
+  ]
+}

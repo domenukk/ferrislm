@@ -1,0 +1,22 @@
+# Build and cache directories
+target/
+**/target/
+app/build/
+app/.dart_tool/
+app/ios/Pods/
+app/android/.gradle/
+.cargo/
+.git/
+.venv/
+venv/
+.pytest_cache/
+node_modules/
+dist/
+build/
+test-results/
+**/test-results/
+
+# Golden traces and binary/large snapshot data
+models/
+tests/golden/
+app/integration_test/baselines/

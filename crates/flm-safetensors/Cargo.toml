@@ -1,0 +1,39 @@
+[package]
+name = "flm-safetensors"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "Hardened safetensors parsing and zero-copy mmap tensor access for ferrisLM"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+hex.workspace = true
+flm-common.workspace = true
+bytemuck.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+memmap2.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+rustix = { workspace = true, features = ["fs", "mm", "process"] }
+
+[dev-dependencies]
+fast_rands.workspace = true
+flm-testkit = { path = "../flm-testkit" }
+tempfile.workspace = true
+libafl.workspace = true
+libafl_bolts.workspace = true
+
+[lints]
+workspace = true

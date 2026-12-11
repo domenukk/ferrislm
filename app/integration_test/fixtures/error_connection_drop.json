@@ -1,0 +1,40 @@
+{
+  "id": "error_connection_drop",
+  "title": "Connection Drop Mid-Stream",
+  "description": "Network disconnection mid-stream preserving partial response and displaying retry",
+  "execution_path": "remote",
+  "initial_conversations": [
+    {
+      "id": "conv_drop",
+      "title": "Network Drop Test",
+      "preset": "default"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "Stream text and abruptly drop connection",
+      "step_delay_ms": 15,
+      "events": [
+        {
+          "type": "delta",
+          "text": "This is partial content streamed before "
+        },
+        {
+          "type": "error",
+          "error_message": "Connection closed unexpectedly: Backend unreachable"
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "partial_content_preserved",
+      "description": "Partial tokens retained in transcript despite error",
+      "target_action": "send_message",
+      "action_parameter": "Stream text and abruptly drop connection",
+      "expected_text": "This is partial content streamed before ",
+      "expect_error_message": "Connection closed unexpectedly: Backend unreachable",
+      "feature_id": "L18.8"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+[package]
+name = "wgsl-tmpl"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.88.0"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+documentation = "https://docs.rs/wgsl-tmpl"
+description = "Typed preprocessing, validation, reflection, and Rust code generation for WGSL and WESL shader templates"
+keywords = ["wgsl", "wesl", "shader", "template", "gpu"]
+categories = ["graphics", "development-tools::build-utils"]
+exclude = [
+  "tests/ui_tests.rs",
+  "tests/ui/**",
+  "tests/ui_shaders/**",
+  ".gitignore",
+]
+
+[lints]
+workspace = true
+
+# Minimal host-side footprint: downstream crates depend on this crate under
+# `[build-dependencies]`, so `ParamsBuilder` is generated directly as pure Rust
+# typestate code without extra proc-macro dependencies.
+[dependencies]
+thiserror = { workspace = true }
+tmpl-core = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+naga = { workspace = true, features = ["wgsl-in", "spv-out", "spv-in"] }
+trybuild = { workspace = true }

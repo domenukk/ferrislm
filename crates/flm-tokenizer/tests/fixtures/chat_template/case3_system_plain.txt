@@ -1,0 +1,4 @@
+<role>SYSTEM</role>You are helpful.
+detailed thinking on<|role_end|>
+    <role>HUMAN</role>Compute 1+1<|role_end|><role>ASSISTANT</role>
+<think>

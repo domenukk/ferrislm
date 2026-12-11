@@ -1,0 +1,20 @@
+<role>SYSTEM</role># Tools
+
+You may call one or more functions to assist with the user query.
+
+You are provided with function signatures within <tools></tools> XML tags:
+<tools>
+{"name":"calculator","description":"Perform arithmetic operations","parameters":{"properties":{"expression":{"type":"string"}},"required":["expression"],"type":"object"}}
+</tools>
+
+If none of the functions can be used, point it out. If the given question lacks the parameters required by the function, also point it out.
+If you need to use a function, for each function call, output the function name and arguments within the following XML format:
+<tool_call>{function-name}
+<arg_key>{arg-key-1}</arg_key>
+<arg_value>{arg-value-1}</arg_value>
+<arg_key>{arg-key-2}</arg_key>
+<arg_value>{arg-value-2}</arg_value>
+...
+</tool_call>
+detailed thinking on<|role_end|><role>HUMAN</role>What is 15 * 42?<|role_end|><role>ASSISTANT</role>
+<think>

@@ -1,0 +1,35 @@
+{
+  "id": "malformed_sse",
+  "title": "Malformed SSE Payload Resilience",
+  "description": "Corrupted or truncated SSE chunks handled gracefully with typed error card",
+  "execution_path": "remote",
+  "initial_conversations": [
+    {
+      "id": "conv_malformed",
+      "title": "Wire Conformance Test",
+      "preset": "default"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "Request with corrupted SSE response",
+      "step_delay_ms": 10,
+      "events": [
+        {
+          "type": "error",
+          "error_message": "Malformed wire event: unexpected token in SSE chunk 'data: {corrupt}'"
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "malformed_sse_handled",
+      "description": "Malformed event surfaces as recoverable error message in chat view",
+      "target_action": "send_message",
+      "action_parameter": "Request with corrupted SSE response",
+      "expect_error_message": "Malformed wire event: unexpected token in SSE chunk 'data: {corrupt}'",
+      "feature_id": "L18.8"
+    }
+  ]
+}

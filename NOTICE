@@ -1,0 +1,22 @@
+ferrisLM
+========
+
+This project bundles or adapts the following third-party works:
+
+gpu-compute (MIT OR Apache-2.0)
+  - `crates/gpu-compute` and `crates/gpu-compute-derive` extend the Vulkan
+    compute abstractions and `#[derive(ShaderType)]` lineage from
+    `automataIA/onnx-vulkan-rs`.
+
+armybox (MIT OR Apache-2.0)
+  - `crates/flm-box` adapts POSIX applet implementations from `quinnjr/armybox`
+    (`PegasusHeavyIndustries/armybox`) onto the virtual filesystem (`BoxVfs`).
+
+Bailing MoE V3 reference metadata (Apache License 2.0)
+  - `models/edge0-8b/` includes the upstream Bailing MoE V3 checkpoint
+    configuration, chat template, and reference modeling schema for
+    parity verification against the Rust `flm-model` implementation.
+
+All other files are Copyright (c) 2025-2026 ferrisLM authors, dual-licensed
+under the Apache License, Version 2.0 (see LICENSE and LICENSE-APACHE) or the
+MIT License (see LICENSE-MIT) at your option.

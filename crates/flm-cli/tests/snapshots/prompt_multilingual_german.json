@@ -1,0 +1,9 @@
+{
+  "domain": "multilingual_german",
+  "prompt": "Guten Tag! ferrisLM ist eine schnelle Inferenz-Engine für Sprachmodelle.",
+  "input_tokens_len": 21,
+  "first_10_token_ids": [38, 18094, 15792, 0, 23052, 15, 29249, 48447, 267, 1799],
+  "generated_token_ids": [0, 0, 0, 0],
+  "decoded_output": "!!!!",
+  "t1_clip_guard_fires": 0
+}

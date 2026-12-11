@@ -1,0 +1,65 @@
+{
+  "id": "e2e_subagent_swarm_attach_and_steer",
+  "title": "Subagent Swarm Attach and Steer E2E",
+  "description": "Multi-agent swarm execution with parent + 2 children, live steering UserNote injection at tool boundary, budget exhaustion suspension, and budget grant resumption.",
+  "execution_path": "mock",
+  "initial_conversations": [
+    {
+      "id": "conv_swarm",
+      "title": "Swarm Task",
+      "preset": "assistant"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "Run a multi-agent task and let me observe.",
+      "step_delay_ms": 30,
+      "events": [
+        {
+          "type": "delta",
+          "text": "Starting a swarm..."
+        },
+        {
+          "type": "tool_call_start",
+          "id": "call_1",
+          "name": "spawn_child_1"
+        },
+        {
+          "type": "tool_call_start",
+          "id": "call_2",
+          "name": "spawn_child_2"
+        },
+        {
+          "type": "delta",
+          "text": "Waiting on children."
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "spawn_children",
+      "description": "Multi-agent swarm execution with parent + 2 children",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    },
+    {
+      "name": "live_steer",
+      "description": "Live steering UserNote injection at tool boundary",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    },
+    {
+      "name": "budget_exhaustion",
+      "description": "Budget exhaustion suspension",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    },
+    {
+      "name": "budget_grant",
+      "description": "Budget grant resumption",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    }
+  ]
+}

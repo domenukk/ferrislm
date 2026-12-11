@@ -1,0 +1,73 @@
+[package]
+name = "flm-ops"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "GPU tensors, compute kernels, WGSL shaders, and CPU reference implementations for ferrisLM"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+blake3 = { workspace = true }
+flm-common.workspace = true
+flm-cpu-kernels.workspace = true
+flm-quant.workspace = true
+flm-simd.workspace = true
+gpu-compute = { version = "0.2.2", path = "../gpu-compute", default-features = false, features = [
+  "half",
+  "wgsl",
+] }
+graph-device = { workspace = true }
+thiserror.workspace = true
+bytemuck.workspace = true
+wide.workspace = true
+half.workspace = true
+tracing.workspace = true
+wgsl-tmpl.workspace = true
+miniz_oxide.workspace = true
+image.workspace = true
+zune-jpeg.workspace = true
+png.workspace = true
+gif.workspace = true
+image-webp.workspace = true
+y4m.workspace = true
+mp4.workspace = true
+matroska-demuxer.workspace = true
+
+# The build script validates every shader in `shaders/` and generates the macro that
+# embeds them, so a malformed directive fails `cargo build`.
+[build-dependencies]
+wgsl-tmpl.workspace = true
+naga = { workspace = true, features = ["wgsl-in", "spv-out"] }
+
+[dev-dependencies]
+fast_rands.workspace = true
+flm-testkit = { path = "../flm-testkit", default-features = false, features = [
+  "devices",
+] }
+gpu-compute = { path = "../gpu-compute", features = ["conformance"] }
+graph-device = { path = "../graph-device", features = ["conformance"] }
+criterion.workspace = true
+serde_json.workspace = true
+naga = { workspace = true, features = ["wgsl-in"] }
+
+[[bench]]
+name = "ops_micro"
+harness = false
+
+[[bench]]
+name = "mla_decode"
+harness = false
+
+[features]
+default = ["vulkan", "wgpu"]
+vulkan = ["gpu-compute/vulkan", "gpu-compute/wgsl"]
+wgpu = ["gpu-compute/wgpu", "gpu-compute/wgsl"]
+f16 = []
+
+[lints]
+workspace = true

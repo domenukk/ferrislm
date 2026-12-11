@@ -1,0 +1,103 @@
+[package]
+name = "flm-serve"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "HTTP and WebSocket serving runtime and wire protocols for ferrisLM"
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+name = "flm_serve"
+path = "src/lib.rs"
+
+[dependencies]
+flm-audio.workspace = true
+flm-config.workspace = true
+flm-common.workspace = true
+flm-get.workspace = true
+flm-safetensors.workspace = true
+flm-tokenizer.workspace = true
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+http = { workspace = true }
+futures = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+base64 = { workspace = true }
+bytemuck.workspace = true
+flate2.workspace = true
+ruzstd.workspace = true
+xxhash-rust.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+flm-agent = { workspace = true, features = ["desktop-tools"] }
+flm-chat.workspace = true
+flm-engine.workspace = true
+flm-model.workspace = true
+flm-runtime.workspace = true
+tokio = { workspace = true, features = [
+  "net",
+  "rt-multi-thread",
+  "signal",
+  "sync",
+  "time",
+  "macros",
+] }
+axum = { workspace = true, features = ["ws"] }
+tower = { workspace = true }
+tower-http = { workspace = true, features = [
+  "cors",
+  "trace",
+  "timeout",
+  "limit",
+  "request-id",
+  "util",
+] }
+uuid = { workspace = true, features = ["v4"] }
+reqwest = { workspace = true, optional = true, features = [
+  "stream",
+  "rustls-no-provider",
+] }
+ring.workspace = true
+rustls.workspace = true
+tokio-rustls.workspace = true
+rustls-pki-types.workspace = true
+hyper = { workspace = true, features = ["server", "client", "http1"] }
+hyper-util = { version = "0.1.21", features = [
+  "server",
+  "server-auto",
+  "tokio",
+  "service",
+] }
+base64 = { workspace = true }
+
+[target.'cfg(all(unix, not(target_arch = "wasm32")))'.dependencies]
+libc.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+tokio = { workspace = true, features = ["sync", "macros", "time"] }
+uuid = { workspace = true, features = ["v4", "js"] }
+reqwest = { workspace = true, optional = true, features = ["stream"] }
+
+[dev-dependencies]
+flm-serve = { path = ".", features = ["client"] }
+flm-testkit = { path = "../flm-testkit", features = ["serve"] }
+flm-ops = { path = "../flm-ops", default-features = false }
+tempfile.workspace = true
+tokio-tungstenite.workspace = true
+tracing-subscriber.workspace = true
+
+[features]
+default = ["client"]
+client = ["dep:reqwest"]
+
+[lints]
+workspace = true

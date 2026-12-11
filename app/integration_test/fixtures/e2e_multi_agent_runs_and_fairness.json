@@ -1,0 +1,83 @@
+{
+  "id": "e2e_multi_agent_runs_and_fairness",
+  "title": "Multi-Agent Runs and Scheduling Fairness E2E",
+  "description": "Validates supervisor run hierarchy, deficit round-robin priority interleaving, swarm UI activity pill, and subagent delegation",
+  "execution_path": "mock",
+  "initial_conversations": [
+    {
+      "id": "conv_multi_agent_swarm",
+      "title": "Swarm Coordination",
+      "preset": "assistant"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "Decompose this research goal and spawn two subagents.",
+      "step_delay_ms": 30,
+      "events": [
+        {
+          "type": "delta",
+          "text": "Initiating swarm decomposition: Spawning subagents for parallel exploration.\n"
+        },
+        {
+          "type": "tool_call_start",
+          "id": "call_spawn_1",
+          "name": "spawn_subagent"
+        },
+        {
+          "type": "delta",
+          "text": "Subagent 1 exploring dataset indexing. Subagent 2 compiling report.\n"
+        },
+        {
+          "type": "delta",
+          "text": "Swarm synthesis complete across all concurrent branches."
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "submit_concurrent_runs",
+      "description": "Submit multi-agent swarm interactive and background requests",
+      "target_action": "send_message",
+      "action_parameter": "Decompose this research goal and spawn two subagents.",
+      "feature_id": "L28.26"
+    },
+    {
+      "name": "swarm_activity_pill_active",
+      "description": "App header activity pill reflects active agents and tok/s throughput",
+      "target_action": "none",
+      "feature_id": "L28.32"
+    },
+    {
+      "name": "swarm_card_expanded",
+      "description": "Collapsible Swarm card shows agent run tree and priority badges",
+      "target_action": "none",
+      "feature_id": "L28.32"
+    },
+    {
+      "name": "subagent_spawn_delegation",
+      "description": "Subagent executes with narrowed capability set and task store checkpoints",
+      "target_action": "none",
+      "feature_id": "L28.28"
+    },
+    {
+      "name": "fairness_interleaving",
+      "description": "Deficit round robin prioritizes Interactive over Background and Bulk",
+      "target_action": "none",
+      "feature_id": "L28.34"
+    },
+    {
+      "name": "run_cancellation",
+      "description": "Targeted run cancellation stops single run without disrupting sibling runs",
+      "target_action": "none",
+      "feature_id": "L28.27"
+    },
+    {
+      "name": "all_runs_complete",
+      "description": "Supervisor completes all runs and final metrics recorded",
+      "target_action": "none",
+      "feature_id": "L28.30"
+    }
+  ]
+}

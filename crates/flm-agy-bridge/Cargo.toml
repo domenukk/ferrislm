@@ -1,0 +1,29 @@
+[package]
+name = "flm-agy-bridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "agy-bridge Runtime backend powered by the standalone flm-agent execution loop"
+keywords = ["llm", "agent", "agy-bridge", "runtime", "tools"]
+categories = ["science", "development-tools", "asynchronous"]
+
+[dependencies]
+agy-bridge = { workspace = true }
+flm-agent = { workspace = true }
+llm-tool = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+schemars = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
+
+[lints]
+workspace = true

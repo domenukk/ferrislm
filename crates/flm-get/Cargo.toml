@@ -1,0 +1,70 @@
+[package]
+name = "flm-get"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "Model repository downloader and acquisition client for Hugging Face and compatible providers in ferrisLM"
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+name = "flm_get"
+path = "src/lib.rs"
+
+[dependencies]
+hex.workspace = true
+flm-common.workspace = true
+flm-config.workspace = true
+flm-safetensors.workspace = true
+flm-tokenizer.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+sha2.workspace = true
+futures.workspace = true
+http.workspace = true
+bytemuck.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+fs4.workspace = true
+rustls.workspace = true
+webpki-roots.workspace = true
+tokio = { workspace = true, features = [
+  "fs",
+  "io-util",
+  "sync",
+  "time",
+  "rt",
+  "macros",
+] }
+reqwest = { workspace = true, features = [
+  "stream",
+  "rustls-no-provider",
+  "json",
+] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+tokio = { workspace = true, features = ["sync", "time"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+  "Win32_Foundation",
+  "Win32_System_IO",
+  "Win32_System_Ioctl",
+] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net"] }
+axum.workspace = true
+
+[lints]
+workspace = true

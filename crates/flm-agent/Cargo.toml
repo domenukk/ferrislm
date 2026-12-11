@@ -1,0 +1,116 @@
+[package]
+name = "flm-agent"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "Agent runtime, tool registry, security policy, and task execution for ferrisLM"
+keywords = ["llm", "agent", "mcp", "sandbox", "tools"]
+categories = ["science", "development-tools", "asynchronous"]
+
+[dependencies]
+base64.workspace = true
+hex.workspace = true
+fast_rands.workspace = true
+llm-tool.workspace = true
+llm-tool-macros.workspace = true
+flm-common.workspace = true
+flm-config.workspace = true
+flm-box.workspace = true
+flm-vcs.workspace = true
+flm-tokenizer.workspace = true
+flm-get.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+futures.workspace = true
+sha2.workspace = true
+toml.workspace = true
+schemars.workspace = true
+md-tmpl.workspace = true
+monty.workspace = true
+monty-types.workspace = true
+boa_engine = { workspace = true, optional = true }
+vt100.workspace = true
+regex.workspace = true
+crossbeam-queue.workspace = true
+
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "ios")))'.dependencies]
+axum.workspace = true
+tower.workspace = true
+web_modules = { version = "0.7.0", default-features = false, features = [
+  "typescript",
+  "scss",
+  "builder",
+  "axum",
+  "dev",
+] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+web_modules = { version = "0.7.0", default-features = false, features = [
+  "typescript",
+  "scss",
+  "builder",
+] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio = { workspace = true, features = [
+  "net",
+  "rt",
+  "rt-multi-thread",
+  "sync",
+  "time",
+  "macros",
+  "io-util",
+  "process",
+  "fs",
+] }
+rustls.workspace = true
+tokio-rustls.workspace = true
+rustls-pki-types.workspace = true
+webpki-roots.workspace = true
+libc.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+oxc_allocator = "0.159"
+oxc_codegen = "0.159"
+oxc_parser = "0.159"
+oxc_semantic = "0.159"
+oxc_span = "0.159"
+oxc_transformer = "0.159"
+grass = { version = "0.13", default-features = false, features = ["random"] }
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+getrandom = { version = "0.2", features = ["js"] }
+getrandom_03 = { package = "getrandom", version = "0.3", features = [
+  "wasm_js",
+] }
+getrandom_04 = { package = "getrandom", version = "0.4.3", features = [
+  "wasm_js",
+] }
+wasm-bindgen = "0.2.130"
+wasm-bindgen-futures = "0.4.80"
+js-sys = "0.3.107"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[features]
+default = ["desktop-tools"]
+desktop-tools = ["tool-shell", "tool-http", "tool-webview", "dom-js"]
+mobile-tools = ["tool-http", "tool-webview"]
+dom-js = ["dep:boa_engine"]
+internal-shell = ["flm-config/internal-shell"]
+tool-shell = []
+tool-http = []
+tool-webview = []
+ios-restricted-features = []
+
+[lints]
+workspace = true

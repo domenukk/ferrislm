@@ -1,0 +1,27 @@
+[package]
+name = "flm-cpu-kernels"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "Runtime CPU feature detection, kernel tier selection, and SIMD kernel dispatch table"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+bytemuck.workspace = true
+half.workspace = true
+thiserror.workspace = true
+wide.workspace = true
+
+[target.'cfg(not(any(target_arch = "x86", target_arch = "x86_64", target_arch = "aarch64")))'.dependencies]
+tracing.workspace = true
+
+[dev-dependencies]
+fast_rands.workspace = true
+
+[lints]
+workspace = true

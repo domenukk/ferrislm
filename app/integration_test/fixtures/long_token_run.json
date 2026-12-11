@@ -1,0 +1,38 @@
+{
+  "id": "long_token_run",
+  "title": "Unbroken Long Token Run",
+  "description": "Stream containing unbroken alphanumeric string of 500 characters asserting zero layout overflow",
+  "execution_path": "mock",
+  "initial_conversations": [
+    {
+      "id": "conv_long_token",
+      "title": "Overflow Resilience",
+      "preset": "default"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "Emit a very long token",
+      "step_delay_ms": 10,
+      "events": [
+        {
+          "type": "delta",
+          "text": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        {
+          "type": "done",
+          "finish_reason": "stop"
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "long_token_rendered",
+      "description": "Unbroken text renders without causing RenderFlex layout overflow",
+      "target_action": "send_message",
+      "action_parameter": "Emit a very long token",
+      "feature_id": "L18.8"
+    }
+  ]
+}

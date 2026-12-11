@@ -1,0 +1,15 @@
+error[E0599]: no method named `workgroup_size` found for struct `ParamsBuilder<Scalar, u32>` in the current scope
+ --> tests/ui/fail_set_twice.rs:9:10
+  |
+6 |     let params = demo::Params::builder()
+  |                  ----------------------- method `workgroup_size` is available on `ParamsBuilder`
+7 |         .scalar(demo::Scalar::F32)
+  |          ------------------------- method `workgroup_size` is available on `ParamsBuilder<Scalar>`
+8 |         .workgroup_size(64)
+9 |         .workgroup_size(128)
+  |          ^^^^^^^^^^^^^^ private field, not a method
+  |
+ ::: tests/ui/generated.rs
+  |
+  |         pub struct ParamsBuilder<BuilderSlot0 = (), BuilderSlot2 = (), const BOUND_1: bool = false> {
+  |         ------------------------------------------------------------------------------------------- method `workgroup_size` not found for this struct

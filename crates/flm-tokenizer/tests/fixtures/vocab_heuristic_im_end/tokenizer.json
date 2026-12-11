@@ -1,0 +1,12 @@
+{
+  "version": "1.0",
+  "added_tokens": [],
+  "model": {
+    "type": "BPE",
+    "vocab": {
+      "hello": 0,
+      "<|im_end|>": 1
+    },
+    "merges": []
+  }
+}

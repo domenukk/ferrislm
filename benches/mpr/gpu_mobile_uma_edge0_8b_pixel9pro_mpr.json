@@ -1,0 +1,471 @@
+{
+  "provenance": {
+    "commit_sha": "e00c03e8ce29638eceb531d4ac19a1d3274239fe",
+    "host_machine": "caiman",
+    "cpu_model": "Google Tensor G4",
+    "os_kernel_version": "android unix",
+    "vulkan_driver_name": "Mali-G715 MC7",
+    "vulkan_device_id": "0x13b5:0xb8a20000",
+    "execution_path": "gpu",
+    "binary_path": "data/local/tmp/flm_perf",
+    "command": "/data/local/tmp/flm_perf bench /data/local/tmp/models/edge0-8b --backend vulkan --tokens 16 --json",
+    "kernel_providers": ["coop_matrix_qmm"],
+    "timestamp": "2026-10-22T08:18:57Z"
+  },
+  "mpr": {
+    "schema_version": 1,
+    "id": "20261022081857-e00c03e8-mali-g715-mc7",
+    "timestamp": "2026-10-22T08:18:57Z",
+    "host": {
+      "cpu_model": "Google Tensor G4",
+      "cpu_logical_cores": 8,
+      "mem_total_bytes": 15827656704,
+      "os_kernel": "android unix",
+      "target_triple": "aarch64-unknown-android-gnu",
+      "host_machine": "caiman"
+    },
+    "device": {
+      "device_name": "Mali-G715 MC7",
+      "device_kind": "Integrated",
+      "driver_version_raw": 234881024,
+      "driver_version": "56.0.0",
+      "device_id": "0x13b5:0xb8a20000",
+      "icd_files": {
+        "unavailable": {
+          "reason": "neither VK_DRIVER_FILES nor VK_ICD_FILENAMES set in environment"
+        }
+      },
+      "icd_source": null,
+      "vulkan_api_version": "1.3.0",
+      "subgroup_size": 16,
+      "kernel_providers": ["coop_matrix_qmm"]
+    },
+    "build": {
+      "commit_sha": "e00c03e8ce29638eceb531d4ac19a1d3274239fe",
+      "dirty": false,
+      "profile": "release",
+      "rustc_version": "rustc 1.95.0",
+      "features": []
+    },
+    "invocation": {
+      "command": "/data/local/tmp/flm_perf bench /data/local/tmp/models/edge0-8b --backend vulkan --tokens 16 --json",
+      "binary_path": "data/local/tmp/flm_perf",
+      "relevant_env": {},
+      "model_dir": "/data/local/tmp/models/edge0-8b",
+      "model_config_digest": "5790c795d490d7b90eb04b269f5db4faad08bcc560f8da6e30b61057b1606340"
+    },
+    "operating_point": {
+      "execution_class": "StreamedMoe",
+      "host_tier": "T2",
+      "tier_basis_bytes": 14037895680,
+      "slot_pool_size": 512,
+      "prefetch_depth": 1,
+      "kv_budget_tokens": 131072,
+      "measured_h": {
+        "n": 16,
+        "p10": 0.3858695652173913,
+        "p50": 0.42391304347826086,
+        "p90": 0.5896739130434783,
+        "quantiles": [0.3858695652173913, 0.42391304347826086, 0.5896739130434783],
+        "median": 0.42391304347826086,
+        "p05": 0.3763586956521739,
+        "p95": 0.6114130434782609,
+        "min": 0.34782608695652173,
+        "max": 0.6195652173913043,
+        "iqr": 0.1141304347826087,
+        "cumulative_h": 0.45754076086956524,
+        "histogram_20": [0, 0, 0, 0, 0, 0, 1, 5, 4, 2, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0],
+        "warmup_token_index": 11,
+        "total_hits": 2694,
+        "total_misses": 3194,
+        "per_token_h": [
+          0.391304347826087, 0.3858695652173913, 0.34782608695652173, 0.3858695652173913,
+          0.391304347826087, 0.3967391304347826, 0.44565217391304346, 0.4076086956521739,
+          0.4076086956521739, 0.44021739130434784, 0.4891304347826087, 0.4782608695652174,
+          0.5543478260869565, 0.6195652173913043, 0.6086956521739131, 0.5706521739130435
+        ]
+      }
+    },
+    "sampling": {
+      "warmup_count": 0,
+      "sample_count": 16,
+      "sample_unit": "decode-token",
+      "headline_statistic": "median"
+    },
+    "thermal_pre": {
+      "unavailable": {
+        "reason": "/sys/class/thermal unavailable on host"
+      }
+    },
+    "thermal_post": {
+      "unavailable": {
+        "reason": "/sys/class/thermal unavailable on host"
+      }
+    }
+  },
+  "operating_point": {
+    "execution_class": "StreamedMoe",
+    "host_tier": "T2",
+    "tier_basis_bytes": 14037895680,
+    "slot_pool_size": 512,
+    "prefetch_depth": 1,
+    "kv_budget_tokens": 131072,
+    "measured_h": {
+      "n": 16,
+      "p10": 0.3858695652173913,
+      "p50": 0.42391304347826086,
+      "p90": 0.5896739130434783,
+      "quantiles": [0.3858695652173913, 0.42391304347826086, 0.5896739130434783],
+      "median": 0.42391304347826086,
+      "p05": 0.3763586956521739,
+      "p95": 0.6114130434782609,
+      "min": 0.34782608695652173,
+      "max": 0.6195652173913043,
+      "iqr": 0.1141304347826087,
+      "cumulative_h": 0.45754076086956524,
+      "histogram_20": [0, 0, 0, 0, 0, 0, 1, 5, 4, 2, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0],
+      "warmup_token_index": 11,
+      "total_hits": 2694,
+      "total_misses": 3194,
+      "per_token_h": [
+        0.391304347826087, 0.3858695652173913, 0.34782608695652173, 0.3858695652173913,
+        0.391304347826087, 0.3967391304347826, 0.44565217391304346, 0.4076086956521739,
+        0.4076086956521739, 0.44021739130434784, 0.4891304347826087, 0.4782608695652174,
+        0.5543478260869565, 0.6195652173913043, 0.6086956521739131, 0.5706521739130435
+      ]
+    }
+  },
+  "measured_h": {
+    "n": 16,
+    "p10": 0.3858695652173913,
+    "p50": 0.42391304347826086,
+    "p90": 0.5896739130434783,
+    "quantiles": [0.3858695652173913, 0.42391304347826086, 0.5896739130434783],
+    "median": 0.42391304347826086,
+    "p05": 0.3763586956521739,
+    "p95": 0.6114130434782609,
+    "min": 0.34782608695652173,
+    "max": 0.6195652173913043,
+    "iqr": 0.1141304347826087,
+    "cumulative_h": 0.45754076086956524,
+    "histogram_20": [0, 0, 0, 0, 0, 0, 1, 5, 4, 2, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0],
+    "warmup_token_index": 11,
+    "total_hits": 2694,
+    "total_misses": 3194,
+    "per_token_h": [
+      0.391304347826087, 0.3858695652173913, 0.34782608695652173, 0.3858695652173913,
+      0.391304347826087, 0.3967391304347826, 0.44565217391304346, 0.4076086956521739,
+      0.4076086956521739, 0.44021739130434784, 0.4891304347826087, 0.4782608695652174,
+      0.5543478260869565, 0.6195652173913043, 0.6086956521739131, 0.5706521739130435
+    ]
+  },
+  "io_identity": null,
+  "execution_class": "StreamedMoe",
+  "host_tier": "T2",
+  "slot_pool_size": 512,
+  "prefetch_depth": 1,
+  "kv_budget_bytes": 926171136,
+  "prefill_tok_per_sec": 0.4496400178355854,
+  "decode_tok_per_sec": 6.349277496388073,
+  "prefill_latency_ms": 31136.018692,
+  "decode_latency_ms": 2519.971762,
+  "peak_host_rss_bytes": 2230140928,
+  "peak_gpu_allocated_bytes": 1324778800,
+  "cache_hits": 2694,
+  "cache_misses": 3194,
+  "cache_evictions": 256,
+  "bytes_streamed": 0,
+  "bytes_per_token": 0.0,
+  "expert_cache_hit_rate": 0.45754076086956524,
+  "prerouter_hit_rate": 0.0,
+  "mb_read_per_token": 0.0,
+  "per_kernel_ms": {
+    "attention": 23.23661368340254,
+    "combine": 0.2354736402630806,
+    "dense": 1.1725260764360428,
+    "expert_gather": 23.64209058135748,
+    "gather_qmv_4bit": 36.25773226469755,
+    "head": 8.598836533725262,
+    "norm_and_elementwise": 6.368571147322655,
+    "qmv_4bit": 14.374227344989777,
+    "router": 7.77730330824852,
+    "shared_expert": 4.602864734828472,
+    "total_gpu_ms": 75.63427970558405,
+    "unattributed_ms": 6.368571147322655
+  },
+  "per_stage_ms": {
+    "await_routing_readback": 0.0,
+    "await_token_readback": 2276.517418,
+    "record_layer": 215.258802,
+    "record_moe_finish": 0.0,
+    "resolve_residency": 0.0
+  },
+  "t1_clip_guard_fires": 0,
+  "coactivation": {
+    "moe_layers": 23,
+    "top_k": 8,
+    "recorded_tokens": 0,
+    "total_pairs_evaluated": 0,
+    "total_contiguous_pairs": 0,
+    "mean_contiguous_pair_adjacency_rate": 0.0,
+    "random_baseline_adjacency_rate": 0.015625,
+    "per_layer": [
+      {
+        "layer_idx": 1,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 2,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 3,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 4,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 5,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 6,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 7,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 8,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 9,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 10,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 11,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 12,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 13,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 14,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 15,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 16,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 17,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 18,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 19,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 20,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 21,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 22,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      },
+      {
+        "layer_idx": 23,
+        "num_experts": 128,
+        "top_k": 8,
+        "total_tokens": 0,
+        "total_pairs": 0,
+        "contiguous_pairs": 0,
+        "contiguous_pair_adjacency_rate": 0.0,
+        "top_coactivated_pairs": []
+      }
+    ]
+  },
+  "energy": {
+    "source": "AndroidPmicSysfs",
+    "total_joules": 70.09241067442618,
+    "joules_per_token": 4.380775667151636,
+    "avg_watts": 1.998240766299
+  },
+  "matmul_plan": {
+    "prefill": {
+      "value": {
+        "plan": "coop_mat16",
+        "m_tokens": 14
+      }
+    },
+    "decode": {
+      "value": {
+        "plan": "mmv",
+        "m_tokens": 1
+      }
+    },
+    "coopmat_tier": {
+      "value": "khr"
+    },
+    "q8_1_quantize_dispatches": {
+      "value": 0
+    }
+  }
+}

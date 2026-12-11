@@ -1,0 +1,200 @@
+// === CASE: valid_webgpu ===
+struct Uniforms {
+    count: u32,
+    scale: f32,
+    pad0: u32,
+    pad1: u32,
+}
+@group(0) @binding(0) var<storage, read> src: array<f32>;
+@group(0) @binding(1) var<storage, read_write> dst: array<f32>;
+@group(1) @binding(0) var<uniform> params: Uniforms;
+var<workgroup> sh_scratch: array<f32, 64>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_id) lid: vec3<u32>) {
+    let tid = lid.x;
+    sh_scratch[tid] = select(0.0, src[tid], tid < params.count);
+    workgroupBarrier();
+    if (tid < params.count) {
+        dst[tid] = sh_scratch[63u - tid] * params.scale;
+    }
+}
+
+// === CASE: leaked_pc ===
+struct Params { n: u32, }
+var<push_constant> params: Params;
+@group(0) @binding(0) var<storage, read_write> out: array<u32>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if (gid.x < params.n) { out[gid.x] = gid.x; }
+}
+
+// === CASE: bad_barrier ===
+@group(0) @binding(0) var<storage, read_write> out: array<u32>;
+var<workgroup> sh: array<u32, 64>;
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_id) lid: vec3<u32>) {
+    sh[lid.x] = lid.x;
+    if (lid.x < 32u) {
+        workgroupBarrier();
+    }
+    out[lid.x] = sh[lid.x];
+}
+
+// === CASE: bad_sg ===
+enable subgroups;
+@group(0) @binding(0) var<storage, read> src: array<u32>;
+@group(0) @binding(1) var<storage, read_write> dst: array<u32>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if (gid.x >= arrayLength(&src)) { return; }
+    dst[gid.x] = subgroupAdd(src[gid.x]);
+}
+
+// === CASE: helper_bad ===
+@group(0) @binding(0) var<storage, read_write> out: array<u32>;
+var<workgroup> sh: array<u32, 64>;
+fn helper_sync(tid: u32) {
+    sh[tid] = tid;
+    if (tid < 32u) {
+        workgroupBarrier();
+    }
+}
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_id) lid: vec3<u32>) {
+    helper_sync(lid.x);
+    out[lid.x] = sh[lid.x];
+}
+
+// === CASE: bad_uniform ===
+struct BadUniform {
+    weights: array<f32, 4>,
+}
+@group(1) @binding(0) var<uniform> u: BadUniform;
+@group(0) @binding(0) var<storage, read_write> out: array<f32>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+    out[gid.x] = u.weights[0u];
+}
+
+// === CASE: bad_wg ===
+@group(0) @binding(0) var<storage, read_write> out: array<u32>;
+@compute @workgroup_size(512)
+fn main(@builtin(local_invocation_id) lid: vec3<u32>) {
+    out[lid.x] = lid.x;
+}
+
+// === CASE: missing_barrier ===
+@group(0) @binding(0) var<storage, read_write> out: array<u32>;
+var<workgroup> sh: array<u32, 64>;
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_id) lid: vec3<u32>) {
+    sh[lid.x] = lid.x + 1u;
+    out[lid.x] = sh[63u - lid.x];
+}
+
+// === CASE: no_matrix ===
+/*! ---
+name: no_matrix
+description: "Parameterized kernel intentionally missing test-matrix."
+params:
+  - WG = u32
+--- */
+@group(0) @binding(0) var<storage, read_write> out: array<u32>;
+@compute @workgroup_size(WG)
+fn main(@builtin(local_invocation_id) lid: vec3<u32>) {
+    out[lid.x] = lid.x;
+}
+
+// === CASE: raw_min ===
+const BAD_MIN: i32 = -2147483648i;
+@group(0) @binding(0) var<storage, read_write> out: array<i32>;
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_id) lid: vec3<u32>) {
+    out[lid.x] = BAD_MIN;
+}
+
+// === CASE: nested_exit ===
+@group(1) @binding(0) var<uniform> flag: u32;
+@group(0) @binding(0) var<storage, read_write> out: array<u32>;
+var<workgroup> sh: array<u32, 64>;
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_id) lid: vec3<u32>) {
+    sh[lid.x] = lid.x;
+    if (lid.x < 32u) { if (flag > 0u) { return; } }
+    workgroupBarrier();
+    out[lid.x] = sh[63u - lid.x];
+}
+
+// === CASE: reversed_if_exit ===
+@group(1) @binding(0) var<uniform> flag: u32;
+@group(0) @binding(0) var<storage, read_write> out: array<u32>;
+var<workgroup> sh: array<u32, 64>;
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_id) lid: vec3<u32>) {
+    sh[lid.x] = lid.x;
+    if (flag > 0u) { if (lid.x < 32u) { return; } }
+    workgroupBarrier();
+    out[lid.x] = sh[63u - lid.x];
+}
+
+// === CASE: scoped_block_exit ===
+@group(0) @binding(0) var<storage, read_write> out: array<u32>;
+var<workgroup> sh: array<u32, 64>;
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_id) lid: vec3<u32>) {
+    sh[lid.x] = lid.x;
+    { if (lid.x < 32u) { return; } }
+    workgroupBarrier();
+    out[lid.x] = sh[63u - lid.x];
+}
+
+// === CASE: loop_break_before_barrier ===
+@group(0) @binding(0) var<storage, read_write> out: array<u32>;
+var<workgroup> sh: array<u32, 64>;
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_id) lid: vec3<u32>) {
+    sh[lid.x] = lid.x;
+    var i: u32 = 0u;
+    loop {
+        workgroupBarrier();
+        if (i >= lid.x) { break; }
+        i = i + 1u;
+    }
+    out[lid.x] = sh[lid.x];
+}
+
+// === CASE: loop_return_before_post_barrier ===
+@group(0) @binding(0) var<storage, read_write> out: array<u32>;
+var<workgroup> sh: array<u32, 64>;
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_id) lid: vec3<u32>) {
+    sh[lid.x] = lid.x;
+    for (var i: u32 = 0u; i < 4u; i = i + 1u) {
+        if (lid.x == i) { return; }
+    }
+    workgroupBarrier();
+    out[lid.x] = sh[63u - lid.x];
+}
+
+// === CASE: control_flow_local_and_atomic_taint ===
+@group(0) @binding(0) var<storage, read_write> cnt: atomic<u32>;
+var<workgroup> sh: array<u32, 64>;
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_id) lid: vec3<u32>) {
+    sh[lid.x] = atomicAdd(&cnt, 1u);
+    var c: bool = false;
+    if (lid.x < 32u) { c = true; }
+    if (c) { workgroupBarrier(); }
+}
+
+// === CASE: subgroup_id_workgroup_barrier ===
+enable subgroups;
+@group(0) @binding(0) var<storage, read_write> out: array<u32>;
+var<workgroup> sh: array<u32, 64>;
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_id) lid: vec3<u32>, @builtin(subgroup_id) sg_id: u32) {
+    sh[lid.x] = lid.x;
+    if (sg_id == 0u) { workgroupBarrier(); }
+    out[lid.x] = sh[lid.x];
+}

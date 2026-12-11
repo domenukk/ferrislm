@@ -1,0 +1,48 @@
+[package]
+name = "flm-vcs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "In-process Jujutsu (jj-lib architecture) workspace VCS engine, TurnVcsGuard snapshot sandwich, WorkspaceContainmentSandbox, and algebraic N-way tree merging for ferrisLM"
+keywords = ["vcs", "git", "jujutsu", "ssh", "agent"]
+categories = ["development-tools", "filesystem", "network-programming"]
+
+[dependencies]
+aes-gcm = { workspace = true }
+agent-vcs-core = { workspace = true }
+base64 = { workspace = true }
+flm-box = { workspace = true }
+flm-config = { workspace = true }
+jj-tree-sync = { workspace = true }
+miniz_oxide = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha1_smol = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+zeroize = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ring = { workspace = true }
+rustls = { workspace = true }
+rustls-pki-types = { workspace = true }
+tempfile = { workspace = true }
+webpki-roots = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["js"] }
+getrandom_04 = { package = "getrandom", version = "0.4.3", features = [
+  "wasm_js",
+] }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

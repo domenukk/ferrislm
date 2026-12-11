@@ -1,0 +1,51 @@
+{
+  "id": "e2e_command_palette_and_skills",
+  "title": "Command Palette and Skills E2E",
+  "description": "Command palette invocation (/ and Cmd+K), /goal autonomous loop setup with budget/stop conditions, /compact history rewrite, and third-party skill invocation with explicit SkillConsentDialog gate.",
+  "execution_path": "mock",
+  "initial_conversations": [
+    {
+      "id": "conv_palette",
+      "title": "Command Palette",
+      "preset": "assistant"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "/compile",
+      "step_delay_ms": 30,
+      "events": [
+        {
+          "type": "delta",
+          "text": "Skill invoked."
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "command_palette_invocation",
+      "description": "Command palette invocation (/ and Cmd+K)",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    },
+    {
+      "name": "goal_setup",
+      "description": "/goal autonomous loop setup with budget/stop conditions",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    },
+    {
+      "name": "history_rewrite",
+      "description": "/compact history rewrite",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    },
+    {
+      "name": "skill_consent",
+      "description": "Third-party skill invocation with explicit SkillConsentDialog gate",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    }
+  ]
+}

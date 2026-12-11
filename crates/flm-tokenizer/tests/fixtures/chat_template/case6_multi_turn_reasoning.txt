@@ -1,0 +1,3 @@
+<role>SYSTEM</role>detailed thinking on<|role_end|><role>HUMAN</role>Who wrote Hamlet?<|role_end|><role>ASSISTANT</role>
+<think>The famous playwright</think>Shakespeare.<|role_end|><role>HUMAN</role>What year?<|role_end|><role>ASSISTANT</role>
+<think>

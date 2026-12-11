@@ -1,0 +1,44 @@
+# Flm-rs Clippy Configuration (DESIGN §13.1, §13.3)
+#
+# AGENTS.md §5: `#[allow(...)]` is banned at every scope. Lint relaxations that are
+# genuinely project-wide facts — such as "panicking is the failure mode in tests" —
+# are configured here, once, instead of being re-declared as an attribute at the top
+# of every test file where they inevitably widen over time.
+# MSRV is sourced per-crate from Cargo.toml `rust-version` (`1.100.0` workspace-wide;
+# `1.88.0` on `wgsl-tmpl`, `gpu-compute`, and `gpu-compute-derive` for downstream consumers).
+
+# Panicking *is* the pass/fail mechanism of a test, so the restriction lints that ban
+# it in library code are relaxed inside test functions and `#[cfg(test)]` modules only.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-print-in-tests = true
+allow-useless-vec-in-tests = true
+
+# `dbg!` is left-over debugging scaffolding even in a test; it stays denied everywhere.
+allow-dbg-in-tests = false
+
+disallowed-methods = [
+  { path = "std::process::exit", reason = "Use Result or std::process::ExitCode instead of abruptly terminating the process." },
+]
+
+doc-valid-idents = [
+  "ferrisLM",
+  "LiteRT",
+  "NVMe",
+  "WebGPU",
+  "MoltenVK",
+  "SwiGLU",
+  "RoPE",
+  "CoreML",
+  "BFloat16",
+  "FP16",
+  "FP32",
+  "INT4",
+  "INT8",
+  "MoE",
+  "..",
+]
+too-many-lines-threshold = 200
+max-struct-bools = 16

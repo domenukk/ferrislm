@@ -1,0 +1,38 @@
+{
+  "id": "rtl_long_words",
+  "title": "RTL and Long-Word Localization",
+  "description": "Right-to-left bidirectional text mixed with German compound words testing layout bounding",
+  "execution_path": "mock",
+  "initial_conversations": [
+    {
+      "id": "conv_rtl",
+      "title": "RTL Layout Verification",
+      "preset": "default"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "مرحبا بك في Ferrislm! Rindfleischetikettierungsüberwachungsaufgabenübertragungsgesetz",
+      "step_delay_ms": 10,
+      "events": [
+        {
+          "type": "delta",
+          "text": "هذا اختبار للغة العربية مع كلمات ألمانية طويلة جداً: Rindfleischetikettierungsüberwachungsaufgabenübertragungsgesetz."
+        },
+        {
+          "type": "done",
+          "finish_reason": "stop"
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "rtl_text_aligned",
+      "description": "RTL text and ultra-long compound words render cleanly without clipping or overflow",
+      "target_action": "send_message",
+      "action_parameter": "مرحبا بك في Ferrislm! Rindfleischetikettierungsüberwachungsaufgabenübertragungsgesetz",
+      "feature_id": "L18.16"
+    }
+  ]
+}

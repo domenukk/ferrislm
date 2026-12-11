@@ -1,0 +1,17 @@
+# _golden_header: {"generator": "scripts/check_goldens.py", "upstream_commit": "818b1cec", "command": "cargo test -p flm-agent --test test_golden_transcripts"}
+{"event":"phase_transition","phase":"Render","step":0}
+{"event":"phase_transition","phase":"Generate","step":0}
+{"event":"reasoning_chunk","text":"Calculating sum of 40 and 2."}
+{"event":"token_chunk","text":"<tool_call>{\"name\": \"calculator\", \"arguments\": {\"expression\": \"40 + 2\"}}</tool_call>"}
+{"event":"phase_transition","phase":"Parse","step":0}
+{"event":"phase_transition","phase":"Approve","step":0}
+{"event":"phase_transition","phase":"Execute","step":0}
+{"event":"yielded"}
+{"event":"tool_execution_started","name":"calculator"}
+{"event":"tool_execution_completed","is_error":false,"name":"calculator","provenance":"local"}
+{"event":"phase_transition","phase":"Observe","step":0}
+{"event":"phase_transition","phase":"Render","step":1}
+{"event":"phase_transition","phase":"Generate","step":1}
+{"event":"token_chunk","text":"The sum of 40 and 2 is 42."}
+{"event":"phase_transition","phase":"Parse","step":1}
+{"event":"finished","reason":"Stop","steps":2,"tool_calls":1}

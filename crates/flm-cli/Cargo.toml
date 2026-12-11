@@ -1,0 +1,149 @@
+[package]
+name = "flm-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "Command-line interface and binary entry points for ferrisLM"
+build = "build.rs"
+default-run = "flm"
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+name = "flm_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "flm"
+path = "src/main.rs"
+
+[dependencies]
+flm-cpu-kernels.workspace = true
+flm-safetensors.workspace = true
+fast_rands.workspace = true
+xxhash-rust.workspace = true
+gpu-compute.workspace = true
+flm-common.workspace = true
+flm-quant.workspace = true
+flm-train.workspace = true
+flm-ops.workspace = true
+flm-model.workspace = true
+flm-stream.workspace = true
+flm-tokenizer.workspace = true
+flm-engine.workspace = true
+flm-serve.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+flm-agent.workspace = true
+flm-chat.workspace = true
+flm-box.workspace = true
+flm-vcs.workspace = true
+flm-runtime.workspace = true
+flm-config.workspace = true
+flm-get.workspace = true
+flm-markdown.workspace = true
+reqwest.workspace = true
+ring.workspace = true
+hex.workspace = true
+tokio = { workspace = true, features = [
+  "rt",
+  "rt-multi-thread",
+  "sync",
+  "time",
+  "macros",
+  "signal",
+] }
+tempfile.workspace = true
+libc.workspace = true
+bytemuck.workspace = true
+futures.workspace = true
+core_affinity.workspace = true
+thread-priority.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["event"] }
+
+[dev-dependencies]
+axum.workspace = true
+sha2.workspace = true
+flm-testkit = { path = "../flm-testkit" }
+graph-device = { path = "../graph-device" }
+tempfile.workspace = true
+
+[[test]]
+name = "test_cli_drag_drop_media_and_ps_sync"
+path = "tests/test_cli_drag_drop_media_and_ps_sync.rs"
+
+[[test]]
+name = "test_cli"
+path = "tests/test_cli.rs"
+
+[[test]]
+name = "test_banner"
+path = "tests/test_banner.rs"
+
+[[test]]
+name = "test_bench_dynamic"
+path = "tests/test_bench_dynamic.rs"
+
+[[test]]
+name = "test_prompt_suite"
+path = "../../tests/test_prompt_suite.rs"
+
+[[test]]
+name = "test_parity_golden"
+path = "../../tests/test_parity_golden.rs"
+
+[[test]]
+name = "test_cli_vcs_review"
+path = "tests/test_cli_vcs_review.rs"
+
+[[test]]
+name = "test_turn_driver"
+path = "tests/test_turn_driver.rs"
+
+[[test]]
+name = "test_terminal_markdown_and_spinners"
+path = "tests/test_terminal_markdown_and_spinners.rs"
+
+[[test]]
+name = "test_quantize_cmd"
+path = "tests/test_quantize_cmd.rs"
+
+[[test]]
+name = "test_eval_cmd"
+path = "tests/test_eval_cmd.rs"
+
+[[test]]
+name = "test_cli_e2e"
+path = "tests/test_cli_e2e.rs"
+
+[[test]]
+name = "test_verify_parity_gpu_failure_fails_gate"
+path = "tests/test_verify_parity_gpu_failure_fails_gate.rs"
+
+[[test]]
+name = "test_tui_loop_workspace_copy_and_stats"
+path = "tests/test_tui_loop_workspace_copy_and_stats.rs"
+
+[[test]]
+name = "test_l141_mlock_limit_error"
+path = "tests/test_l141_mlock_limit_error.rs"
+
+[[test]]
+name = "test_strata_remote_http_and_phone_sharding"
+path = "tests/test_strata_remote_http_and_phone_sharding.rs"
+
+[features]
+default = []
+internal-shell = ["flm-agent/internal-shell", "flm-config/internal-shell"]
+
+[lints]
+workspace = true

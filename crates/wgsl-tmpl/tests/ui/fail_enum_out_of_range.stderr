@@ -1,0 +1,16 @@
+error[E0599]: no variant, associated function, or constant named `I32` found for enum `Scalar` in the current scope
+ --> tests/ui/fail_enum_out_of_range.rs:7:31
+  |
+7 |         .scalar(demo::Scalar::I32) // The declared domain is enum(f32, f16)
+  |                               ^^^ variant, associated function, or constant not found in `Scalar`
+  |
+ ::: tests/ui/generated.rs
+  |
+  |     pub enum Scalar {
+  |     --------------- variant, associated function, or constant `I32` not found for this enum
+  |
+help: there is a variant with a similar name
+  |
+7 -         .scalar(demo::Scalar::I32) // The declared domain is enum(f32, f16)
+7 +         .scalar(demo::Scalar::F32) // The declared domain is enum(f32, f16)
+  |

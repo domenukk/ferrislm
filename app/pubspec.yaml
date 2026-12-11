@@ -1,0 +1,60 @@
+name: ferrislm_app
+description: ferrisLM desktop, mobile, and web application.
+version: 0.2.2
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: '>=3.24.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_rust_bridge: 2.13.0
+  flutter_riverpod: ^2.6.1
+  freezed_annotation: '>=2.4.4 <3.0.0'
+  web: '>=0.5.1 <2.0.0'
+  url_launcher: '>=6.3.0 <7.0.0'
+
+  collection: any
+  file_picker: '>=13.4.0 <14.0.0'
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: '>=5.0.0 <7.0.0'
+  ffigen: '>=13.0.0 <23.0.0'
+  freezed: '>=2.5.7 <3.0.0'
+  build_runner: '>=2.4.13 <3.0.0'
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/brand/
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-Light.ttf
+          weight: 300
+        - asset: assets/fonts/Roboto-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Roboto-Italic.ttf
+          weight: 400
+          style: italic
+        - asset: assets/fonts/Roboto-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Roboto-Bold.ttf
+          weight: 700
+    - family: RobotoMono
+      fonts:
+        - asset: assets/fonts/NotoSansMono-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/NotoSansMono-Bold.ttf
+          weight: 700
+    - family: monospace
+      fonts:
+        - asset: assets/fonts/NotoSansMono-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/NotoSansMono-Bold.ttf
+          weight: 700

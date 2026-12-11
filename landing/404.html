@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ferrisLM — Page not found</title>
+    <script>
+      (function () {
+        var origin = window.location.origin;
+        if (!origin || origin === "null") {
+          return;
+        }
+        var path = window.location.pathname;
+        var normalized = "/" + path.replace(/^\/+/, "");
+        var appIdx = normalized.indexOf("/app/");
+        var target = null;
+        if (appIdx !== -1) {
+          target = normalized.slice(0, appIdx + 5);
+        } else if (normalized !== "/") {
+          var parentPath = new URL("./", origin + normalized).pathname;
+          target = parentPath !== normalized ? parentPath : "/";
+        }
+        if (target && target !== path) {
+          window.location.replace(origin + target);
+        }
+      })();
+    </script>
+  </head>
+  <body style="background:#0f0504;color:#f7ece8;font-family:sans-serif;padding:24px;">
+    <p>Redirecting to <a href="./" style="color:#ff7433;">ferrisLM</a>...</p>
+  </body>
+</html>

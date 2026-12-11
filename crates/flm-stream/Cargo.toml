@@ -1,0 +1,43 @@
+[package]
+name = "flm-stream"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "Streaming expert weights from disk on demand, LRU residency manager, and asynchronous prefetching for ferrisLM"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+crossbeam-queue.workspace = true
+gpu-compute = { version = "0.2.2", path = "../gpu-compute", default-features = false, features = [
+  "half",
+] }
+flm-common.workspace = true
+flm-safetensors.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+flm-quant.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[features]
+default = ["vulkan", "wgpu"]
+vulkan = ["gpu-compute/vulkan"]
+wgpu = ["gpu-compute/wgpu"]
+
+[dev-dependencies]
+flm-testkit = { path = "../flm-testkit", default-features = false }
+flm-quant = { path = "../flm-quant" }
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
+
+[lints]
+workspace = true

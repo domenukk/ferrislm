@@ -1,0 +1,9 @@
+{
+  "domain": "reasoning",
+  "prompt": "A farmer has 15 sheep, and all but 8 die. How many sheep are left alive? Think through this step by step.",
+  "input_tokens_len": 49,
+  "first_10_token_ids": [157151, 90827, 157152, 14136, 5381, 6350, 366, 156895, 157151, 39],
+  "generated_token_ids": [74089, 100240, 151545, 34658],
+  "decoded_output": "几年来公司经营�וו�EventArgs",
+  "t1_clip_guard_fires": 0
+}

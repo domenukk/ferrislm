@@ -1,0 +1,16 @@
+{
+  "id": "empty_state",
+  "title": "Empty Conversation State",
+  "description": "Clean initial chat state displaying preset description, sample prompt suggestions, and composer",
+  "execution_path": "mock",
+  "initial_conversations": [],
+  "turns": [],
+  "checkpoints": [
+    {
+      "name": "empty_state_rendered",
+      "description": "Empty state welcome view with suggestions and active composer",
+      "target_action": "none",
+      "feature_id": "L18.7"
+    }
+  ]
+}

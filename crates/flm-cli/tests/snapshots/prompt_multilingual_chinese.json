@@ -1,0 +1,9 @@
+{
+  "domain": "multilingual_chinese",
+  "prompt": "你好，请解释混合专家模型（MoE）的优势。",
+  "input_tokens_len": 12,
+  "first_10_token_ids": [34355, 7922, 8153, 10975, 7618, 9535, 1032, 27090, 36, 13628],
+  "generated_token_ids": [0, 0, 0, 0],
+  "decoded_output": "!!!!",
+  "t1_clip_guard_fires": 0
+}

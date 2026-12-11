@@ -1,0 +1,17 @@
+# Nextest configuration for Flm
+# Nextest runs each test in its own process, ensuring clean GPU driver state and isolation.
+
+[profile.default]
+retries = 0
+test-threads = "num-cpus"
+slow-timeout = { period = "60s", terminate-after = 2 }
+
+[[profile.default.overrides]]
+# GPU and golden parity tests can take longer; allocate sufficient timeout
+filter = 'test(parity) | test(prompt) | test(golden)'
+slow-timeout = { period = "120s", terminate-after = 2 }
+
+[profile.ci]
+retries = 1
+slow-timeout = { period = "90s", terminate-after = 2 }
+fail-fast = true

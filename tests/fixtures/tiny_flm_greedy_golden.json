@@ -1,0 +1,13 @@
+{
+  "_golden_header": {
+    "generator": "scripts/gen_tiny_hf_fixture.py",
+    "upstream_commit": "a58f8946eba8ebe0d60bb14a7d32442b910b5beb",
+    "command": "python3 scripts/gen_tiny_hf_fixture.py"
+  },
+  "generating_command": "python3 scripts/gen_tiny_hf_fixture.py && cargo test -p flm-engine --test test_tiny_fixture_greedy_golden -- --nocapture",
+  "commit": "a58f8946eba8ebe0d60bb14a7d32442b910b5beb",
+  "repo_id": "test-org/tiny-flm",
+  "prompt": "Hello",
+  "expected_token_ids": [42, 19, 88, 31, 105, 54, 122, 67],
+  "model_safetensors_sha256": "ce7a323885161af855da147207b30425738e517521acad12d15c7e25666055e8"
+}

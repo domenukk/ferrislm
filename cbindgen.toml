@@ -1,0 +1,3 @@
+[parse]
+parse_deps = false
+exclude = ["crates/flm-ffi/src/frb_generated.rs", "src/frb_generated.rs"]

@@ -1,0 +1,369 @@
+<!doctype html>
+<html>
+  <head>
+    <base href="$FLUTTER_BASE_HREF" />
+
+    <meta charset="UTF-8" />
+    <meta content="IE=Edge" http-equiv="X-UA-Compatible" />
+    <meta name="description" content="ferrisLM - Local AI assistant" />
+
+    <!-- iOS meta tags & icons -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="ferrisLM" />
+    <link rel="apple-touch-icon" href="icons/Icon-192.png" />
+
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
+
+    <title>ferrisLM</title>
+    <link rel="manifest" href="manifest.json" />
+    <link rel="preload" href="flutter_bootstrap.js" as="script" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background-color: #140806;
+        color: #f7ece8;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        overflow: hidden;
+      }
+      #flm-boot-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background-color: #140806;
+        transition: opacity 160ms ease-out;
+      }
+      #flm-boot-loader.flm-boot-hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #flm-boot-loader.flm-boot-hidden .flm-boot-card {
+        opacity: 0;
+      }
+      .flm-boot-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        max-width: 320px;
+        padding: 24px;
+        text-align: center;
+        transition: opacity 60ms ease-out;
+      }
+      .flm-boot-icon {
+        width: 72px;
+        height: 72px;
+        display: block;
+        margin-bottom: 16px;
+      }
+      .flm-boot-title {
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        margin: 0 0 4px 0;
+        color: #f7ece8;
+      }
+      .flm-boot-subtitle {
+        font-size: 12px;
+        color: #c7b3ac;
+        margin: 0 0 20px 0;
+      }
+      .flm-boot-track {
+        width: 200px;
+        height: 4px;
+        border-radius: 999px;
+        background-color: #2e1510;
+        overflow: hidden;
+      }
+      .flm-boot-bar {
+        width: 45%;
+        height: 100%;
+        border-radius: 999px;
+        background-color: #cc4718;
+        animation: flm-boot-slide 1.1s ease-in-out infinite alternate;
+      }
+      @keyframes flm-boot-slide {
+        0% {
+          transform: translateX(-20%);
+          width: 35%;
+        }
+        100% {
+          transform: translateX(150%);
+          width: 50%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="flm-boot-loader" role="status" aria-live="polite" aria-label="Loading ferrisLM">
+      <div class="flm-boot-card">
+        <img class="flm-boot-icon" src="favicon.svg" alt="ferrisLM" />
+        <h1 class="flm-boot-title">ferrisLM</h1>
+        <p class="flm-boot-subtitle">Local AI assistant</p>
+        <div class="flm-boot-track">
+          <div class="flm-boot-bar"></div>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var EVENT_FIRST_FRAME = "flutter-first-frame";
+        var LOADER_FADE_MS = 180;
+        var LOADER_FALLBACK_DISMISS_MS = 3500;
+        var WORKER_SCRIPT_MARKER = "flm_worker.js";
+        var MODULE_PORT_HANDSHAKE_KIND = "__flm_bind_wasm_module_port";
+        var MODULE_PORT_READY_KIND = "__flm_wasm_module_ready";
+        var WASM_GLUE_MODULE_PATH = "./pkg/flm_web.js";
+        var WASM_BINARY_PATH = "./pkg/flm_web_bg.wasm";
+        var WORKER_MODULE_SHARE_WAIT_MS = 2500;
+        var WORKER_SPAWN_GRACE_MS = 120;
+        var IDLE_HYDRATE_TIMEOUT_MS = 1500;
+        var IDLE_FALLBACK_DELAY_MS = 64;
+
+        var dismissed = false;
+        function dismissBootLoader() {
+          if (dismissed) return;
+          dismissed = true;
+          var loader = document.getElementById("flm-boot-loader");
+          if (!loader) return;
+          loader.classList.add("flm-boot-hidden");
+          window.setTimeout(function () {
+            if (loader.parentNode) {
+              loader.parentNode.removeChild(loader);
+            }
+          }, LOADER_FADE_MS);
+        }
+        window.addEventListener(EVENT_FIRST_FRAME, dismissBootLoader, { once: true });
+        window.setTimeout(dismissBootLoader, LOADER_FALLBACK_DISMISS_MS);
+
+        // Self-clean any legacy Flutter PWA service workers or CacheStorage buckets
+        // so rebuilt fonts, main.dart.js, and flm_web_bg.wasm load fresh on normal reloads.
+        try {
+          if ("serviceWorker" in navigator && navigator.serviceWorker.getRegistrations) {
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+              for (var i = 0; i < regs.length; i++) {
+                regs[i].unregister();
+              }
+            }).catch(function (swErr) {
+              console.debug("[ferrisLM] ServiceWorker cleanup skipped:", swErr);
+            });
+          }
+          if ("caches" in window && window.caches && window.caches.keys) {
+            window.caches.keys().then(function (keys) {
+              for (var j = 0; j < keys.length; j++) {
+                if (keys[j].indexOf("flutter-") === 0) {
+                  window.caches.delete(keys[j]);
+                }
+              }
+            }).catch(function (cacheErr) {
+              console.debug("[ferrisLM] CacheStorage cleanup skipped:", cacheErr);
+            });
+          }
+        } catch (cleanupErr) {
+          console.debug("[ferrisLM] Startup cache cleanup skipped:", cleanupErr);
+        }
+
+        // Non-blocking UI-side Rust markdown/syntax/VCS bridge (`L181.C`):
+        // `flutter_bootstrap.js` loads immediately below without waiting on WASM fetch or compile.
+        // When the app spawns `flm_worker.js`, the worker compiles `flm_web_bg.wasm` once on its
+        // background thread and transfers the compiled `WebAssembly.Module` back over a private
+        // `MessageChannel`, avoiding duplicate HTTP download and UI-thread WASM compilation.
+        var bootState = {
+          bootstrapBlockedOnWasm: false,
+          bootstrapStartedAtMs: performance.now(),
+          firstFrameAtMs: null,
+          wasmInitStartedAtMs: null,
+          wasmReadyAtMs: null,
+          reusedWorkerModule: false,
+          workerSpawnObserved: false,
+          workerModuleObserved: false,
+        };
+        globalThis.__flm_wasm_bootstrap_state = bootState;
+
+        var sharedWorkerModule = null;
+        var glueModulePromise = null;
+        var workerModuleWaiters = [];
+        var workerSpawnWaiters = [];
+        var hydratePromise = null;
+
+        function loadWasmGlueModule() {
+          if (glueModulePromise === null) {
+            glueModulePromise = import(WASM_GLUE_MODULE_PATH);
+          }
+          return glueModulePromise;
+        }
+
+        function notifyWorkerModule(mod) {
+          if (!(mod instanceof WebAssembly.Module)) {
+            return Promise.resolve(null);
+          }
+          if (sharedWorkerModule === null) {
+            sharedWorkerModule = mod;
+            bootState.workerModuleObserved = true;
+            while (workerModuleWaiters.length > 0) {
+              var resolve = workerModuleWaiters.shift();
+              if (resolve) resolve(mod);
+            }
+          }
+          // Instantiate the worker-compiled WebAssembly.Module immediately (no fetch, no compile)
+          // so synchronous Markdown/BPE/VCS calls fired on `OpfsChatStore` reload have the bridge ready.
+          return hydrateRustMarkdownBridge(0, 0);
+        }
+
+        if (typeof window.Worker === "function" && typeof window.MessageChannel === "function") {
+          var NativeWorker = window.Worker;
+          function SharedModuleWorker(scriptURL, options) {
+            var instance =
+              arguments.length > 1
+                ? new NativeWorker(scriptURL, options)
+                : new NativeWorker(scriptURL);
+            try {
+              var urlStr = String(scriptURL || "");
+              if (urlStr.indexOf(WORKER_SCRIPT_MARKER) !== -1 && sharedWorkerModule === null) {
+                bootState.workerSpawnObserved = true;
+                loadWasmGlueModule().catch(function (glueErr) {
+                  console.warn("[ferrisLM] Deferred WASM glue preload warning:", glueErr);
+                });
+                while (workerSpawnWaiters.length > 0) {
+                  var onSpawn = workerSpawnWaiters.shift();
+                  if (onSpawn) onSpawn();
+                }
+                var channel = new MessageChannel();
+                channel.port1.onmessage = function (ev) {
+                  var payload = ev && ev.data;
+                  var readyPromise =
+                    payload && payload.module instanceof WebAssembly.Module
+                      ? notifyWorkerModule(payload.module)
+                      : Promise.resolve(null);
+                  Promise.resolve(readyPromise).finally(function () {
+                    try {
+                      channel.port1.postMessage({ kind: MODULE_PORT_READY_KIND });
+                    } catch (ackErr) {
+                      console.warn("[ferrisLM] Worker module ready ack warning:", ackErr);
+                    }
+                    channel.port1.close();
+                  });
+                };
+                instance.postMessage({ kind: MODULE_PORT_HANDSHAKE_KIND }, [channel.port2]);
+              }
+            } catch (bindErr) {
+              console.warn("[ferrisLM] Worker WebAssembly.Module sharing skipped:", bindErr);
+            }
+            return instance;
+          }
+          SharedModuleWorker.prototype = NativeWorker.prototype;
+          Object.setPrototypeOf(SharedModuleWorker, NativeWorker);
+          window.Worker = SharedModuleWorker;
+        }
+
+        function waitForSharedWorkerModule(timeoutMs, extendOnSpawnMs) {
+          if (sharedWorkerModule !== null || timeoutMs <= 0) {
+            return Promise.resolve(sharedWorkerModule);
+          }
+          return new Promise(function (resolve) {
+            var settled = false;
+            function finish(mod) {
+              if (!settled) {
+                settled = true;
+                window.clearTimeout(timer);
+                resolve(mod);
+              }
+            }
+            var timer = window.setTimeout(function () {
+              finish(sharedWorkerModule);
+            }, timeoutMs);
+            if (extendOnSpawnMs > timeoutMs && !bootState.workerSpawnObserved) {
+              workerSpawnWaiters.push(function () {
+                if (!settled && sharedWorkerModule === null) {
+                  window.clearTimeout(timer);
+                  timer = window.setTimeout(function () {
+                    finish(sharedWorkerModule);
+                  }, extendOnSpawnMs);
+                }
+              });
+            }
+            workerModuleWaiters.push(finish);
+          });
+        }
+
+        function hydrateRustMarkdownBridge(waitMs, extendOnSpawnMs) {
+          if (globalThis.__flm_rust_markdown) {
+            return Promise.resolve(globalThis.__flm_rust_markdown);
+          }
+          if (hydratePromise !== null) {
+            return hydratePromise;
+          }
+          hydratePromise = waitForSharedWorkerModule(waitMs, extendOnSpawnMs || 0)
+            .then(function (workerMod) {
+              bootState.wasmInitStartedAtMs = performance.now();
+              return loadWasmGlueModule().then(function (glue) {
+                var resolvedMod = workerMod || sharedWorkerModule;
+                var usedShared = resolvedMod instanceof WebAssembly.Module;
+                var initSource = usedShared ? resolvedMod : WASM_BINARY_PATH;
+                return glue.default({ module_or_path: initSource }).then(function () {
+                  bootState.reusedWorkerModule = usedShared;
+                  bootState.wasmReadyAtMs = performance.now();
+                  var bridge = {
+                    parseMarkdownJson: glue.flm_parse_markdown_json,
+                    parseMarkdownStreamingJson: glue.flm_parse_markdown_streaming_json,
+                    parseMarkdownStreamingDeltaJson: glue.flm_parse_markdown_streaming_delta_json,
+                    disposeMarkdownStream: glue.flm_dispose_markdown_stream,
+                    highlightFileJson: glue.flm_highlight_file_json,
+                    extractReaderMarkdownJson: glue.flm_extract_reader_markdown_json,
+                    parseLatexJson: glue.flm_parse_latex_json,
+                    expandInlineMathJson: glue.flm_expand_inline_math_json,
+                    classifyAsciiArt: glue.flm_classify_ascii_art,
+                    computeSha256Hex: glue.flm_compute_sha256_hex,
+                    sshVaultDispatchJson: glue.flm_ssh_vault_dispatch_json,
+                    terminalDispatchJson: glue.flm_terminal_dispatch_json,
+                  };
+                  globalThis.__flm_rust_markdown = bridge;
+                  return bridge;
+                });
+              });
+            })
+            .catch(function (err) {
+              hydratePromise = null;
+              console.warn("[ferrisLM] Deferred WASM markdown bridge warning:", err);
+              return null;
+            });
+          return hydratePromise;
+        }
+
+        globalThis.__flm_ensure_rust_markdown = function () {
+          var initialWaitMs = bootState.workerSpawnObserved
+            ? WORKER_MODULE_SHARE_WAIT_MS
+            : WORKER_SPAWN_GRACE_MS;
+          return hydrateRustMarkdownBridge(initialWaitMs, WORKER_MODULE_SHARE_WAIT_MS);
+        };
+
+        function schedulePostFrameIdleHydration() {
+          bootState.firstFrameAtMs = performance.now();
+          var runIdle = function () {
+            var initialWaitMs = bootState.workerSpawnObserved
+              ? WORKER_MODULE_SHARE_WAIT_MS
+              : WORKER_SPAWN_GRACE_MS;
+            hydrateRustMarkdownBridge(initialWaitMs, WORKER_MODULE_SHARE_WAIT_MS);
+          };
+          if (typeof window.requestIdleCallback === "function") {
+            window.requestIdleCallback(runIdle, { timeout: IDLE_HYDRATE_TIMEOUT_MS });
+          } else {
+            window.setTimeout(runIdle, IDLE_FALLBACK_DELAY_MS);
+          }
+        }
+
+        window.addEventListener(EVENT_FIRST_FRAME, schedulePostFrameIdleHydration, { once: true });
+      })();
+    </script>
+    <script src="flutter_bootstrap.js" async></script>
+  </body>
+</html>

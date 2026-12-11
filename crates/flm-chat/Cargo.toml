@@ -1,0 +1,89 @@
+[package]
+name = "flm-chat"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "Conversation core, tree branching, event persistence, and facade for ferrisLM"
+keywords.workspace = true
+categories.workspace = true
+
+[features]
+ios-restricted-features = ["flm-agent/ios-restricted-features"]
+
+[lints]
+workspace = true
+
+[dependencies]
+flate2.workspace = true
+fast_rands.workspace = true
+llm-tool.workspace = true
+llm-tool-macros.workspace = true
+flm-common.workspace = true
+flm-agent.workspace = true
+flm-config.workspace = true
+flm-get.workspace = true
+flm-box.workspace = true
+flm-vcs.workspace = true
+flm-tokenizer.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+schemars.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tracing.workspace = true
+sha2.workspace = true
+aes-gcm.workspace = true
+base64.workspace = true
+miniz_oxide.workspace = true
+crc32fast.workspace = true
+hex.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+axum.workspace = true
+flm-engine.workspace = true
+flm-quant.workspace = true
+flm-runtime.workspace = true
+flm-train = { version = "0.2.2", path = "../flm-train", default-features = false }
+redb.workspace = true
+reqwest = { workspace = true, features = [
+  "stream",
+  "rustls-no-provider",
+  "json",
+] }
+ring.workspace = true
+rustls.workspace = true
+uuid = { workspace = true, features = ["v4"] }
+tokio = { workspace = true, features = [
+  "sync",
+  "fs",
+  "io-util",
+  "rt",
+  "process",
+  "time",
+] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+uuid = { workspace = true, features = ["v4", "js"] }
+tokio = { workspace = true, features = ["sync"] }
+getrandom = { version = "0.2", features = ["js"] }
+wasm-bindgen-futures = "0.4.80"
+
+[dev-dependencies]
+axum.workspace = true
+flm-engine = { path = "../flm-engine" }
+flm-model = { path = "../flm-model" }
+flm-ops = { path = "../flm-ops" }
+flm-safetensors = { path = "../flm-safetensors" }
+flm-testkit = { path = "../flm-testkit", default-features = false }
+gpu-compute = { path = "../gpu-compute" }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net"] }
+toml.workspace = true
+libafl.workspace = true
+libafl_bolts.workspace = true

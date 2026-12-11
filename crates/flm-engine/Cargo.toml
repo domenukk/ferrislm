@@ -1,0 +1,63 @@
+[package]
+name = "flm-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "Inference engine orchestration, session state, prefill and decode loops, and sampling for ferrisLM"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+fast_rands.workspace = true
+gpu-compute = { version = "0.2.2", path = "../gpu-compute", default-features = false, features = [
+  "half",
+] }
+flm-common.workspace = true
+flm-safetensors.workspace = true
+flm-quant.workspace = true
+flm-ops = { version = "0.2.2", path = "../flm-ops", default-features = false }
+flm-model = { version = "0.2.2", path = "../flm-model", default-features = false }
+flm-stream = { version = "0.2.2", path = "../flm-stream", default-features = false }
+flm-simd.workspace = true
+flm-tokenizer.workspace = true
+flm-config.workspace = true
+toml.workspace = true
+graph-device.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+serde = { workspace = true }
+serde_json.workspace = true
+regex.workspace = true
+bytemuck.workspace = true
+half.workspace = true
+sha2 = { workspace = true }
+
+[features]
+default = ["vulkan", "wgpu"]
+vulkan = [
+  "gpu-compute/vulkan",
+  "flm-ops/vulkan",
+  "flm-model/vulkan",
+  "flm-stream/vulkan",
+]
+wgpu = ["gpu-compute/wgpu", "flm-ops/wgpu", "flm-model/wgpu", "flm-stream/wgpu"]
+
+[dev-dependencies]
+flm-testkit = { path = "../flm-testkit", default-features = false }
+futures = { workspace = true }
+tempfile.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
+getrandom = { version = "0.2", features = ["js"] }
+
+[[bench]]
+name = "prefill"
+harness = false
+
+[lints]
+workspace = true

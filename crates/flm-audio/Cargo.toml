@@ -1,0 +1,43 @@
+[package]
+name = "flm-audio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+documentation = "https://docs.rs/flm-audio"
+description = "Pure-Rust cross-platform PocketTTS neural speech synthesis, RVQ audio vocoder, and polyphase sinc resampler for ferrisLM."
+keywords = ["audio", "tts", "vocoder", "wasm", "speech"]
+categories = ["multimedia::audio", "science", "wasm"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = []
+# Enables backend-agnostic `ComputeDevice` GPU waveform decoding (`GpuSeanetDecoder` & `GpuRvqVocoder`).
+gpu = ["dep:bytemuck", "dep:gpu-compute", "dep:wgsl-tmpl", "gpu-compute/wgsl"]
+# Enables cross-platform WebGPU / `wgpu` (Vulkan, Metal, DX12, and browser WebGPU on `wasm32`).
+wgpu = ["gpu", "gpu-compute/wgpu"]
+# Enables direct native Vulkan 1.1+ compute via `gpu-compute/vulkan`.
+vulkan = ["gpu", "gpu-compute/vulkan"]
+
+[dependencies]
+bytemuck = { workspace = true, optional = true }
+flm-common.workspace = true
+flm-cpu-kernels.workspace = true
+flm-safetensors.workspace = true
+flm-tokenizer.workspace = true
+gpu-compute = { version = "0.2.2", path = "../gpu-compute", default-features = false, optional = true }
+half.workspace = true
+rustfft.workspace = true
+tracing.workspace = true
+wgsl-tmpl = { workspace = true, optional = true }
+
+[build-dependencies]
+wgsl-tmpl.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,214 @@
+[package]
+name = "flm-l110-fuzz-suite"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT OR Apache-2.0"
+authors = ["ferrisLM authors"]
+repository = "https://github.com/ferrisLM-AI/ferrisLM"
+keywords = ["llm", "moe", "vulkan", "webgpu", "inference"]
+categories = ["science", "command-line-utilities", "web-programming"]
+
+[workspace.dependencies]
+fast_rands = "0.16.1"
+fs4 = "1.1.0"
+autarkie-derive = { version = "0.2.0", path = "../crates/flm-fuzz/autarkie-derive" }
+gpu-compute = { version = "0.2.0", path = "../crates/gpu-compute" }
+gpu-compute-derive = { version = "0.2.0", path = "../crates/gpu-compute-derive" }
+ash = "0.38.0"
+graph-device = { version = "0.2.0", path = "../crates/graph-device" }
+agent-vcs-core = { version = "0.2.0", path = "../crates/agent-vcs-core" }
+agy-bridge = { version = "0.16.8", default-features = false, features = [
+  "md-tmpl",
+] }
+flm-agent = { version = "0.2.0", path = "../crates/flm-agent" }
+flm-box = { version = "0.2.0", path = "../crates/flm-box" }
+flm-chat = { version = "0.2.0", path = "../crates/flm-chat" }
+flm-config = { version = "0.2.0", path = "../crates/flm-config" }
+flm-common = { version = "0.2.0", path = "../crates/flm-common" }
+flm-cpu-kernels = { version = "0.2.0", path = "../crates/flm-cpu-kernels" }
+flm-ffi = { version = "0.2.0", path = "../crates/flm-ffi" }
+flm-get = { version = "0.2.0", path = "../crates/flm-get" }
+flm-safetensors = { version = "0.2.0", path = "../crates/flm-safetensors" }
+flm-vcs = { version = "0.2.0", path = "../crates/flm-vcs" }
+jj-tree-sync = { version = "0.2.0", path = "../crates/jj-tree-sync" }
+flm-web = { version = "0.2.0", path = "../crates/flm-web" }
+flm-quant = { version = "0.2.0", path = "../crates/flm-quant" }
+flm-simd = { version = "0.2.0", path = "../crates/flm-simd" }
+flm-ops = { version = "0.2.0", path = "../crates/flm-ops" }
+flm-model = { version = "0.2.0", path = "../crates/flm-model" }
+flm-train = { version = "0.2.0", path = "../crates/flm-train" }
+flm-stream = { version = "0.2.0", path = "../crates/flm-stream" }
+flm-tokenizer = { version = "0.2.0", path = "../crates/flm-tokenizer" }
+flm-engine = { version = "0.2.0", path = "../crates/flm-engine" }
+flm-runtime = { version = "0.2.0", path = "../crates/flm-runtime" }
+flm-serve = { version = "0.2.0", path = "../crates/flm-serve" }
+flm-testkit = { version = "0.2.0", path = "../crates/flm-testkit" }
+flm-markdown = { version = "0.2.0", path = "../crates/flm-markdown" }
+wgsl-tmpl = { version = "0.2.0", path = "../crates/wgsl-tmpl" }
+
+wgpu = { version = "30.0.2", default-features = false, features = [
+  "std",
+  "wgsl",
+  "vulkan",
+  "metal",
+  "dx12",
+  "webgpu",
+  "fragile-send-sync-non-atomic-wasm",
+] }
+naga = { version = "30.0.2", default-features = false }
+flutter_rust_bridge = "=2.13.0"
+thiserror = "2.0.21"
+trybuild = "1.0.125"
+serde = { version = "1.0.229", features = ["derive", "rc"] }
+serde_json = "1.0.154"
+memmap2 = "0.9.12"
+half = { version = "2.7.1", features = ["bytemuck", "serde"] }
+bytemuck = { version = "1.25.2", features = ["derive", "aarch64_simd"] }
+wide = "1.7.1"
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+clap = { version = "4.6.9", features = ["derive"] }
+libc = "=0.2.191"
+hostname = "0.4.2"
+jni = { version = "0.22.4", default-features = false }
+rustix = { version = "1.1.6", features = ["mm", "process"] }
+nix = { version = "0.32.0", default-features = false, features = ["signal"] }
+redb = "5.0.0"
+tempfile = "3.27.0"
+blake3 = { version = "1.8.7", features = ["pure"] }
+core_affinity = "0.8.3"
+thread-priority = "3.1.1"
+criterion = { version = "0.8.2", default-features = false, features = [
+  "cargo_bench_support",
+] }
+tokio = "1.54.1"
+axum = "0.8.9"
+tower = "0.5.3"
+tower-http = "0.7.1"
+hyper = "1.12.0"
+http = "1.5.0"
+reqwest = { version = "0.13.5", default-features = false }
+tokio-tungstenite = "0.30.0"
+futures = "0.3.34"
+uuid = "1.29.3"
+time = "0.3.55"
+schemars = "1.2.3"
+sha2 = "0.11.1"
+sha1_smol = "1.0.1"
+ring = "0.17.14"
+aes-gcm = "0.11.1"
+base64 = "0.23.1"
+miniz_oxide = "0.9.1"
+regex = "1.13.2"
+toml = "1.2.2"
+toml_edit = { version = "0.25.17", features = ["serde"] }
+flate2 = "1.1.11"
+crossbeam-queue = "0.3.14"
+smallvec = "1.16.6"
+libafl = "0.16.1"
+libafl_bolts = "0.16.1"
+llm-tool = { version = "0.10.7", features = ["md-tmpl"] }
+llm-tool-macros = { version = "0.10.7", features = ["md-tmpl"] }
+md-tmpl = "0.10.8"
+md-tmpl-core = { version = "0.10.8", default-features = false }
+monty = "1.6.0"
+monty-types = "1.6.0"
+rustls = { version = "0.23.46", default-features = false, features = [
+  "ring",
+  "std",
+] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = [
+  "ring",
+] }
+rustls-pki-types = { version = "1.16.0", features = ["std"] }
+webpki-roots = { version = "1.0.12", default-features = false }
+pulldown-cmark = { version = "0.13.6", default-features = false }
+syntect = { version = "5.3.0", default-features = false, features = [
+  "parsing",
+  "default-syntaxes",
+  "regex-fancy",
+] }
+unicode-width = "0.2.3"
+xxhash-rust = { version = "0.8.21", features = ["xxh3"] }
+image = { version = "0.25.10", default-features = false, features = [
+  "png",
+  "jpeg",
+  "webp",
+  "gif",
+  "bmp",
+  "pnm",
+] }
+zune-jpeg = { version = "0.5.15", default-features = false }
+png = "0.18.1"
+gif = "0.14.2"
+image-webp = "0.2.4"
+y4m = "0.8.0"
+mp4 = "0.14.0"
+matroska-demuxer = "0.8.1"
+hound = "3.5.1"
+symphonia = { version = "0.6.1", default-features = false, features = [
+  "pcm",
+  "wav",
+  "mp3",
+  "flac",
+  "ogg",
+  "vorbis",
+  "isomp4",
+  "aac",
+  "alac",
+  "adpcm",
+] }
+rustfft = "6.4.1"
+crc32fast = "1.5.5"
+zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
+tar = "0.4.46"
+md-5 = "0.11.0"
+hex = "0.4.3"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+
+[dependencies]
+flm-fuzz = { path = "../crates/flm-fuzz" }
+
+[[test]]
+name = "fuzz_l110_quant_simd_and_flash_attn"
+path = "fuzz_targets/fuzz_l110_quant_simd_and_flash_attn.rs"
+
+[[test]]
+name = "fuzz_l110_grammar_thinking_rollback"
+path = "fuzz_targets/fuzz_l110_grammar_thinking_rollback.rs"
+
+[[test]]
+name = "fuzz_l110_kv_shift_and_swa_ring"
+path = "fuzz_targets/fuzz_l110_kv_shift_and_swa_ring.rs"
+
+[[test]]
+name = "fuzz_l182a_flm_box_containment"
+path = "fuzz_targets/fuzz_l182a_flm_box_containment.rs"
+
+[[test]]
+name = "fuzz_l182a_safetensors_gguf_header"
+path = "fuzz_targets/fuzz_l182a_safetensors_gguf_header.rs"
+
+[[test]]
+name = "fuzz_l182a_mcp_sse_wire"
+path = "fuzz_targets/fuzz_l182a_mcp_sse_wire.rs"
+
+[[test]]
+name = "fuzz_l182a_tool_call_stream_grammar"
+path = "fuzz_targets/fuzz_l182a_tool_call_stream_grammar.rs"

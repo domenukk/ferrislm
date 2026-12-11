@@ -1,0 +1,9 @@
+{
+  "domain": "multilingual_japanese",
+  "prompt": "こんにちは。人工知能の発展について教えてください。",
+  "input_tokens_len": 17,
+  "first_10_token_ids": [21731, 25249, 12076, 45691, 14303, 311, 11358, 1085, 595, 8008],
+  "generated_token_ids": [0, 0, 0, 0],
+  "decoded_output": "!!!!",
+  "t1_clip_guard_fires": 0
+}

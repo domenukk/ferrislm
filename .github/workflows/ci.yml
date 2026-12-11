@@ -1,0 +1,497 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fast:
+    name: Fast-fail (Format, Clippy, Docs, Layering, Deny, WGSL, Descriptors, Hygiene)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install nightly rustfmt for rustfmt.toml rules
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rustfmt
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Node devDependencies, spirv-tools, and pytest for hygiene, WGSL, and unit tests
+        run: |
+          sudo apt-get update && sudo apt-get install -y python3-pytest shellcheck spirv-tools
+          npm --prefix tests/web_e2e ci
+      - name: Cargo fmt
+        run: python3 scripts/cargo_fmt.py -- --check
+      - name: Lint-suppression check (no allows, AGENTS.md §5)
+        run: python3 scripts/check_no_allows.py
+      - name: Cargo clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: Cargo clippy (wasm32 14-crate graph)
+        run: cargo clippy --target wasm32-unknown-unknown -p gpu-compute -p flm-common -p flm-quant -p flm-safetensors -p flm-tokenizer -p flm-ops -p flm-stream -p flm-model -p flm-engine -p flm-train -p flm-get -p flm-agent -p flm-chat -p flm-web --no-default-features --features wgpu -- -D warnings
+      - name: Shellcheck, 0-complexity shell, justfile, and landing TS sync
+        run: python3 scripts/check_shell_and_ts_sync.py
+      - name: Cargo doc
+        run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+      - name: Layering check (no-GPU rule)
+        run: python3 scripts/check_layering.py
+      - name: Inline-WGSL check (shaders live in shaders/, AGENTS.md §9)
+        run: python3 scripts/check_no_inline_wgsl.py
+      - name: WGSL template check
+        run: cargo run -q -p wgsl-tmpl --example lint_shaders -- crates/flm-ops/shaders crates/gpu-compute/shaders crates/gpu-compute/tests/shaders
+      - name: W3C WGSL, uniformity, §14.4.4 layout, and SPIR-V conformance check
+        run: python3 scripts/check_wgsl_conformance.py --require-spirv-val
+      - name: WGSL descriptor count check
+        run: python3 scripts/check_descriptor_count.py
+      - name: Workgroup size check
+        run: python3 scripts/check_workgroup_size.py
+      - name: Workgroup limits check
+        run: python3 scripts/check_workgroup_limits.py
+      - name: File lengths check (<= 1200 lines)
+        run: python3 scripts/check_file_lengths.py
+      - name: Golden traces integrity check
+        run: python3 scripts/check_goldens.py
+      - name: Absolute paths check
+        run: python3 scripts/check_no_abs_paths.py
+      - name: Documentation integrity check
+        run: python3 scripts/check_docs.py
+      - name: Generated sources integrity check
+        run: python3 scripts/check_generated.py
+      - name: Citation integrity check (TODO L38.I2)
+        run: python3 scripts/check_citations.py
+      - name: Anti-fabrication gate (TODO L39.5)
+        run: python3 scripts/check_fabrication.py
+      - name: UI scenario coverage gate
+        run: python3 scripts/check_ui_coverage.py
+      - name: Python lint hygiene
+        run: python3 ./scripts/lint_hygiene.py
+      - name: Dependencies integrity check
+        run: python3 scripts/check_dependencies.py
+      - name: Release manifest & topological graph check
+        run: python3 scripts/release_crates.py --plan
+      - name: Design coverage check
+        run: python3 scripts/check_design_coverage.py
+      - name: Entrypoint wiring check
+        run: python3 scripts/check_entrypoint_wiring.py
+      - name: GGUF type coverage check
+        run: python3 scripts/check_gguf_type_coverage.py
+      - name: Kotlin lint and format check
+        run: python3 scripts/check_kotlin.py
+      - name: Naming conventions check
+        run: python3 scripts/check_naming.py
+      - name: No inline prompts check
+        run: python3 scripts/check_no_inline_prompts.py
+      - name: No manual tool schemas check
+        run: python3 scripts/check_no_manual_tool_schemas.py
+      - name: No source includes check
+        run: python3 scripts/check_no_source_includes.py
+      - name: Op matrix coverage check
+        run: python3 scripts/check_op_matrix_coverage.py
+      - name: Shader duplication check
+        run: python3 scripts/check_shader_duplication.py
+      - name: Verification levels check
+        run: python3 scripts/check_verification_levels.py
+      - name: Anti-fabrication unit test
+        run: python3 scripts/tests/test_check_fabrication.py
+      - name: Absolute-path & provenance hygiene unit test
+        run: python3 scripts/tests/test_check_no_abs_paths.py
+      - name: Repository file walker unit test
+        run: python3 scripts/tests/test_repo_files.py
+      - name: Native FFI build helper unit test
+        run: python3 scripts/tests/test_build_native_ffi.py
+      - name: Lint hygiene unit test
+        run: python3 scripts/test_lint_hygiene.py
+      - name: Web worker build script unit test
+        run: python3 scripts/tests/test_build_web_worker.py
+      - name: Web bundle packaging unit test
+        run: python3 scripts/tests/test_pack_web.py
+      - name: Release, Android harness, shell/TS sync, and workflow unit tests
+        run: |
+          python3 -m pytest scripts/tests/test_release_crates.py
+          python3 -m unittest scripts/tests/test_release_crates.py scripts/tests/test_lint_hygiene.py scripts/tests/test_validate_android_harness.py scripts/tests/test_l182b_scripts_and_gates.py scripts/tests/test_release_workflows_and_artifacts.py
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@cargo-deny
+      - name: Cargo deny
+        run: cargo deny check
+
+  test-no-gpu:
+    name: Unit tests (GPU-free crates on Ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Run GPU-free crate unit suites
+        run: |
+          cargo test -p flm-common -p flm-safetensors -p flm-quant \
+            -p flm-simd -p flm-cpu-kernels -p wgsl-tmpl -p gpu-compute-derive \
+            -p graph-device -p flm-config -p flm-get -p flm-markdown \
+            -p agent-vcs-core -p jj-tree-sync -p flm-vcs -p flm-box \
+            -p flm-tokenizer -p flm-testkit -p flm-serve -p flm-agent \
+            -p flm-agy-bridge -p flm-chat -p flm-ffi
+
+  test-lavapipe:
+    name: Kernel parity + tiny-model e2e (Ubuntu Lavapipe CPU Vulkan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+      - name: Install Lavapipe software Vulkan driver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers libvulkan1 vulkan-tools
+      - uses: Swatinem/rust-cache@v2
+      - name: Run workspace tests on Lavapipe
+        run: cargo test --workspace
+        env:
+          VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.x86_64.json
+          FLM_REQUIRE_GPU: "1"
+      - name: Run doctests
+        run: cargo test --doc --workspace
+
+  test-macos:
+    name: Full suite (macOS-14 Apple GPU)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+      - name: Install MoltenVK Vulkan ICD
+        run: brew install molten-vk
+      - uses: Swatinem/rust-cache@v2
+      - name: W3C WGSL, SPIR-V, and Apple Metal conformance check
+        run: python3 scripts/check_wgsl_conformance.py
+      - name: Run full test suite with GPU
+        run: cargo test --workspace
+        env:
+          FLM_REQUIRE_GPU: "1"
+
+  check-windows:
+    name: Compile & test gate (Windows x86_64 MSVC)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@v2
+      # `flm-ffi` is excluded because its `dart-sys` dependency needs a Dart SDK, which the
+      # Flutter workflow supplies on its own runner. Every other crate must compile: on Windows
+      # the GPU path is `gpu-compute`'s wgpu backend over DX12, since Vulkan is not guaranteed.
+      - name: Type-check the workspace for Windows
+        run: cargo check --workspace --exclude flm-ffi --all-targets
+      - name: Build the CLI
+        run: cargo build -p flm-cli --bin flm
+      - name: Run Windows test suite
+        run: cargo test --workspace --exclude flm-ffi --lib --bins --tests
+      - name: Run hygiene gate on Windows
+        run: python scripts/lint_hygiene.py
+
+  test-model:
+    name: Real-checkpoint tests & performance budget (manual / scheduled)
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Run real-checkpoint tests
+        run: cargo test --workspace -- --ignored
+        env:
+          FLM_TEST_REAL_WEIGHTS: "1"
+          FLM_REQUIRE_GPU: "1"
+
+  frb-codegen-check:
+    name: FRB Codegen & Pinning Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+          components: rustfmt
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+      - name: Install FRB codegen CLI
+        run: cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked
+      - name: Verify FRB generated code parity
+        run: python3 scripts/check_frb_generated.py
+
+  flutter-analyze-test:
+    name: Flutter Analyze, Format & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+      - name: Install dependencies
+        run: cd app && flutter pub get
+      - name: Dart format check
+        run: cd app && dart format --output=none --set-exit-if-changed .
+      - name: Flutter analyze
+        run: cd app && flutter analyze
+      - name: Flutter test
+        run: cd app && flutter test
+
+  web-e2e:
+    name: Web E2E Integration Tests (MockBackend & Headless Chrome WebAssembly)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+          targets: wasm32-unknown-unknown
+      - name: Install wasm-pack
+        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+      - name: Install binaryen (wasm-opt)
+        run: sudo apt-get update && sudo apt-get install -y binaryen
+      - name: Run Browser WebAssembly Tests (Headless Chrome + Real OPFS + Ranged Server)
+        run: python3 scripts/test_web.py
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+      - name: Build wasm-pack worker bundle and verify real artifacts
+        run: |
+          python3 scripts/gen_tiny_hf_fixture.py
+          python3 scripts/build_web_worker.py
+          test -s app/web/pkg/flm_web_bg.wasm
+          test -s app/web/pkg/flm_web.js
+      - name: Build Flutter Web bundle and install E2E dependencies
+        run: |
+          cd app
+          flutter pub get
+          flutter build web --release
+          flutter test integration_test/web_e2e_test.dart -d chrome
+          cd ../tests/web_e2e
+          npm ci
+      - name: Run web packaging and multi-tab worker unit tests
+        run: python3 -m unittest discover -v -s scripts/tests -p 'test_*web*.py'
+      - name: Run Playwright Web E2E suite
+        run: |
+          cd tests/web_e2e
+          npx playwright install --with-deps chromium
+          npx playwright test
+
+  app-desktop-e2e:
+    name: Desktop E2E Integration Tests (macOS-14 LocalBackend)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+      - name: Run Desktop E2E integration test
+        run: |
+          cd app
+          flutter pub get
+          flutter test integration_test/desktop_e2e_test.dart -d macos
+
+  build-linux-desktop:
+    name: Build Linux Desktop App (libflm_ffi.so + flutter build linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux GTK3 and Vulkan system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libvulkan-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@v2
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+      - name: Build native Linux FFI library
+        run: |
+          python3 scripts/build_native_ffi.py --profile release --platform linux
+          test -s app/build/native/libflm_ffi.so
+      - name: Build Flutter Linux desktop release bundle
+        run: |
+          cd app
+          flutter pub get
+          flutter build linux --release
+          test -x build/linux/x64/release/bundle/ferrislm_app
+          test -s build/linux/x64/release/bundle/lib/libflm_ffi.so
+
+  build-windows-desktop:
+    name: Build Windows Desktop App (flm_ffi.dll + flutter build windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@v2
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+      - name: Build and test native Windows FFI library
+        shell: bash
+        run: |
+          python scripts/build_native_ffi.py --profile release --platform windows
+          test -s app/build/native/flm_ffi.dll
+          cargo test -p flm-ffi --lib
+      - name: Build Flutter Windows desktop release bundle
+        shell: bash
+        run: |
+          cd app
+          flutter pub get
+          flutter build windows --release
+          test -s build/windows/x64/runner/Release/ferrislm_app.exe
+          test -s build/windows/x64/runner/Release/flm_ffi.dll
+
+  build-ios-app:
+    name: Build iOS FFI & Unsigned Bundle (aarch64-apple-ios on macOS-14)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+      - name: Cross-compile aarch64-apple-ios staticlib (libflm_ffi.a)
+        run: |
+          python3 scripts/build_native_ffi.py --profile release --package flm-ffi --target aarch64-apple-ios
+          test -s target/aarch64-apple-ios/release/libflm_ffi.a
+          xcrun lipo -info target/aarch64-apple-ios/release/libflm_ffi.a | grep -q arm64
+      - name: Build unsigned Flutter iOS release bundle
+        run: |
+          cd app
+          flutter pub get
+          FLM_SKIP_XCODE_RUST_BUILD=1 flutter build ios --release --no-codesign
+
+  api-conformance:
+    name: API Conformance (OpenAI SDK & Ollama CLI)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python dependencies
+        run: pip install openai pytest
+      - name: Run API conformance test suite
+        run: cargo test -p flm-serve --test test_api_conformance
+        env:
+          FLM_CONFORMANCE_OPT_IN: "1"
+
+  build-android-app:
+    name: Build Android App (16 KiB ELF + flutter build apk debug & release)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+      - name: Build Android native Rust library (arm64-v8a, 16 KiB aligned)
+        run: |
+          python3 scripts/build_native_ffi.py --profile release --package flm-ffi --target aarch64-linux-android
+          test -s app/android/app/src/main/jniLibs/arm64-v8a/libflm_ffi.so
+      - name: Verify 16 KiB ELF PT_LOAD alignment
+        run: |
+          readelf -Wl app/android/app/src/main/jniLibs/arm64-v8a/libflm_ffi.so
+          python3 scripts/validate_android_harness.py --elf app/android/app/src/main/jniLibs/arm64-v8a/libflm_ffi.so
+      - name: Build Android debug and unsigned release APKs
+        run: |
+          cd app
+          flutter pub get
+          FLM_SKIP_GRADLE_RUST_BUILD=1 flutter build apk --debug --target-platform android-arm64 --android-skip-build-dependency-validation
+          FLM_SKIP_GRADLE_RUST_BUILD=1 flutter build apk --release --target-platform android-arm64 --android-skip-build-dependency-validation
+          test -s build/app/outputs/apk/release/app-release-unsigned.apk
+          test -s build/app/outputs/flutter-apk/app-release.apk
+          python3 - <<'PY'
+          import struct
+          import zipfile
+
+          for apk_path in (
+              "build/app/outputs/apk/release/app-release-unsigned.apk",
+              "build/app/outputs/flutter-apk/app-release.apk",
+          ):
+              with open(apk_path, "rb") as raw_fh, zipfile.ZipFile(apk_path, "r") as zf:
+                  zi = zf.getinfo("lib/arm64-v8a/libflm_ffi.so")
+                  if zi.compress_type != zipfile.ZIP_STORED:
+                      raise SystemExit(
+                          f"ERROR: {apk_path} compressed libflm_ffi.so (compress_type={zi.compress_type})"
+                      )
+                  raw_fh.seek(zi.header_offset)
+                  _, _, _, _, _, _, _, _, _, fname_len, extra_len = struct.unpack(
+                      "<IHHHHHIIIHH", raw_fh.read(30)
+                  )
+                  data_offset = zi.header_offset + 30 + fname_len + extra_len
+                  if data_offset % 16384 != 0:
+                      raise SystemExit(
+                          f"ERROR: {apk_path} libflm_ffi.so not 16 KiB ZIP-aligned (offset={data_offset:#x})"
+                      )
+          PY
+
+  audit:
+    name: Security audit (cargo-audit)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@cargo-audit
+      - name: Run cargo audit
+        run: cargo audit
+
+  hygiene:
+    name: Repo hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Hygiene checks
+        run: |
+          python3 scripts/check_no_abs_paths.py
+          python3 scripts/lint_hygiene.py

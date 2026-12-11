@@ -1,0 +1,8 @@
+<role>SYSTEM</role>detailed thinking off<|role_end|><role>HUMAN</role>Get weather and stock<|role_end|><role>OBSERVATION</role>
+<tool_response>
+Weather: 22C
+</tool_response>
+<tool_response>
+Stock: $150
+</tool_response><|role_end|><role>ASSISTANT</role>
+<think></think>

@@ -1,0 +1,28 @@
+error[E0308]: mismatched types
+ --> tests/ui/fail_wrong_type.rs:7:25
+  |
+7 |         .workgroup_size(true) // Should be u32
+  |          -------------- ^^^^ expected `u32`, found `bool`
+  |          |
+  |          arguments to this method are incorrect
+  |
+note: method defined here
+ --> tests/ui/generated.rs
+  |
+  |             pub const fn workgroup_size(self, workgroup_size: u32) -> ParamsBuilder<BuilderSlot0, u32, BOUND_1> {
+  |                          ^^^^^^^^^^^^^^       -------------------
+
+error[E0599]: no method named `build` found for struct `ParamsBuilder<(), u32>` in the current scope
+ --> tests/ui/fail_wrong_type.rs:8:10
+  |
+6 |     let _params = demo::Params::builder()
+7 |         .workgroup_size(true) // Should be u32
+8 |         .build();
+  |          ^^^^^ method not found in `ParamsBuilder<(), u32>`
+  |
+ ::: tests/ui/generated.rs
+  |
+  |         pub struct ParamsBuilder<BuilderSlot0 = (), BuilderSlot2 = (), const BOUND_1: bool = false> {
+  |         ------------------------------------------------------------------------------------------- method `build` not found for this struct
+  |
+  = note: the method was found for `ParamsBuilder<Scalar, u32, BOUND_1>`

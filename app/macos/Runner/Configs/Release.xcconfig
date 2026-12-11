@@ -1,0 +1,9 @@
+#include "../../Flutter/Flutter-Release.xcconfig"
+#include "Warnings.xcconfig"
+
+// Ad-hoc builds (`CODE_SIGN_IDENTITY = "-"`, used by local `just macos-build` and CI)
+// have no Team ID, so Hardened Runtime Library Validation refuses to load embedded
+// frameworks (`FlutterMacOS.framework`, `App.framework`, `libflm_ffi.dylib`,
+// `libMoltenVK.dylib`). Developer ID notarization overrides this via
+// `ENABLE_HARDENED_RUNTIME=YES CODE_SIGN_IDENTITY="Developer ID Application: ..."`.
+ENABLE_HARDENED_RUNTIME = NO

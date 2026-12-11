@@ -1,0 +1,8 @@
+# _golden_header: {"generator": "scripts/check_goldens.py", "upstream_commit": "818b1cec", "command": "cargo test -p flm-agent --test test_golden_transcripts"}
+{"event":"phase_transition","phase":"Render","step":0}
+{"available_tokens":140,"before_tokens":348,"candidate_turns":1,"event":"context_compaction_started","summary_token_budget":512}
+{"after_tokens":135,"before_tokens":348,"event":"context_compacted","evicted_turns":1,"removed_messages":2,"summary_generated":true}
+{"event":"phase_transition","phase":"Generate","step":0}
+{"event":"token_chunk","text":"Compacted context handled successfully."}
+{"event":"phase_transition","phase":"Parse","step":0}
+{"event":"finished","reason":"Stop","steps":1,"tool_calls":0}

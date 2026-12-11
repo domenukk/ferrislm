@@ -1,0 +1,87 @@
+[package]
+name = "flm-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "Flutter Rust Bridge FFI layer for ferrisLM"
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+flm-cpu-kernels.workspace = true
+flutter_rust_bridge.workspace = true
+flm-chat.workspace = true
+flm-common.workspace = true
+flm-config.workspace = true
+flm-agent.workspace = true
+flm-box.workspace = true
+flm-vcs.workspace = true
+flm-get.workspace = true
+flm-markdown.workspace = true
+flm-train = { version = "0.2.2", path = "../flm-train", default-features = false, features = [
+  "wgpu",
+] }
+flm-serve = { workspace = true, features = ["client"] }
+
+tokio = { workspace = true, features = [
+  "sync",
+  "rt",
+  "rt-multi-thread",
+  "macros",
+  "time",
+] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+futures.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+hex.workspace = true
+sha2.workspace = true
+jni = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+flm-runtime.workspace = true
+flm-engine.workspace = true
+flm-ops.workspace = true
+flm-stream.workspace = true
+gpu-compute.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+flm-testkit = { path = "../flm-testkit" }
+sha2.workspace = true
+tempfile.workspace = true
+
+[[test]]
+name = "test_android_16k_alignment_and_e2e"
+path = "../../tests/test_android_16k_alignment_and_e2e.rs"
+
+[[test]]
+name = "test_remote_backend_ffi"
+path = "tests/test_remote_backend_ffi.rs"
+
+[[test]]
+name = "test_host_device_bridge_ffi"
+path = "tests/test_host_device_bridge_ffi.rs"
+
+[[test]]
+name = "test_state_bundle_ffi"
+path = "tests/test_state_bundle_ffi.rs"
+
+[features]
+ios-restricted-features = [
+  "flm-agent/ios-restricted-features",
+  "flm-chat/ios-restricted-features",
+]
+
+[lints]
+workspace = true

@@ -1,0 +1,14 @@
+{
+  "goog:chromeOptions": {
+    "args": [
+      "--headless=new",
+      "--no-sandbox",
+      "--disable-dev-shm-usage",
+      "--enable-unsafe-webgpu",
+      "--use-gl=angle",
+      "--use-angle=vulkan",
+      "--ignore-gpu-blocklist",
+      "--enable-features=Vulkan,DefaultANGLEVulkan,WebGPU"
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+error[E0599]: no method named `build` found for struct `ParamsBuilder` in the current scope
+ --> tests/ui/fail_missing_param.rs:6:43
+  |
+6 |     let _params = demo::Params::builder().build();
+  |                                           ^^^^^ method not found in `ParamsBuilder`
+  |
+ ::: tests/ui/generated.rs
+  |
+  |         pub struct ParamsBuilder<BuilderSlot0 = (), BuilderSlot2 = (), const BOUND_1: bool = false> {
+  |         ------------------------------------------------------------------------------------------- method `build` not found for this struct
+  |
+  = note: the method was found for `ParamsBuilder<Scalar, u32, BOUND_1>`

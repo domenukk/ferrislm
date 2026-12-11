@@ -1,0 +1,61 @@
+{
+  "id": "e2e_webview_sandbox_observer_loop",
+  "title": "Interactive WebView Sandbox Observer & Self-Healing Loop",
+  "description": "Interactive HTML/JS mini-app served via flm-sandbox:// with deliberate runtime exception, error badge counter, one-tap Fix with AI, and self-healed v2 verification",
+  "execution_path": "mock",
+  "initial_conversations": [
+    {
+      "id": "conv_webview_sandbox",
+      "title": "Interactive App Studio",
+      "preset": "agent"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "Build an interactive tip calculator web app.",
+      "step_delay_ms": 15,
+      "events": [
+        {
+          "type": "delta",
+          "text": "Here is the interactive tip calculator web app:\n\n<ferrislm-artifact id=\"art_tip_calc\" kind=\"interactive_web_app\" title=\"Tip Calculator\">\n<!DOCTYPE html>\n<html>\n<head><title>Tip Calculator</title></head>\n<body>\n  <h1>Tip Calculator</h1>\n  <input id=\"bill-amount\" type=\"number\" placeholder=\"Bill Amount\" />\n  <button id=\"calc-btn\">Calculate Tip</button>\n  <div id=\"result\"></div>\n  <script>\n    // Deliberate runtime bug for self-healing verification\n    null.addEventListener('click', function() {});\n  </script>\n</body>\n</html>\n</ferrislm-artifact>"
+        },
+        {
+          "type": "done",
+          "finish_reason": "stop"
+        }
+      ]
+    },
+    {
+      "prompt_text": "Fix the JavaScript runtime error in Tip Calculator.",
+      "step_delay_ms": 15,
+      "events": [
+        {
+          "type": "delta",
+          "text": "I have fixed the runtime error by safely binding the event listener to the button:\n\n<ferrislm-artifact id=\"art_tip_calc\" kind=\"interactive_web_app\" title=\"Tip Calculator\">\n<!DOCTYPE html>\n<html>\n<head><title>Tip Calculator v2</title></head>\n<body>\n  <h1>Tip Calculator</h1>\n  <input id=\"bill-amount\" type=\"number\" placeholder=\"Bill Amount\" value=\"50\" />\n  <button id=\"calc-btn\">Calculate Tip</button>\n  <div id=\"result\">Tip: $10.00</div>\n  <script>\n    document.getElementById('calc-btn').onclick = function() {\n      var amt = parseFloat(document.getElementById('bill-amount').value) || 0;\n      document.getElementById('result').innerText = 'Tip: $' + (amt * 0.2).toFixed(2);\n      console.log('Tip calculated: ' + (amt * 0.2));\n    };\n  </script>\n</body>\n</html>\n</ferrislm-artifact>"
+        },
+        {
+          "type": "done",
+          "finish_reason": "stop"
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "webview_runtime_error_badge_and_fix_cta",
+      "description": "Captures Studio Console drawer showing ⚠️ 1 Error badge, stack trace card, and Fix with AI button",
+      "target_action": "send_message",
+      "action_parameter": "Build an interactive tip calculator web app.",
+      "expected_text": "Tip Calculator",
+      "feature_id": "L27.15"
+    },
+    {
+      "name": "webview_self_healed_app_v2_clean",
+      "description": "Captures self-healed v2 interactive HTML/JS app rendered cleanly inside sandbox with 0 errors",
+      "target_action": "send_message",
+      "action_parameter": "Fix the JavaScript runtime error in Tip Calculator.",
+      "expected_text": "Tip Calculator v2",
+      "feature_id": "L27.17"
+    }
+  ]
+}

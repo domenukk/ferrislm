@@ -1,0 +1,609 @@
+name: Release
+
+on:
+  # Pushing a `v*` tag builds and verifies all release archives + SHA256SUMS.txt
+  # into a Draft GitHub Release so maintainers can inspect the staged artifacts
+  # before publishing (`workflow_dispatch` may set `draft: false` to publish directly).
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag matching Cargo.toml (e.g. v0.2.0). Defaults to v<workspace.package.version>."
+        required: false
+        type: string
+        default: ""
+      draft:
+        description: "Create GitHub Release as a draft"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify-release:
+    name: Verify Release Metadata, Crates Graph & Hygiene Gates
+    runs-on: ubuntu-latest
+    outputs:
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+      release_version: ${{ steps.meta.outputs.release_version }}
+      is_draft: ${{ steps.meta.outputs.is_draft }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@v2
+      - name: Resolve and verify release tag against Cargo.toml and pubspec.yaml
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_DRAFT: ${{ inputs.draft }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import pathlib
+          import re
+          import tomllib
+
+          ws_toml = tomllib.loads(pathlib.Path("Cargo.toml").read_text(encoding="utf-8"))
+          cargo_ver = ws_toml["workspace"]["package"]["version"]
+          expected_tag = f"v{cargo_ver}"
+
+          pubspec_text = pathlib.Path("app/pubspec.yaml").read_text(encoding="utf-8")
+          m = re.search(
+              r"""(?m)^version:\s*(?:"([^"+\s#]+)(?:\+(-?\d+))?"|'([^'+\s#]+)(?:\+(-?\d+))?'|([^"'\s+#]+)(?:\+(-?\d+))?)\s*(?:#.*)?$""",
+              pubspec_text,
+          )
+          if not m:
+              raise SystemExit("ERROR: Missing or malformed version entry in app/pubspec.yaml")
+          pubspec_ver = m.group(1) or m.group(3) or m.group(5)
+          raw_build_num = m.group(2) or m.group(4) or m.group(6)
+          if raw_build_num is not None and int(raw_build_num) <= 0:
+              raise SystemExit(
+                  f"ERROR: Invalid build number +{raw_build_num} in app/pubspec.yaml (must be >= 1)"
+              )
+
+          if cargo_ver != pubspec_ver:
+              raise SystemExit(
+                  f"ERROR: Version mismatch: Cargo.toml ({cargo_ver}) != app/pubspec.yaml ({pubspec_ver})"
+              )
+
+          event_name = os.environ.get("GITHUB_EVENT_NAME", "")
+          input_tag = os.environ.get("INPUT_TAG", "").strip()
+          ref_name = os.environ.get("GITHUB_REF_NAME", "").strip()
+          ref_type = os.environ.get("GITHUB_REF_TYPE", "").strip()
+
+          if input_tag:
+              if input_tag != expected_tag:
+                  raise SystemExit(
+                      f"ERROR: workflow_dispatch tag '{input_tag}' does not match expected tag '{expected_tag}' (Cargo.toml version {cargo_ver})"
+                  )
+              release_tag = input_tag
+          elif event_name == "push" or ref_type == "tag":
+              if ref_name != expected_tag:
+                  raise SystemExit(
+                      f"ERROR: Pushed tag '{ref_name}' does not match expected tag '{expected_tag}' (Cargo.toml version {cargo_ver})"
+                  )
+              release_tag = ref_name
+          else:
+              if ref_name.startswith("v") and ref_name != expected_tag:
+                  raise SystemExit(
+                      f"ERROR: Git ref '{ref_name}' does not match expected tag '{expected_tag}'"
+                  )
+              release_tag = expected_tag
+
+          # Intentional draft-before-publish gate: `v*` tag pushes stage a Draft
+          # GitHub Release (`is_draft = "true"`) so all platform archives and
+          # `SHA256SUMS.txt` are verified before manual publish; `workflow_dispatch`
+          # honors `inputs.draft` (defaulting to `true`).
+          if event_name == "workflow_dispatch":
+              is_draft = "true" if os.environ.get("INPUT_DRAFT", "true").lower() == "true" else "false"
+          else:
+              is_draft = "true"
+
+          gh_out = pathlib.Path(os.environ["GITHUB_OUTPUT"])
+          with gh_out.open("a", encoding="utf-8") as fh:
+              fh.write(f"release_tag={release_tag}\n")
+              fh.write(f"release_version={cargo_ver}\n")
+              fh.write(f"is_draft={is_draft}\n")
+          print(f"Resolved release_tag={release_tag} version={cargo_ver} is_draft={is_draft}")
+          PY
+      - name: Install Node devDependencies, spirv-tools, and pytest for release hygiene gates
+        run: |
+          sudo apt-get update && sudo apt-get install -y python3-pytest shellcheck spirv-tools
+          npm --prefix tests/web_e2e ci
+      - name: Run repository documentation and hygiene gates
+        run: |
+          python3 scripts/check_no_abs_paths.py
+          python3 scripts/check_no_allows.py
+          python3 scripts/check_shell_and_ts_sync.py
+          python3 scripts/check_generated.py
+          python3 scripts/check_dependencies.py
+          python3 scripts/check_entrypoint_wiring.py
+          python3 scripts/check_no_inline_wgsl.py
+          python3 scripts/check_wgsl_conformance.py --require-spirv-val
+          python3 scripts/check_no_inline_prompts.py
+          python3 scripts/check_no_manual_tool_schemas.py
+          python3 scripts/check_no_source_includes.py
+          python3 scripts/check_shader_duplication.py
+          python3 scripts/check_verification_levels.py
+          python3 scripts/check_docs.py
+          python3 scripts/check_citations.py
+          python3 scripts/check_file_lengths.py
+          python3 scripts/check_fabrication.py
+          python3 scripts/check_layering.py
+          python3 scripts/lint_hygiene.py
+          python3 scripts/tests/test_check_no_abs_paths.py
+          python3 scripts/test_lint_hygiene.py
+          python3 -m pytest scripts/tests/test_release_crates.py
+          python3 -m unittest scripts/tests/test_release_crates.py scripts/tests/test_validate_android_harness.py scripts/tests/test_l182b_scripts_and_gates.py scripts/tests/test_release_workflows_and_artifacts.py
+      - name: Verify topological crate manifests and unpacked .crate builds (no live publish)
+        run: |
+          python3 scripts/release_crates.py --plan
+          python3 scripts/release_crates.py --check-unpacked
+
+  build-cli:
+    name: "CLI Archive (${{ matrix.target }})"
+    needs: verify-release
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            archive_ext: tar.gz
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-latest
+            archive_ext: tar.gz
+            cross_apt: "gcc-aarch64-linux-gnu libc6-dev-arm64-cross"
+            linker_env: "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc"
+            cc_env: "CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc"
+          - target: aarch64-apple-darwin
+            os: macos-14
+            archive_ext: tar.gz
+          - target: x86_64-apple-darwin
+            os: macos-14
+            archive_ext: tar.gz
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            archive_ext: zip
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux arm64 cross-compilation toolchain
+        if: matrix.cross_apt != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.cross_apt }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: cli-${{ matrix.target }}
+      - name: Build flm CLI release binary
+        shell: bash
+        env:
+          CROSS_LINKER_PAIR: ${{ matrix.linker_env }}
+          CROSS_CC_PAIR: ${{ matrix.cc_env }}
+        run: |
+          if [ -n "${CROSS_LINKER_PAIR}" ]; then export "${CROSS_LINKER_PAIR}"; fi
+          if [ -n "${CROSS_CC_PAIR}" ]; then export "${CROSS_CC_PAIR}"; fi
+          cargo build --release --locked --target "${{ matrix.target }}" -p flm-cli --bin flm
+      - name: Package CLI archive and SHA-256 checksum
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.verify-release.outputs.release_tag }}
+          TARGET_TRIPLE: ${{ matrix.target }}
+          ARCHIVE_EXT: ${{ matrix.archive_ext }}
+        run: |
+          PYTHON_BIN="$( (python3 -c 'import sys' >/dev/null 2>&1 && echo python3) || echo python )"
+          "${PYTHON_BIN}" - <<'PY'
+          import hashlib
+          import os
+          import pathlib
+          import shutil
+          import tarfile
+          import zipfile
+
+          tag = os.environ["RELEASE_TAG"]
+          target = os.environ["TARGET_TRIPLE"]
+          ext = os.environ["ARCHIVE_EXT"]
+          bin_name = "flm.exe" if "windows" in target else "flm"
+          bin_src = pathlib.Path("target") / target / "release" / bin_name
+          if not bin_src.is_file() or bin_src.stat().st_size == 0:
+              raise SystemExit(f"ERROR: Built binary missing at {bin_src}")
+
+          out_dir = pathlib.Path("dist/release")
+          out_dir.mkdir(parents=True, exist_ok=True)
+          stem = f"flm-{tag}-{target}"
+          stage_dir = out_dir / stem
+          if stage_dir.exists():
+              shutil.rmtree(stage_dir)
+          stage_dir.mkdir(parents=True)
+
+          shutil.copy2(bin_src, stage_dir / bin_name)
+          for doc in ("README.md", "LICENSE-MIT", "LICENSE-APACHE", "NOTICE"):
+              src = pathlib.Path(doc)
+              if src.is_file():
+                  shutil.copy2(src, stage_dir / doc)
+
+          archive_path = out_dir / f"{stem}.{ext}"
+          if ext == "zip":
+              with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                  for item in sorted(stage_dir.rglob("*")):
+                      if item.is_file():
+                          zf.write(item, item.relative_to(out_dir))
+          else:
+              with tarfile.open(archive_path, "w:gz") as tf:
+                  tf.add(stage_dir, arcname=stem)
+
+          shutil.rmtree(stage_dir)
+          digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+          sha_path = pathlib.Path(f"{archive_path}.sha256")
+          sha_path.write_text(f"{digest}  {archive_path.name}\n", encoding="utf-8")
+          print(f"Packaged {archive_path} ({archive_path.stat().st_size} bytes) sha256={digest}")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-${{ matrix.target }}
+          path: |
+            dist/release/flm-*
+          if-no-files-found: error
+
+  build-app-linux:
+    name: Desktop Bundle (Linux x86_64)
+    needs: verify-release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux GTK3 and Vulkan system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libvulkan-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: app-linux-x86_64
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+      - name: Build native FFI and Flutter Linux bundle
+        env:
+          RELEASE_TAG: ${{ needs.verify-release.outputs.release_tag }}
+        run: |
+          python3 scripts/build_native_ffi.py --profile release --platform linux
+          cd app
+          flutter pub get
+          flutter build linux --release
+          cd ..
+          mkdir -p dist/release
+          ARCHIVE="dist/release/ferrislm-app-${RELEASE_TAG}-linux-x86_64.tar.gz"
+          tar -C app/build/linux/x64/release -czf "${ARCHIVE}" bundle
+          sha256sum "${ARCHIVE}" | sed 's#dist/release/##' > "${ARCHIVE}.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-linux-x86_64
+          path: |
+            dist/release/ferrislm-app-*
+          if-no-files-found: error
+
+  build-app-macos:
+    name: Desktop Bundle (macOS arm64)
+    needs: verify-release
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+          targets: aarch64-apple-darwin
+      - name: Install MoltenVK Vulkan ICD
+        run: brew install molten-vk
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: app-macos-arm64
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+      - name: Build native FFI (with MoltenVK) and Flutter macOS bundle
+        env:
+          RELEASE_TAG: ${{ needs.verify-release.outputs.release_tag }}
+        run: |
+          python3 scripts/build_native_ffi.py --profile release --platform macos --require-moltenvk
+          cd app
+          flutter config --enable-macos-arm64-only
+          flutter pub get
+          FLM_SKIP_XCODE_RUST_BUILD=1 flutter build macos --release
+          cd ..
+          APP_BUNDLE="app/build/macos/Build/Products/Release/ferrislm_app.app"
+          test -s "${APP_BUNDLE}/Contents/MacOS/ferrislm_app"
+          test -s "${APP_BUNDLE}/Contents/Frameworks/libflm_ffi.dylib"
+          test -s "${APP_BUNDLE}/Contents/Frameworks/libMoltenVK.dylib"
+          xcrun lipo -archs "${APP_BUNDLE}/Contents/MacOS/ferrislm_app" | grep -qx "arm64"
+          xcrun lipo -archs "${APP_BUNDLE}/Contents/Frameworks/libflm_ffi.dylib" | grep -q "arm64"
+          xcrun lipo -archs "${APP_BUNDLE}/Contents/Frameworks/libMoltenVK.dylib" | grep -q "arm64"
+          mkdir -p dist/release
+          ARCHIVE="dist/release/ferrislm-app-${RELEASE_TAG}-macos-arm64.zip"
+          ditto -c -k --keepParent "${APP_BUNDLE}" "${ARCHIVE}"
+          shasum -a 256 "${ARCHIVE}" | awk '{print $1 "  " $2}' | sed 's#dist/release/##' > "${ARCHIVE}.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-macos-arm64
+          path: |
+            dist/release/ferrislm-app-*
+          if-no-files-found: error
+
+  build-app-windows:
+    name: Desktop Bundle (Windows x86_64)
+    needs: verify-release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: app-windows-x86_64
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+      - name: Build native FFI and Flutter Windows bundle
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.verify-release.outputs.release_tag }}
+        run: |
+          python scripts/build_native_ffi.py --profile release --platform windows
+          cd app
+          flutter pub get
+          flutter build windows --release
+          cd ..
+          python - <<'PY'
+          import hashlib
+          import os
+          import pathlib
+          import zipfile
+
+          tag = os.environ["RELEASE_TAG"]
+          src_dir = pathlib.Path("app/build/windows/x64/runner/Release")
+          if not (src_dir / "ferrislm_app.exe").is_file():
+              raise SystemExit("ERROR: ferrislm_app.exe missing from Windows Release output")
+          out_dir = pathlib.Path("dist/release")
+          out_dir.mkdir(parents=True, exist_ok=True)
+          archive_path = out_dir / f"ferrislm-app-{tag}-windows-x86_64.zip"
+          prefix = pathlib.Path(f"ferrislm-app-{tag}-windows-x86_64")
+          with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+              for item in sorted(src_dir.rglob("*")):
+                  if item.is_file():
+                      zf.write(item, prefix / item.relative_to(src_dir))
+          digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+          pathlib.Path(f"{archive_path}.sha256").write_text(
+              f"{digest}  {archive_path.name}\n", encoding="utf-8"
+          )
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-windows-x86_64
+          path: |
+            dist/release/ferrislm-app-*
+          if-no-files-found: error
+
+  build-app-android:
+    name: Mobile Bundle (Android arm64 APK & AAB + 16 KiB ELF Check)
+    needs: verify-release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: app-android-arm64
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+      - name: Build 16 KiB page-aligned Android arm64 FFI library and verify ELF segments
+        run: |
+          python3 scripts/build_native_ffi.py --profile release --package flm-ffi --target aarch64-linux-android
+          readelf -Wl app/android/app/src/main/jniLibs/arm64-v8a/libflm_ffi.so
+          python3 scripts/validate_android_harness.py --elf app/android/app/src/main/jniLibs/arm64-v8a/libflm_ffi.so
+      - name: Build Android arm64 APK and AAB (signed when keystore secrets are configured)
+        env:
+          RELEASE_TAG: ${{ needs.verify-release.outputs.release_tag }}
+          KEYSTORE_B64: ${{ secrets.FLM_ANDROID_KEYSTORE_BASE64 }}
+          FLM_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.FLM_ANDROID_KEYSTORE_PASSWORD }}
+          FLM_ANDROID_KEY_ALIAS: ${{ secrets.FLM_ANDROID_KEY_ALIAS }}
+          FLM_ANDROID_KEY_PASSWORD: ${{ secrets.FLM_ANDROID_KEY_PASSWORD }}
+        run: |
+          SIGNED_SUFFIX="-unsigned"
+          KEYSTORE_B64_CLEAN="$(printf '%s' "${KEYSTORE_B64}" | tr -d '[:space:]')"
+          if [ -n "${KEYSTORE_B64_CLEAN}" ]; then
+            if [ -z "${FLM_ANDROID_KEYSTORE_PASSWORD}" ] || [ -z "${FLM_ANDROID_KEY_ALIAS}" ] || [ -z "${FLM_ANDROID_KEY_PASSWORD}" ]; then
+              echo "ERROR: Incomplete Android signing secrets: FLM_ANDROID_KEYSTORE_BASE64 is set, so FLM_ANDROID_KEYSTORE_PASSWORD, FLM_ANDROID_KEY_ALIAS, and FLM_ANDROID_KEY_PASSWORD must all be non-empty." >&2
+              exit 1
+            fi
+            KEYSTORE_FILE="${RUNNER_TEMP}/flm-release.jks"
+            (
+              umask 077
+              printf '%s' "${KEYSTORE_B64}" | tr -d '[:space:]' | base64 --decode > "${KEYSTORE_FILE}"
+            )
+            chmod 600 "${KEYSTORE_FILE}"
+            test -s "${KEYSTORE_FILE}"
+            export FLM_ANDROID_KEYSTORE_PATH="${KEYSTORE_FILE}"
+            SIGNED_SUFFIX=""
+          elif [ -n "${FLM_ANDROID_KEYSTORE_PASSWORD}" ] || [ -n "${FLM_ANDROID_KEY_ALIAS}" ] || [ -n "${FLM_ANDROID_KEY_PASSWORD}" ]; then
+            echo "ERROR: Partial Android signing secrets configured: FLM_ANDROID_KEYSTORE_BASE64 is empty while one or more of FLM_ANDROID_KEYSTORE_PASSWORD, FLM_ANDROID_KEY_ALIAS, or FLM_ANDROID_KEY_PASSWORD is set." >&2
+            exit 1
+          fi
+          cd app
+          flutter pub get
+          FLM_SKIP_GRADLE_RUST_BUILD=1 flutter build apk --release --target-platform android-arm64 --android-skip-build-dependency-validation
+          FLM_SKIP_GRADLE_RUST_BUILD=1 flutter build appbundle --release --target-platform android-arm64 --android-skip-build-dependency-validation
+          cd ..
+          mkdir -p dist/release
+          APK_OUT="dist/release/ferrislm-app-${RELEASE_TAG}-android-arm64${SIGNED_SUFFIX}.apk"
+          AAB_OUT="dist/release/ferrislm-app-${RELEASE_TAG}-android-arm64${SIGNED_SUFFIX}.aab"
+          if [ -n "${SIGNED_SUFFIX}" ]; then
+            if [ -s app/build/app/outputs/apk/release/app-release-unsigned.apk ]; then
+              APK_SRC="app/build/app/outputs/apk/release/app-release-unsigned.apk"
+            elif [ -s app/build/app/outputs/flutter-apk/app-release-unsigned.apk ]; then
+              APK_SRC="app/build/app/outputs/flutter-apk/app-release-unsigned.apk"
+            elif [ -s app/build/app/outputs/flutter-apk/app-release.apk ]; then
+              APK_SRC="app/build/app/outputs/flutter-apk/app-release.apk"
+            else
+              echo "ERROR: Unsigned release APK missing under app/build/app/outputs/" >&2
+              exit 1
+            fi
+          else
+            if [ -s app/build/app/outputs/flutter-apk/app-release.apk ]; then
+              APK_SRC="app/build/app/outputs/flutter-apk/app-release.apk"
+            elif [ -s app/build/app/outputs/apk/release/app-release.apk ]; then
+              APK_SRC="app/build/app/outputs/apk/release/app-release.apk"
+            else
+              echo "ERROR: Signed release APK missing under app/build/app/outputs/" >&2
+              exit 1
+            fi
+          fi
+          if [ -s app/build/app/outputs/bundle/release/app-release.aab ]; then
+            AAB_SRC="app/build/app/outputs/bundle/release/app-release.aab"
+          elif [ -n "${SIGNED_SUFFIX}" ] && [ -s app/build/app/outputs/bundle/release/app-release-unsigned.aab ]; then
+            AAB_SRC="app/build/app/outputs/bundle/release/app-release-unsigned.aab"
+          else
+            echo "ERROR: Release AAB missing under app/build/app/outputs/bundle/release/" >&2
+            exit 1
+          fi
+          cp -f "${APK_SRC}" "${APK_OUT}"
+          cp -f "${AAB_SRC}" "${AAB_OUT}"
+          test -s "${APK_OUT}"
+          test -s "${AAB_OUT}"
+          APK_OUT_PATH="${APK_OUT}" python3 - <<'PY'
+          import os
+          import struct
+          import zipfile
+
+          apk_path = os.environ["APK_OUT_PATH"]
+          with open(apk_path, "rb") as raw_fh, zipfile.ZipFile(apk_path, "r") as zf:
+              zi = zf.getinfo("lib/arm64-v8a/libflm_ffi.so")
+              if zi.compress_type != zipfile.ZIP_STORED:
+                  raise SystemExit(
+                      f"ERROR: {apk_path} compressed libflm_ffi.so (compress_type={zi.compress_type})"
+                  )
+              raw_fh.seek(zi.header_offset)
+              _, _, _, _, _, _, _, _, _, fname_len, extra_len = struct.unpack(
+                  "<IHHHHHIIIHH", raw_fh.read(30)
+              )
+              data_offset = zi.header_offset + 30 + fname_len + extra_len
+              if data_offset % 16384 != 0:
+                  raise SystemExit(
+                      f"ERROR: {apk_path} libflm_ffi.so not 16 KiB ZIP-aligned (offset={data_offset:#x})"
+                  )
+          PY
+          sha256sum "${APK_OUT}" | sed 's#dist/release/##' > "${APK_OUT}.sha256"
+          sha256sum "${AAB_OUT}" | sed 's#dist/release/##' > "${AAB_OUT}.sha256"
+      - name: Remove temporary release keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/flm-release.jks"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-android-arm64
+          path: |
+            dist/release/ferrislm-app-*
+          if-no-files-found: error
+
+  build-app-web:
+    name: Web Bundle (WASM WebGPU Worker + Flutter Web)
+    needs: verify-release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.0
+          targets: wasm32-unknown-unknown
+      - name: Install wasm-pack
+        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+      - name: Install binaryen (wasm-opt)
+        run: sudo apt-get update && sudo apt-get install -y binaryen
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: app-web-wasm32
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+      - name: Build and package static WebGPU bundle via scripts/pack_web.py
+        env:
+          RELEASE_TAG: ${{ needs.verify-release.outputs.release_tag }}
+        run: |
+          cd app
+          flutter pub get
+          cd ..
+          python3 scripts/pack_web.py
+          test -s dist/ferrislm-web-bundle.zip
+          test -s dist/web/app/pkg/flm_web_bg.wasm
+          mkdir -p dist/release
+          WEB_OUT="dist/release/ferrislm-web-${RELEASE_TAG}.zip"
+          cp -f dist/ferrislm-web-bundle.zip "${WEB_OUT}"
+          sha256sum "${WEB_OUT}" | sed 's#dist/release/##' > "${WEB_OUT}.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-web-bundle
+          path: |
+            dist/release/ferrislm-web-*
+          if-no-files-found: error
+
+  publish-release:
+    name: Create GitHub Release & SHA256SUMS.txt
+    needs:
+      - verify-release
+      - build-cli
+      - build-app-linux
+      - build-app-macos
+      - build-app-windows
+      - build-app-android
+      - build-app-web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist/release-assets
+          merge-multiple: true
+      - name: Assemble and verify SHA256SUMS.txt
+        run: |
+          cd dist/release-assets
+          cat *.sha256 | sort -k 2 > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.verify-release.outputs.release_tag }}
+          name: "ferrisLM ${{ needs.verify-release.outputs.release_tag }}"
+          draft: ${{ needs.verify-release.outputs.is_draft == 'true' }}
+          prerelease: ${{ contains(needs.verify-release.outputs.release_tag, '-') }}
+          generate_release_notes: true
+          files: |
+            dist/release-assets/*

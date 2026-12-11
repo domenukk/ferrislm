@@ -1,0 +1,50 @@
+[package]
+name = "flm-tokenizer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "BPE Tokenizer and chat template rendering for ferrisLM"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+flm-common.workspace = true
+flm-simd.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+schemars.workspace = true
+tracing.workspace = true
+sha2.workspace = true
+bytemuck = { workspace = true, features = ["extern_crate_alloc"] }
+hound.workspace = true
+symphonia.workspace = true
+rustfft.workspace = true
+hex.workspace = true
+md-tmpl-core.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+fast_rands.workspace = true
+flm-get = { path = "../flm-get" }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt"] }
+
+[[bench]]
+name = "tokenizer_micro"
+harness = false
+
+[[bench]]
+name = "decode_stream"
+harness = false
+
+[[bench]]
+name = "flmtok_load"
+harness = false
+
+[lints]
+workspace = true

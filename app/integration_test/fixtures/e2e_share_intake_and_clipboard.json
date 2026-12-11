@@ -1,0 +1,45 @@
+{
+  "id": "e2e_share_intake_and_clipboard",
+  "title": "Share Intake and Clipboard E2E",
+  "description": "Long-paste threshold detection (Attach as File vs Paste Inline), ShareIntakeSheet URL reader summarization, and VisionCapabilityGapCard warning when attaching an image to a non-vision model.",
+  "execution_path": "mock",
+  "initial_conversations": [
+    {
+      "id": "conv_share",
+      "title": "Share Intake",
+      "preset": "assistant"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "Please summarize this URL",
+      "step_delay_ms": 30,
+      "events": [
+        {
+          "type": "delta",
+          "text": "Summarizing..."
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "long_paste_detection",
+      "description": "Long-paste threshold detection (Attach as File vs Paste Inline)",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    },
+    {
+      "name": "url_reader",
+      "description": "ShareIntakeSheet URL reader summarization",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    },
+    {
+      "name": "vision_warning",
+      "description": "VisionCapabilityGapCard warning when attaching an image to a non-vision model",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    }
+  ]
+}

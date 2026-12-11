@@ -1,0 +1,17 @@
+{
+  "id": "offline_model_manager",
+  "title": "Offline Model Manager State",
+  "description": "Model catalogue with zero installed local models displaying device capability check",
+  "execution_path": "cpu_reference",
+  "initial_conversations": [],
+  "turns": [],
+  "checkpoints": [
+    {
+      "name": "model_catalogue_view",
+      "description": "Capability check banner and model download options visible",
+      "target_action": "open_models",
+      "expect_execution_banner": true,
+      "feature_id": "L18.15"
+    }
+  ]
+}

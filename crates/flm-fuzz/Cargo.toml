@@ -1,0 +1,46 @@
+[package]
+name = "flm-fuzz"
+description = "LibAFL, Autarkie, and Nautilus grammar fuzzing harnesses for ferrisLM."
+readme = "./README.md"
+# Internal test harnesses, not a reusable library. `autarkie-derive` is an in-house derive
+# that only shares its name with the unrelated crates.io `autarkie_derive`, so neither crate
+# may be published.
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+autarkie-derive.workspace = true
+flm-agent.workspace = true
+flm-box.workspace = true
+flm-chat.workspace = true
+flm-common.workspace = true
+flm-markdown.workspace = true
+flm-quant.workspace = true
+flm-runtime.workspace = true
+flm-safetensors.workspace = true
+flm-serve.workspace = true
+flm-simd.workspace = true
+flm-tokenizer.workspace = true
+flm-ops = { version = "0.2.2", path = "../flm-ops", default-features = false }
+flm-model = { version = "0.2.2", path = "../flm-model", default-features = false }
+flm-engine = { version = "0.2.2", path = "../flm-engine", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tracing.workspace = true
+wesl.workspace = true
+wgsl-parse.workspace = true
+wgsl-tmpl.workspace = true
+naga = { workspace = true, features = ["wgsl-in"] }
+libafl.workspace = true
+libafl_bolts.workspace = true
+
+[lints]
+workspace = true

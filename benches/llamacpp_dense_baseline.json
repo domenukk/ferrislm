@@ -1,0 +1,32 @@
+{
+  "prefill_tok_per_sec": 185.2,
+  "decode_tok_per_sec": 32.4,
+  "prefill_latency_ms": 86.4,
+  "decode_latency_ms": 1975.3,
+  "peak_host_rss_bytes": 1048576000,
+  "peak_gpu_allocated_bytes": 1073741824,
+  "expert_cache_hit_rate": 1.0,
+  "prerouter_hit_rate": 1.0,
+  "mb_read_per_token": 0.0,
+  "per_kernel_ms": {
+    "attention": 6.1,
+    "dense_mlp": 18.2,
+    "norm_and_elementwise": 2.8,
+    "qmv_4bit": 20.4
+  },
+  "t1_clip_guard_fires": 0,
+  "status": "[Pending Physical GPU Target — Unverified synthetic dense baseline fixture per docs/design/benchmarks_results.md §9.15.3]",
+  "provenance": {
+    "commit_sha": "e50e39629f1dd80c4420561977465870d06b1c61",
+    "host_machine": "linux-x86_64-dev",
+    "cpu_model": "Intel(R) Xeon(R) CPU @ 2.60GHz",
+    "os_kernel_version": "linux 7.1.6-amd64",
+    "vulkan_driver_name": "llvmpipe (LLVM 21.1.8, 256 bits)",
+    "vulkan_device_id": "0x10005:0x0000",
+    "execution_path": "gpu",
+    "binary_path": "llama-bench",
+    "command": "llama-bench -m models/llama-3-8b-instruct.Q4_K_M.gguf -p 16 -n 64",
+    "kernel_providers": [],
+    "timestamp": "2026-09-14T00:00:00Z"
+  }
+}

@@ -1,0 +1,85 @@
+[package]
+name = "gpu-compute"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.88.0"
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+documentation = "https://docs.rs/gpu-compute"
+description = "Unified GPU compute abstractions and Vulkan/WebGPU backends"
+keywords = ["vulkan", "webgpu", "compute", "gpu", "wgsl"]
+categories = ["graphics", "concurrency", "api-bindings"]
+
+exclude = [".DS_Store", "*.tmp", "*.bak"]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["vulkan", "wgpu", "half", "wgsl"]
+vulkan = ["dep:ash", "dep:libc", "wgsl", "spirv-compile"]
+wgpu = ["dep:wgpu", "dep:futures", "dep:naga", "naga/wgsl-in"]
+half = ["dep:half"]
+wgsl = ["dep:naga", "naga/wgsl-in"]
+spirv-compile = ["dep:naga", "naga/wgsl-in", "naga/spv-out"]
+conformance = []
+
+[dependencies]
+blake3 = { workspace = true }
+bytemuck = { workspace = true, features = ["min_const_generics"] }
+gpu-compute-derive = { workspace = true }
+half = { workspace = true, optional = true }
+naga = { workspace = true, optional = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+wgsl-tmpl = { workspace = true }
+wgpu = { workspace = true, optional = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ash = { workspace = true, optional = true }
+futures = { workspace = true, features = ["executor"], optional = true }
+serde_json = { workspace = true }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+libc = { version = "0.2.191", optional = true }
+
+[build-dependencies]
+wgsl-tmpl = { workspace = true }
+
+[dev-dependencies]
+bytemuck = { workspace = true, features = ["derive"] }
+half = { workspace = true }
+tempfile = { workspace = true }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2.191"
+
+[[example]]
+name = "checked_bindings"
+required-features = ["vulkan"]
+
+[[example]]
+name = "devices"
+required-features = ["vulkan"]
+
+[[example]]
+name = "mandelbrot"
+required-features = ["vulkan"]
+
+[[example]]
+name = "memtypes"
+required-features = ["vulkan"]
+
+[[example]]
+name = "saxpy"
+required-features = ["vulkan"]
+
+[[example]]
+name = "throughput"
+required-features = ["vulkan"]

@@ -1,0 +1,44 @@
+{
+  "id": "reasoning_think",
+  "title": "Reasoning Model with <think> Block",
+  "description": "Model turn emitting reasoning tokens followed by answer, asserting collapsed card by default",
+  "execution_path": "mock",
+  "initial_conversations": [
+    {
+      "id": "conv_reasoning",
+      "title": "Complex Reasoning",
+      "preset": "default"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "How many r's are in strawberry?",
+      "step_delay_ms": 10,
+      "events": [
+        {
+          "type": "reasoning",
+          "reasoning_chunk": "Let's count the letters in 'strawberry'. s-t-r-a-w-b-e-r-r-y. Position 3 is 'r', position 8 is 'r', position 9 is 'r'."
+        },
+        {
+          "type": "delta",
+          "text": "There are 3 'r's in the word **strawberry**."
+        },
+        {
+          "type": "done",
+          "finish_reason": "stop"
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "reasoning_card_collapsed",
+      "description": "Reasoning card is present, collapsed by default, and text is streamed",
+      "target_action": "send_message",
+      "action_parameter": "How many r's are in strawberry?",
+      "expect_reasoning_expanded": true,
+      "expected_text": "There are 3 'r's in the word **strawberry**.",
+      "feature_id": "L18.11"
+    }
+  ]
+}

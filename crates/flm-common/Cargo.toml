@@ -1,0 +1,46 @@
+[package]
+name = "flm-common"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "Core types, configuration, and data structures for ferrisLM"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+agent-vcs-core.workspace = true
+flm-config.workspace = true
+gpu-compute = { version = "0.2.2", path = "../gpu-compute", default-features = false, features = [
+  "half",
+] }
+thiserror.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+tracing.workspace = true
+fast_rands.workspace = true
+bytemuck.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+fast_rands.workspace = true
+redb.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+hostname.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+
+[features]
+default = []
+wgpu = ["gpu-compute/wgpu"]

@@ -1,0 +1,22 @@
+[package]
+name = "autarkie-derive"
+description = "Procedural derive macro for Autarkie structure-aware fuzzing inputs."
+readme = "./README.md"
+# Internal test harnesses, not a reusable library. `autarkie-derive` is an in-house derive
+# that only shares its name with the unrelated crates.io `autarkie_derive`, so neither crate
+# may be published.
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+proc-macro = true
+
+[lints]
+workspace = true

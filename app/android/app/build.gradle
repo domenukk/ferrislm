@@ -1,0 +1,319 @@
+plugins {
+    id "com.android.application"
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withReader('UTF-8') { reader ->
+        localProperties.load(reader)
+    }
+}
+
+def nonEmptyOrNull(Object raw) {
+    if (raw == null) {
+        return null
+    }
+    def trimmed = raw.toString().trim()
+    return trimmed.isEmpty() ? null : trimmed
+}
+
+def readPubspecVersion() {
+    def pubspecFile = rootProject.file('../pubspec.yaml')
+    if (!pubspecFile.isFile()) {
+        throw new GradleException("Missing Flutter pubspec.yaml at ${pubspecFile.absolutePath}")
+    }
+    def pattern = ~/(?m)^version:\s*(?:"([^"+\s#]+)(?:\+(-?\d+))?"|'([^'+\s#]+)(?:\+(-?\d+))?'|([^"'\s+#]+)(?:\+(-?\d+))?)\s*(?:#.*)?$/
+    def matcher = pattern.matcher(pubspecFile.getText('UTF-8'))
+    if (!matcher.find()) {
+        throw new GradleException("Missing valid `version:` entry in ${pubspecFile.absolutePath}")
+    }
+    def parsedName = matcher.group(1) ?: (matcher.group(3) ?: matcher.group(5))
+    def rawCode = matcher.group(2) ?: (matcher.group(4) ?: matcher.group(6))
+    def parsedCode = rawCode != null ? rawCode.toInteger() : 1
+    if (parsedCode <= 0) {
+        throw new GradleException(
+            "Invalid Android versionCode (${parsedCode}) in ${pubspecFile.absolutePath}: versionCode must be >= 1."
+        )
+    }
+    return [
+        name: parsedName,
+        code: parsedCode,
+    ]
+}
+
+def pubspecVersion = readPubspecVersion()
+def localVersionCode = nonEmptyOrNull(localProperties.getProperty('flutter.versionCode'))
+if (localVersionCode != null && !localVersionCode.matches(/-?\d+/)) {
+    throw new GradleException("Invalid non-integer flutter.versionCode='${localVersionCode}' in local.properties")
+}
+def resolvedVersionCode = localVersionCode != null ? localVersionCode.toInteger() : pubspecVersion.code
+if (resolvedVersionCode <= 0) {
+    throw new GradleException(
+        "Invalid Android versionCode (${resolvedVersionCode}): Android requires versionCode >= 1."
+    )
+}
+def localVersionName = nonEmptyOrNull(localProperties.getProperty('flutter.versionName'))
+def resolvedVersionName = localVersionName != null ? localVersionName : pubspecVersion.name
+
+def keyProperties = new Properties()
+def keyPropertiesFile = rootProject.file('key.properties')
+if (keyPropertiesFile.isFile()) {
+    keyPropertiesFile.withReader('UTF-8') { reader ->
+        keyProperties.load(reader)
+    }
+}
+
+def keystorePath = nonEmptyOrNull(System.getenv('FLM_ANDROID_KEYSTORE_PATH'))
+    ?: nonEmptyOrNull(keyProperties.getProperty('storeFile'))
+def keystorePassword = nonEmptyOrNull(System.getenv('FLM_ANDROID_KEYSTORE_PASSWORD'))
+    ?: nonEmptyOrNull(keyProperties.getProperty('storePassword'))
+def releaseKeyAlias = nonEmptyOrNull(System.getenv('FLM_ANDROID_KEY_ALIAS'))
+    ?: nonEmptyOrNull(keyProperties.getProperty('keyAlias'))
+def releaseKeyPassword = nonEmptyOrNull(System.getenv('FLM_ANDROID_KEY_PASSWORD'))
+    ?: nonEmptyOrNull(keyProperties.getProperty('keyPassword'))
+
+def signingFields = [keystorePath, keystorePassword, releaseKeyAlias, releaseKeyPassword]
+def anyReleaseSigningInput = keyPropertiesFile.isFile() || signingFields.any { it != null }
+def hasReleaseSigning = signingFields.every { it != null }
+if (anyReleaseSigningInput && !hasReleaseSigning) {
+    throw new GradleException(
+        "Incomplete Android release signing configuration: provide all four of " +
+        "FLM_ANDROID_KEYSTORE_PATH/storeFile, FLM_ANDROID_KEYSTORE_PASSWORD/storePassword, " +
+        "FLM_ANDROID_KEY_ALIAS/keyAlias, and FLM_ANDROID_KEY_PASSWORD/keyPassword."
+    )
+}
+
+def resolvedKeystoreFile = null
+if (hasReleaseSigning) {
+    def rawKeystoreFile = new File(keystorePath)
+    resolvedKeystoreFile = rawKeystoreFile.isAbsolute()
+        ? rawKeystoreFile
+        : (rootProject.file(keystorePath).isFile() ? rootProject.file(keystorePath) : file(keystorePath))
+    if (!resolvedKeystoreFile.isFile()) {
+        throw new GradleException("Android release keystore file not found at ${resolvedKeystoreFile.absolutePath}")
+    }
+}
+
+def allowDebugSigning = (project.findProperty('flmAllowDebugSigning')?.toString()?.equalsIgnoreCase('true') == true) ||
+    (System.getenv('FLM_ANDROID_ALLOW_DEBUG_SIGNING')?.trim() == '1')
+
+def resolveAndroidNdkVersion(Properties localProps) {
+    def envVer = System.getenv("ANDROID_NDK_VERSION")
+    if (envVer != null && !envVer.isEmpty()) {
+        return envVer
+    }
+    for (envNdk in [System.getenv("ANDROID_NDK_HOME"), System.getenv("ANDROID_NDK_ROOT")]) {
+        if (envNdk != null && !envNdk.isEmpty()) {
+            def ndkDir = new File(envNdk)
+            if (new File(ndkDir, "toolchains/llvm/prebuilt").isDirectory()) {
+                return ndkDir.name
+            }
+        }
+    }
+    def userHome = System.getProperty("user.home") ?: ""
+    def sdkCandidates = [
+        localProps.getProperty("sdk.dir"),
+        System.getenv("ANDROID_HOME"),
+        System.getenv("ANDROID_SDK_ROOT"),
+        "${userHome}/Library/Android/sdk",
+        "${userHome}/Android/Sdk",
+        "/opt/android-sdk",
+        "/usr/local/lib/android/sdk"
+    ]
+    for (sdkDir in sdkCandidates) {
+        if (sdkDir != null && !sdkDir.toString().isEmpty()) {
+            def ndkParent = new File(sdkDir.toString(), "ndk")
+            if (ndkParent.isDirectory()) {
+                def installed = ndkParent.listFiles()
+                    ?.findAll { it.isDirectory() && new File(it, "toolchains/llvm/prebuilt").isDirectory() }
+                    ?.sort { a, b ->
+                        def aParts = a.name.tokenize('.').collect { it.isInteger() ? it.toInteger() : 0 }
+                        def bParts = b.name.tokenize('.').collect { it.isInteger() ? it.toInteger() : 0 }
+                        for (int i = 0; i < Math.max(aParts.size(), bParts.size()); i++) {
+                            def cmp = (i < aParts.size() ? aParts[i] : 0) <=> (i < bParts.size() ? bParts[i] : 0)
+                            if (cmp != 0) return cmp
+                        }
+                        return a.name <=> b.name
+                    }
+                if (installed != null && !installed.isEmpty()) {
+                    return installed.last().name
+                }
+            }
+        }
+    }
+    return "27.0.12077973"
+}
+
+android {
+    namespace = "com.ferrislm.app"
+    compileSdk = 36
+    ndkVersion = resolveAndroidNdkVersion(localProperties)
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        applicationId = "com.ferrislm.app"
+        minSdk = 29
+        targetSdk = 36
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
+
+        // ABI arm64-v8a and x86_64 (for Cuttlefish AVD) per docs/design/application_surface.md §19.6
+        ndk {
+            abiFilters 'arm64-v8a', 'x86_64'
+        }
+
+        // 16 KiB page-size compliance linker arguments (Android 15+)
+        externalNativeBuild {
+            cmake {
+                arguments "-DANDROID_PAGE_SIZE_16KB=ON",
+                          "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384",
+                          "-DCMAKE_EXE_LINKER_FLAGS=-Wl,-z,max-page-size=16384"
+            }
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile = resolvedKeystoreFile
+                storePassword = keystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.release
+            } else if (allowDebugSigning) {
+                signingConfig = signingConfigs.debug
+            }
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+flutter {
+    source = '../..'
+}
+
+dependencies {
+    implementation "androidx.work:work-runtime-ktx:2.11.1"
+    implementation "com.google.guava:guava:33.3.1-android"
+}
+
+def resolvePythonCommand() {
+    def isWindows = System.getProperty("os.name", "").toLowerCase().contains("win")
+    def candidates = isWindows ? ["python3.exe", "python.exe"] : ["python3", "python"]
+    def pathDirs = (System.getenv("PATH") ?: "").tokenize(File.pathSeparator)
+    for (cand in candidates) {
+        for (dir in pathDirs) {
+            def f = new File(dir, cand)
+            if (f.isFile() && f.canExecute()) {
+                return f.absolutePath
+            }
+        }
+    }
+    return isWindows ? "python" : "python3"
+}
+
+def androidRustTargets = [
+    [
+        taskSuffix     : "Arm64",
+        abi            : "arm64-v8a",
+        rustTarget     : "aarch64-linux-android",
+        flutterPlatform: "android-arm64",
+    ],
+    [
+        taskSuffix     : "X86_64",
+        abi            : "x86_64",
+        rustTarget     : "x86_64-linux-android",
+        flutterPlatform: "android-x64",
+    ],
+]
+
+androidRustTargets.each { spec ->
+    tasks.register("buildRustAndroid${spec.taskSuffix}", Exec) {
+        def repoRoot = rootProject.file("../..")
+        def buildScript = new File(repoRoot, "scripts/build_native_ffi.py")
+        def jniLibOut = file("src/main/jniLibs/${spec.abi}/libflm_ffi.so")
+        workingDir repoRoot
+        inputs.dir(new File(repoRoot, "crates"))
+        inputs.file(new File(repoRoot, "Cargo.toml"))
+        inputs.file(new File(repoRoot, "Cargo.lock"))
+        inputs.file(buildScript)
+        outputs.file(jniLibOut)
+        onlyIf {
+            if (System.getenv("FLM_SKIP_GRADLE_RUST_BUILD") == "1") {
+                return false
+            }
+            if (!project.hasProperty("target-platform")) {
+                return true
+            }
+            def requested = project.property("target-platform").toString()
+            return requested.contains(spec.flutterPlatform) || requested.contains(spec.abi)
+        }
+
+        doFirst {
+            def userHome = System.getProperty("user.home") ?: ""
+            def currentPath = System.getenv("PATH") ?: ""
+            def sep = File.pathSeparator
+            environment(
+                "PATH",
+                "${userHome}/.cargo/bin${sep}/opt/homebrew/bin${sep}/usr/local/bin${sep}${currentPath}"
+            )
+            def ndkDir = android.ndkDirectory
+            if (ndkDir != null && ndkDir.isDirectory()) {
+                environment("ANDROID_NDK_HOME", ndkDir.absolutePath)
+            }
+            def pythonExe = resolvePythonCommand()
+            commandLine(
+                pythonExe,
+                buildScript.absolutePath,
+                "--profile",
+                "release",
+                "--package",
+                "flm-ffi",
+                "--target",
+                spec.rustTarget,
+                "--ensure"
+            )
+        }
+    }
+}
+
+tasks.register("buildRustAndroid") {
+    dependsOn("buildRustAndroidArm64", "buildRustAndroidX86_64")
+}
+
+tasks.named("preBuild").configure {
+    dependsOn("buildRustAndroid")
+}
+
+tasks.matching {
+    it.name.startsWith("merge") && (it.name.endsWith("JniLibFolders") || it.name.endsWith("NativeLibs"))
+}.configureEach {
+    dependsOn("buildRustAndroid")
+}

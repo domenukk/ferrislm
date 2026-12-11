@@ -1,0 +1,9 @@
+{
+  "domain": "code_generation",
+  "prompt": "Write a Python function to compute GCD:\n\ndef gcd(a: int, b: int) -> int:\n",
+  "input_tokens_len": 25,
+  "first_10_token_ids": [11823, 259, 8908, 1399, 297, 15752, 508, 6395, 25, 198],
+  "generated_token_ids": [94546, 148520, 75882, 96479],
+  "decoded_output": "江水 عالية delves_mag",
+  "t1_clip_guard_fires": 0
+}

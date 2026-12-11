@@ -1,0 +1,72 @@
+[package]
+name = "flm-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "Multi-session scheduling, dedicated GPU worker thread, and LocalBackend for ferrisLM"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+memmap2 = { workspace = true, optional = true }
+bytemuck = { workspace = true }
+sha2.workspace = true
+xxhash-rust.workspace = true
+flm-safetensors.workspace = true
+flm-common.workspace = true
+flm-config.workspace = true
+flm-engine.workspace = true
+flm-model.workspace = true
+flm-quant.workspace = true
+flm-stream.workspace = true
+flm-tokenizer.workspace = true
+flm-agent = { workspace = true, features = ["desktop-tools"] }
+gpu-compute.workspace = true
+tokio = { workspace = true, features = ["sync", "rt", "macros", "time"] }
+half.workspace = true
+tracing.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid = { workspace = true, features = ["v4", "v5", "serde"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+futures.workspace = true
+http.workspace = true
+reqwest = { workspace = true, features = [
+  "blocking",
+  "json",
+  "rustls-no-provider",
+] }
+ring.workspace = true
+rustls.workspace = true
+rustls-pki-types.workspace = true
+tokio = { workspace = true, features = [
+  "io-util",
+  "macros",
+  "net",
+  "rt",
+  "rt-multi-thread",
+  "sync",
+  "time",
+] }
+tokio-rustls.workspace = true
+tokio-tungstenite.workspace = true
+webpki-roots.workspace = true
+
+[dev-dependencies]
+fast_rands.workspace = true
+
+flm-testkit = { path = "../flm-testkit", default-features = false }
+tempfile.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+io_uring = []
+mmap-cache = ["dep:memmap2"]

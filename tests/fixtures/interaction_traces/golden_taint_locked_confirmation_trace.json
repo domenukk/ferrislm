@@ -1,0 +1,38 @@
+{
+  "_golden_header": {
+    "generator": "scripts/check_goldens.py",
+    "upstream_commit": "818b1cec",
+    "command": "python3 scripts/check_goldens.py --regenerate"
+  },
+  "trace_id": "golden_taint_locked_confirmation_trace",
+  "description": "Golden trace verifying that TurnTaint > Trusted hard-locks ConfirmAlways ('a') and Yolo mode cycling ('shift+tab' from PlanReadOnly) while still allowing one-shot ConfirmYes ('y').",
+  "initial_taint": "untrusted_content_tainted",
+  "initial_modal_contexts": ["confirmation"],
+  "steps": [
+    {
+      "keystroke": "a",
+      "advance_clock_ms": 20,
+      "expected_effect_kind": "taint_safety_locked",
+      "expected_blocked_action": "confirm_always"
+    },
+    {
+      "keystroke": "y",
+      "advance_clock_ms": 20,
+      "expected_effect_kind": "confirmation_decision",
+      "expected_approved": true,
+      "expected_remember_for_session": false
+    },
+    {
+      "keystroke": "shift+tab",
+      "advance_clock_ms": 20,
+      "expected_effect_kind": "execution_mode_cycled",
+      "expected_mode": "plan_read_only"
+    },
+    {
+      "keystroke": "shift+tab",
+      "advance_clock_ms": 20,
+      "expected_effect_kind": "taint_safety_locked",
+      "expected_blocked_action": "chat_cycle_mode"
+    }
+  ]
+}

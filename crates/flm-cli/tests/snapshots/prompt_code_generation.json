@@ -1,0 +1,9 @@
+{
+  "domain": "code_generation",
+  "prompt": "Write a Python function to compute the greatest common divisor (GCD) of two numbers:\n\ndef gcd(a: int, b: int) -> int:\n",
+  "input_tokens_len": 118,
+  "first_10_token_ids": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  "generated_token_ids": [0, 0, 0, 0],
+  "decoded_output": "<unk><unk><unk><unk>",
+  "t1_clip_guard_fires": 0
+}

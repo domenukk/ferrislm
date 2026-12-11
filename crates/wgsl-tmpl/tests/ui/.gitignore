@@ -1,0 +1,5 @@
+generated.rs
+generated_slim.rs
+generated_test_only.rs
+generated_test_only_precompiled/
+.wgsl_tmpl_cache/

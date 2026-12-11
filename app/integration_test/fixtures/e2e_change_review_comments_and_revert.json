@@ -1,0 +1,57 @@
+{
+  "id": "e2e_change_review_comments_and_revert",
+  "title": "Change Review Comments and Revert E2E",
+  "description": "Proposed FileChangeSet diff inspection, line-anchored ReviewComment creation, re-edit triggering Obsolete anchor transition, single-hunk revert, and RequestChanges verdict submission.",
+  "execution_path": "mock",
+  "initial_conversations": [
+    {
+      "id": "conv_review",
+      "title": "Change Review",
+      "preset": "assistant"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "Change some files",
+      "step_delay_ms": 30,
+      "events": [
+        {
+          "type": "delta",
+          "text": "Here are the changes."
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "diff_inspection",
+      "description": "Proposed FileChangeSet diff inspection",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    },
+    {
+      "name": "review_comment",
+      "description": "Line-anchored ReviewComment creation",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    },
+    {
+      "name": "obsolete_anchor",
+      "description": "Re-edit triggering Obsolete anchor transition",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    },
+    {
+      "name": "single_hunk_revert",
+      "description": "Single-hunk revert",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    },
+    {
+      "name": "request_changes",
+      "description": "RequestChanges verdict submission",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    }
+  ]
+}

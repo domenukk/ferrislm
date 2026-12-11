@@ -1,0 +1,138 @@
+[package]
+name = "flm-web"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "WebGPU, OPFS, and Web Worker runtime for ferrisLM in-browser inference"
+keywords.workspace = true
+categories.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["wgpu"]
+wgpu = [
+  "gpu-compute/wgpu",
+  "gpu-compute/wgsl",
+  "flm-engine/wgpu",
+  "flm-model/wgpu",
+  "flm-ops/wgpu",
+  "flm-stream/wgpu",
+]
+
+[dependencies]
+hex.workspace = true
+bytemuck.workspace = true
+gpu-compute = { version = "0.2.2", path = "../gpu-compute", default-features = false, features = [
+  "wgpu",
+  "wgsl",
+  "half",
+] }
+flm-common.workspace = true
+flm-engine = { version = "0.2.2", path = "../flm-engine", default-features = false, features = [
+  "wgpu",
+] }
+flm-model = { version = "0.2.2", path = "../flm-model", default-features = false, features = [
+  "wgpu",
+] }
+flm-ops = { version = "0.2.2", path = "../flm-ops", default-features = false, features = [
+  "wgpu",
+] }
+flm-stream = { version = "0.2.2", path = "../flm-stream", default-features = false, features = [
+  "wgpu",
+] }
+flm-safetensors.workspace = true
+flm-agent.workspace = true
+flm-box.workspace = true
+flm-vcs.workspace = true
+flm-tokenizer.workspace = true
+flm-get.workspace = true
+flm-config.workspace = true
+flm-markdown.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+sha2.workspace = true
+futures.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+wgpu.workspace = true
+wgsl-tmpl.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+  "Blob",
+  "DedicatedWorkerGlobalScope",
+  "File",
+  "FileSystemDirectoryHandle",
+  "FileSystemFileHandle",
+  "FileSystemGetDirectoryOptions",
+  "FileSystemGetFileOptions",
+  "FileSystemReadWriteOptions",
+  "FileSystemSyncAccessHandle",
+  "FileSystemWritableFileStream",
+  "Gpu",
+  "GpuAdapter",
+  "GpuSupportedLimits",
+  "GpuRequestAdapterOptions",
+  "GpuPowerPreference",
+  "Headers",
+  "Location",
+  "console",
+  "MessageChannel",
+  "MessageEvent",
+  "MessagePort",
+  "Navigator",
+  "Performance",
+  "ReadableStream",
+  "ReadableStreamDefaultReader",
+  "Request",
+  "RequestInit",
+  "Response",
+  "StorageEstimate",
+  "StorageManager",
+  "Window",
+  "WorkerGlobalScope",
+  "WorkerNavigator",
+  "XmlHttpRequest",
+  "XmlHttpRequestResponseType",
+] }
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"
+flm-testkit = { path = "../flm-testkit" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+gpu-compute = { version = "0.2.2", path = "../gpu-compute", default-features = false, features = [
+  "wgpu",
+  "half",
+] }
+flm-engine = { version = "0.2.2", path = "../flm-engine", default-features = false, features = [
+  "wgpu",
+] }
+flm-model = { version = "0.2.2", path = "../flm-model", default-features = false, features = [
+  "wgpu",
+] }
+flm-ops = { version = "0.2.2", path = "../flm-ops", default-features = false, features = [
+  "wgpu",
+] }
+flm-stream = { version = "0.2.2", path = "../flm-stream", default-features = false, features = [
+  "wgpu",
+] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+flm-chat = { path = "../flm-chat" }
+flm-testkit = { path = "../flm-testkit" }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+
+[lints]
+workspace = true

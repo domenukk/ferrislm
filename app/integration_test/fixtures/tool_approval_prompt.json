@@ -1,0 +1,48 @@
+{
+  "id": "tool_approval_prompt",
+  "title": "Interactive Tool Approval Prompt",
+  "description": "Sensitive tool call requiring interactive user approval bar before execution unblocks",
+  "execution_path": "mock",
+  "initial_conversations": [
+    {
+      "id": "conv_approval",
+      "title": "Script Execution",
+      "preset": "agent"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "Write status to file /tmp/status.txt",
+      "step_delay_ms": 20,
+      "events": [
+        {
+          "type": "delta",
+          "text": "I will prepare the file write operation."
+        },
+        {
+          "type": "approval_request",
+          "approval_id": "appr_file_write_01",
+          "tool_name": "file_write",
+          "tool_arguments": "{\"path\": \"status.txt\", \"content\": \"ready\"}"
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "approval_bar_visible",
+      "description": "Approval bar with Allow once / Allow for chat / Deny actions rendered",
+      "target_action": "send_message",
+      "action_parameter": "Write status to file /tmp/status.txt",
+      "expect_approval_prompt": true,
+      "feature_id": "L18.10"
+    },
+    {
+      "name": "denial_blocks_execution",
+      "description": "User denies approval, blocking tool execution securely",
+      "target_action": "deny_tool",
+      "expect_approval_prompt": false,
+      "feature_id": "L18.10"
+    }
+  ]
+}

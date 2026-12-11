@@ -1,0 +1,13 @@
+#include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
+#include "Generated.xcconfig"
+
+// The Rust FFI library is only built for `aarch64-apple-ios-sim`; Release simulator builds
+// (`ONLY_ACTIVE_ARCH = NO`) otherwise also link an x86_64 slice and fail with undefined
+// `_store_dart_post_cobject` / `_Dart_InitializeApiDL`.
+EXCLUDED_ARCHS[sdk=iphonesimulator*] = $(inherited) x86_64
+
+LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*] = $(inherited) $(PROJECT_DIR)/../../target/aarch64-apple-ios-sim/release $(PROJECT_DIR)/../../target/aarch64-apple-ios-sim/debug
+OTHER_LDFLAGS[sdk=iphonesimulator*] = $(inherited) -force_load $(PROJECT_DIR)/../../target/aarch64-apple-ios-sim/release/libflm_ffi.a -framework Metal -framework IOSurface -framework QuartzCore -Xlinker -exported_symbols_list -Xlinker $(PROJECT_DIR)/Flutter/exported_symbols.txt
+
+LIBRARY_SEARCH_PATHS[sdk=iphoneos*] = $(inherited) $(PROJECT_DIR)/../../target/aarch64-apple-ios/release $(PROJECT_DIR)/../../target/aarch64-apple-ios/debug
+OTHER_LDFLAGS[sdk=iphoneos*] = $(inherited) -force_load $(PROJECT_DIR)/../../target/aarch64-apple-ios/release/libflm_ffi.a -framework Metal -framework IOSurface -framework QuartzCore -Xlinker -exported_symbols_list -Xlinker $(PROJECT_DIR)/Flutter/exported_symbols.txt

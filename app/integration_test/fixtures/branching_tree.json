@@ -1,0 +1,62 @@
+{
+  "id": "branching_tree",
+  "title": "Conversation Tree Branching & Regeneration",
+  "description": "Multi-branch message tree demonstrating sibling creation, indicator '‹ 2/3 ›', and switching",
+  "execution_path": "mock",
+  "initial_conversations": [
+    {
+      "id": "conv_branching",
+      "title": "Creative Brainstorm",
+      "preset": "default"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "Write a slogan for an edge AI startup.",
+      "step_delay_ms": 10,
+      "events": [
+        {
+          "type": "delta",
+          "text": "Variant 1: Compute locally, think globally."
+        },
+        {
+          "type": "done",
+          "finish_reason": "stop"
+        }
+      ]
+    },
+    {
+      "prompt_text": "regenerate",
+      "step_delay_ms": 10,
+      "events": [
+        {
+          "type": "delta",
+          "text": "Variant 2: Intelligence at the speed of silicon."
+        },
+        {
+          "type": "done",
+          "finish_reason": "stop"
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "initial_generation",
+      "description": "First response variant is rendered",
+      "target_action": "send_message",
+      "action_parameter": "Write a slogan for an edge AI startup.",
+      "expected_sibling_count": 1,
+      "feature_id": "L18.8"
+    },
+    {
+      "name": "sibling_created",
+      "description": "Regeneration creates sibling branch displaying '‹ 2/2 ›'",
+      "target_action": "regenerate",
+      "expected_sibling_count": 2,
+      "expected_active_sibling_index": 1,
+      "expected_text": "Variant 2: Intelligence at the speed of silicon.",
+      "feature_id": "L18.9"
+    }
+  ]
+}

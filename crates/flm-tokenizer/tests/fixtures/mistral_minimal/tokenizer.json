@@ -1,0 +1,24 @@
+{
+  "version": "1.0",
+  "added_tokens": [
+    {
+      "id": 1,
+      "content": "</s>",
+      "special": true
+    },
+    {
+      "id": 2,
+      "content": "<s>",
+      "special": true
+    }
+  ],
+  "model": {
+    "type": "Unigram",
+    "vocab": [
+      ["<unk>", 0.0],
+      ["</s>", 0.0],
+      ["<s>", 0.0],
+      ["hello", -1.0]
+    ]
+  }
+}

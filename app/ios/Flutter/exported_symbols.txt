@@ -1,0 +1,10 @@
+_main
+_flm_ffi_*
+_frbgen_*
+_frb_*
+_Dart_InitializeApiDL
+_store_dart_post_cobject
+_free_zero_copy_buffer_*
+_OBJC_CLASS_$_*
+_OBJC_METACLASS_$_*
+_$s6Runner*

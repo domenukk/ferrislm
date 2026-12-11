@@ -1,0 +1,145 @@
+{
+  "mpr": {
+    "schema_version": 1,
+    "id": "20261120213723-31f81660-portable-comput",
+    "timestamp": "2026-11-20T21:37:23Z",
+    "host": {
+      "cpu_model": "Intel(R) Xeon(R) CPU @ 2.60GHz",
+      "cpu_logical_cores": 8,
+      "mem_total_bytes": 253523070976,
+      "os_kernel": "linux 7.1.6-amd64",
+      "target_triple": "x86_64-unknown-linux-gnu",
+      "host_machine": "linux-x86_64-dev"
+    },
+    "device": {
+      "device_name": "(portable compute device)",
+      "device_kind": "cpu",
+      "driver_version_raw": 1,
+      "driver_version": "1.0.0",
+      "device_id": "0x0000:0x0000",
+      "icd_files": {
+        "unavailable": {
+          "reason": "neither VK_DRIVER_FILES nor VK_ICD_FILENAMES set in environment"
+        }
+      },
+      "icd_source": null,
+      "vulkan_api_version": "1.3.0",
+      "subgroup_size": 32,
+      "kernel_providers": []
+    },
+    "build": {
+      "commit_sha": "31f81660c2e72e085a7f00f76d4e9ba820f166df",
+      "dirty": true,
+      "profile": "dev",
+      "rustc_version": "rustc 1.95.0 (59807616e 2026-04-14)",
+      "features": []
+    },
+    "invocation": {
+      "command": "test_l160_four_tier_bench_suite-fd7f41566eeaaada --test-threads=2",
+      "binary_path": "test_l160_four_tier_bench_suite-fd7f41566eeaaada",
+      "relevant_env": {
+        "FLM_REQUIRE_GPU": "1",
+        "RAYON_NUM_THREADS": "4"
+      },
+      "model_dir": "models/flm-tiny",
+      "model_config_digest": "d416b8d16442e08a6478336f80fae8bc13a409fb817fbe427cb76609ffe8602e"
+    },
+    "operating_point": {
+      "execution_class": "Dense",
+      "host_tier": "T3",
+      "tier_basis_bytes": 138748482304,
+      "slot_pool_size": 0,
+      "prefetch_depth": null,
+      "kv_budget_tokens": 4096,
+      "measured_h": {
+        "n": 4,
+        "p10": 1.0,
+        "p50": 1.0,
+        "p90": 1.0,
+        "quantiles": [1.0, 1.0, 1.0],
+        "median": 1.0,
+        "p05": 1.0,
+        "p95": 1.0,
+        "min": 1.0,
+        "max": 1.0,
+        "iqr": 0.0,
+        "cumulative_h": 1.0,
+        "histogram_20": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4],
+        "warmup_token_index": 0,
+        "total_hits": 4,
+        "total_misses": 0,
+        "per_token_h": [1.0, 1.0, 1.0, 1.0]
+      }
+    },
+    "sampling": {
+      "warmup_count": 1,
+      "sample_count": 4,
+      "sample_unit": "vision-turn",
+      "headline_statistic": "median"
+    },
+    "thermal_pre": {
+      "unavailable": {
+        "reason": "no thermal_zone sensor present in /sys/class/thermal"
+      }
+    },
+    "thermal_post": {
+      "unavailable": {
+        "reason": "no thermal_zone sensor present in /sys/class/thermal"
+      }
+    }
+  },
+  "entries": [
+    {
+      "model_alias": "qwen3.5-0.8b",
+      "resolution": "512x512",
+      "resized_dims": [56, 56],
+      "merged_visual_tokens": 4,
+      "patchify_ms": 0.8063,
+      "vit_forward_ms": 1.123782,
+      "spatial_merger_ms": 0.290556,
+      "multimodal_ttft_ms": 233.693825,
+      "dedup_cache_hit": true,
+      "dedup_vit_dispatches": 0,
+      "dedup_latency_ms": 0.487863
+    },
+    {
+      "model_alias": "qwen3.5-0.8b",
+      "resolution": "1024x1024",
+      "resized_dims": [84, 84],
+      "merged_visual_tokens": 9,
+      "patchify_ms": 2.009703,
+      "vit_forward_ms": 1.628523,
+      "spatial_merger_ms": 0.644783,
+      "multimodal_ttft_ms": 304.53761299999996,
+      "dedup_cache_hit": true,
+      "dedup_vit_dispatches": 0,
+      "dedup_latency_ms": 0.448789
+    },
+    {
+      "model_alias": "qwen3.5-4b",
+      "resolution": "512x512",
+      "resized_dims": [56, 56],
+      "merged_visual_tokens": 4,
+      "patchify_ms": 1.5869980000000001,
+      "vit_forward_ms": 1.657848,
+      "spatial_merger_ms": 0.49335799999999996,
+      "multimodal_ttft_ms": 268.524319,
+      "dedup_cache_hit": true,
+      "dedup_vit_dispatches": 0,
+      "dedup_latency_ms": 0.491387
+    },
+    {
+      "model_alias": "qwen3.5-4b",
+      "resolution": "1024x1024",
+      "resized_dims": [84, 84],
+      "merged_visual_tokens": 9,
+      "patchify_ms": 3.575076,
+      "vit_forward_ms": 2.124714,
+      "spatial_merger_ms": 1.092264,
+      "multimodal_ttft_ms": 385.575357,
+      "dedup_cache_hit": true,
+      "dedup_vit_dispatches": 0,
+      "dedup_latency_ms": 0.44188
+    }
+  ]
+}

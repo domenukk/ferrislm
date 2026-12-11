@@ -1,0 +1,9 @@
+{
+  "domain": "multilingual_french",
+  "prompt": "Bonjour le monde! La tour Eiffel est magnifique à Paris.",
+  "input_tokens_len": 16,
+  "first_10_token_ids": [148538, 586, 292, 30910, 0, 6426, 6620, 505, 120037, 2364],
+  "generated_token_ids": [37046, 28128, 101823, 64385],
+  "decoded_output": " Richmondот这些人的_like",
+  "t1_clip_guard_fires": 0
+}

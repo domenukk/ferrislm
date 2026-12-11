@@ -1,0 +1,50 @@
+[package]
+name = "flm-testkit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "./README.md"
+description = "Test harness, golden vector fixtures, and tolerance assertions for ferrisLM"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+gpu-compute = { version = "0.2.2", path = "../gpu-compute", default-features = false, features = [
+  "half",
+] }
+flm-common.workspace = true
+flm-safetensors.workspace = true
+flm-tokenizer.workspace = true
+flm-quant.workspace = true
+flm-serve = { workspace = true, optional = true }
+half.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+flm-ops = { workspace = true, optional = true }
+fast_rands.workspace = true
+
+
+[features]
+default = []
+serve = ["dep:flm-serve"]
+devices = ["dep:flm-ops", "gpu-compute/vulkan", "gpu-compute/wgpu"]
+
+[dev-dependencies]
+flm-model = { path = "../flm-model" }
+tempfile.workspace = true
+flm-stream = { path = "../flm-stream" }
+flm-testkit = { path = ".", features = ["devices"] }
+gpu-compute = { path = "../gpu-compute" }
+libc.workspace = true
+
+[[test]]
+name = "test_class_s_benchmark_acceptance"
+path = "../../tests/test_class_s_benchmark_acceptance.rs"
+
+[lints]
+workspace = true

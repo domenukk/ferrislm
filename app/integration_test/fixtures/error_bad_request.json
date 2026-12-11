@@ -1,0 +1,35 @@
+{
+  "id": "error_bad_request",
+  "title": "Bad Request Error State",
+  "description": "Validation error mapped cleanly to typed UI error card without raw debug crash",
+  "execution_path": "mock",
+  "initial_conversations": [
+    {
+      "id": "conv_bad_request",
+      "title": "Error Reproduction",
+      "preset": "default"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "Trigger 400 Bad Request",
+      "step_delay_ms": 10,
+      "events": [
+        {
+          "type": "error",
+          "error_message": "Invalid request schema: parameter 'temperature' out of range [0.0, 2.0]"
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "error_banner_shown",
+      "description": "Typed error message displayed in actionable error banner",
+      "target_action": "send_message",
+      "action_parameter": "Trigger 400 Bad Request",
+      "expect_error_message": "Invalid request schema: parameter 'temperature' out of range [0.0, 2.0]",
+      "feature_id": "L18.8"
+    }
+  ]
+}

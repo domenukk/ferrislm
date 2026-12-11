@@ -1,0 +1,35 @@
+{
+  "id": "error_rate_limit",
+  "title": "Rate Limit 429 Error State",
+  "description": "Rate limiting response showing actionable retry message and backoff guidance",
+  "execution_path": "remote",
+  "initial_conversations": [
+    {
+      "id": "conv_rate_limit",
+      "title": "Rate Limit Test",
+      "preset": "default"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "Exceed rate limit quota",
+      "step_delay_ms": 10,
+      "events": [
+        {
+          "type": "error",
+          "error_message": "Rate limit exceeded (429): Please retry in 5 seconds."
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "rate_limit_handled",
+      "description": "Error banner indicates rate limit condition",
+      "target_action": "send_message",
+      "action_parameter": "Exceed rate limit quota",
+      "expect_error_message": "Rate limit exceeded (429): Please retry in 5 seconds.",
+      "feature_id": "L18.8"
+    }
+  ]
+}

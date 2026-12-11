@@ -1,0 +1,51 @@
+{
+  "id": "e2e_rewind_restore_and_branch",
+  "title": "Rewind Restore and Branch E2E",
+  "description": "Multi-turn session with sandboxed file edits, irreversible shell/network side effects, RestoreAndContinue rewind preview, and branch fork verification.",
+  "execution_path": "mock",
+  "initial_conversations": [
+    {
+      "id": "conv_rewind",
+      "title": "Rewind Task",
+      "preset": "assistant"
+    }
+  ],
+  "turns": [
+    {
+      "prompt_text": "Do something with a side effect",
+      "step_delay_ms": 30,
+      "events": [
+        {
+          "type": "delta",
+          "text": "Executing shell command."
+        }
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "name": "sandboxed_file_edits",
+      "description": "Multi-turn session with sandboxed file edits",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    },
+    {
+      "name": "irreversible_side_effects",
+      "description": "Irreversible shell/network side effects",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    },
+    {
+      "name": "restore_and_continue",
+      "description": "RestoreAndContinue rewind preview",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    },
+    {
+      "name": "branch_fork",
+      "description": "Branch fork verification",
+      "target_action": "none",
+      "feature_id": "L30.49"
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+<role>SYSTEM</role>detailed thinking on<|role_end|><role>HUMAN</role>Hello world<|role_end|><role>ASSISTANT</role>
+<think>

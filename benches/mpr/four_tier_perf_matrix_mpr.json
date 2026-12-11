@@ -1,0 +1,149 @@
+{
+  "mpr": {
+    "schema_version": 1,
+    "id": "20261120213722-31f81660-llvmpipe--llvm-2",
+    "timestamp": "2026-11-20T21:37:22Z",
+    "host": {
+      "cpu_model": "Intel(R) Xeon(R) CPU @ 2.60GHz",
+      "cpu_logical_cores": 8,
+      "mem_total_bytes": 253523070976,
+      "os_kernel": "linux 7.1.6-amd64",
+      "target_triple": "x86_64-unknown-linux-gnu",
+      "host_machine": "linux-x86_64-dev"
+    },
+    "device": {
+      "device_name": "llvmpipe (LLVM 21.1.8, 256 bits)",
+      "device_kind": "Cpu",
+      "driver_version_raw": 109056006,
+      "driver_version": "26.1.6",
+      "device_id": "0x10005:0x0000",
+      "icd_files": {
+        "unavailable": {
+          "reason": "neither VK_DRIVER_FILES nor VK_ICD_FILENAMES set in environment"
+        }
+      },
+      "icd_source": null,
+      "vulkan_api_version": "1.3.0",
+      "subgroup_size": 8,
+      "kernel_providers": ["coop_matrix_qmm"]
+    },
+    "build": {
+      "commit_sha": "31f81660c2e72e085a7f00f76d4e9ba820f166df",
+      "dirty": true,
+      "profile": "dev",
+      "rustc_version": "rustc 1.95.0 (59807616e 2026-04-14)",
+      "features": []
+    },
+    "invocation": {
+      "command": "test_l160_four_tier_bench_suite-fd7f41566eeaaada --test-threads=2",
+      "binary_path": "test_l160_four_tier_bench_suite-fd7f41566eeaaada",
+      "relevant_env": {
+        "FLM_REQUIRE_GPU": "1",
+        "RAYON_NUM_THREADS": "4"
+      },
+      "model_dir": "models/flm-tiny",
+      "model_config_digest": "d416b8d16442e08a6478336f80fae8bc13a409fb817fbe427cb76609ffe8602e"
+    },
+    "operating_point": {
+      "execution_class": "ResidentMoe",
+      "host_tier": "T3",
+      "tier_basis_bytes": 138634051204,
+      "slot_pool_size": 32,
+      "prefetch_depth": null,
+      "kv_budget_tokens": 4096,
+      "measured_h": {
+        "n": 4,
+        "p10": 1.0,
+        "p50": 1.0,
+        "p90": 1.0,
+        "quantiles": [1.0, 1.0, 1.0],
+        "median": 1.0,
+        "p05": 1.0,
+        "p95": 1.0,
+        "min": 1.0,
+        "max": 1.0,
+        "iqr": 0.0,
+        "cumulative_h": 1.0,
+        "histogram_20": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4],
+        "warmup_token_index": 0,
+        "total_hits": 4,
+        "total_misses": 0,
+        "per_token_h": [1.0, 1.0, 1.0, 1.0]
+      }
+    },
+    "sampling": {
+      "warmup_count": 1,
+      "sample_count": 4,
+      "sample_unit": "tier-benchmark",
+      "headline_statistic": "median"
+    },
+    "thermal_pre": {
+      "unavailable": {
+        "reason": "no thermal_zone sensor present in /sys/class/thermal"
+      }
+    },
+    "thermal_post": {
+      "unavailable": {
+        "reason": "no thermal_zone sensor present in /sys/class/thermal"
+      }
+    }
+  },
+  "tiers": [
+    {
+      "tier_alias": "qwen3.5-0.8b",
+      "arch_id": "qwen3",
+      "prefill_tokens": 16,
+      "decode_tokens": 4,
+      "prefill_tok_per_s": 759.0411526495328,
+      "ttft_ms": 21.079226,
+      "decode_tok_per_s": 143.55751382360162,
+      "tbt_ms": 6.965849250000001,
+      "warm_pipeline_compiles": 0,
+      "decode_replay_hit": true,
+      "host_blocking_waits_per_step": 1,
+      "peak_rss_mib": 244.97265625
+    },
+    {
+      "tier_alias": "qwen3.5-4b",
+      "arch_id": "qwen3",
+      "prefill_tokens": 16,
+      "decode_tokens": 4,
+      "prefill_tok_per_s": 1054.9007954809106,
+      "ttft_ms": 15.167303,
+      "decode_tok_per_s": 137.41508821103935,
+      "tbt_ms": 7.27722125,
+      "warm_pipeline_compiles": 0,
+      "decode_replay_hit": true,
+      "host_blocking_waits_per_step": 1,
+      "peak_rss_mib": 248.9375
+    },
+    {
+      "tier_alias": "edge0-8b",
+      "arch_id": "bailing_moe_v3",
+      "prefill_tokens": 16,
+      "decode_tokens": 4,
+      "prefill_tok_per_s": 178.05347181679508,
+      "ttft_ms": 89.860646,
+      "decode_tok_per_s": 108.11797314263053,
+      "tbt_ms": 9.249156,
+      "warm_pipeline_compiles": 0,
+      "decode_replay_hit": true,
+      "host_blocking_waits_per_step": 1,
+      "peak_rss_mib": 264.1640625
+    },
+    {
+      "tier_alias": "edge0-35b",
+      "arch_id": "qwen3_6_35b",
+      "prefill_tokens": 16,
+      "decode_tokens": 4,
+      "prefill_tok_per_s": 189.033408736791,
+      "ttft_ms": 84.641123,
+      "decode_tok_per_s": 105.63803949742913,
+      "tbt_ms": 9.466287,
+      "warm_pipeline_compiles": 0,
+      "decode_replay_hit": true,
+      "host_blocking_waits_per_step": 1,
+      "peak_rss_mib": 264.6640625
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+# flutter_rust_bridge.yaml — repository root
+rust_input: "crate::api"
+rust_root: "crates/flm-ffi/"
+dart_output: "app/lib/src/rust"
+dart_entrypoint_class_name: "RustLib"
+full_dep: false
+build_runner: false
