@@ -336,6 +336,8 @@ async fn test_headless_mode_without_yolo_does_not_attach_unconditional_autoappro
         greedy: true,
         thinking: false,
         no_thinking: true,
+        reasoning_budget: None,
+        timeout_secs: None,
         ephemeral: true,
         backend: flm_cli::backend::BackendKind::default(),
         no_prerouter: true,

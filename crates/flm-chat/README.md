@@ -34,6 +34,16 @@ let _ = (Agent::builder(), CapabilitiesConfig::custom_tools_only());
 
 You can also open a full `ChatApp` directly from any `ModelSpec` via `ChatApp::from_model_spec(chat_config, model_spec).await`.
 
+## Feature Flags
+
+- `local-inference` _(enabled by default)_: Links `flm-engine`, `flm-runtime`, `flm-quant`, and `flm-train` for on-device weight loading, quantization, local tier routing, and speculative prefill.
+- **Pure-agent mode (`default-features = false`)**: Drops all local-inference, GPU, shader, and media-codec dependencies (`flm-engine`, `flm-model`, `flm-ops`, `flm-runtime`, `flm-train`, `flm-quant`, `wgpu`, `ash`, `naga`, `image`, `symphonia`, `hound`). Keeps `ChatApp`, `redb` persistence, `AgentLoop`, sandboxed tools, MCP, and remote/custom `InferenceBackend`s (`ModelSpec::Remote` / `ModelSpec::Backend`); `ModelSpec::LocalPath` and `ModelSpec::Hub` fail fast with an actionable error.
+
+```toml
+[dependencies]
+flm-chat = { version = "0.2.3", default-features = false }
+```
+
 ## License
 
 Licensed under either of [Apache License, Version 2.0](../../LICENSE-APACHE) or [MIT license](../../LICENSE-MIT) at your option.

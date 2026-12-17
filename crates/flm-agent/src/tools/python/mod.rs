@@ -319,6 +319,19 @@ impl PythonTool {
         self
     }
 
+    /// Shares an existing [`crate::subagent::SubagentSupervisor`] with `PythonTool` so
+    /// `agent.run` / `agent.spawn` and `tools.spawn_subagent` track runs under one supervisor.
+    #[must_use]
+    pub fn with_subagent_supervisor(self, supervisor: crate::subagent::SubagentSupervisor) -> Self {
+        let mut guard = match self.bridge_state.write() {
+            Ok(g) => g,
+            Err(p) => p.into_inner(),
+        };
+        guard.subagent_supervisor = supervisor;
+        drop(guard);
+        self
+    }
+
     /// Attaches an in-process [`crate::InferenceBackend`] for `llm.chat`, `llm.generate`, `llm.embed`, and `llm.models` (`L106.J.2`).
     #[must_use]
     pub fn with_inference_backend(self, backend: Arc<dyn crate::InferenceBackend>) -> Self {
@@ -332,8 +345,9 @@ impl PythonTool {
             Ok(g) => g,
             Err(p) => p.into_inner(),
         };
-        if let Some(ref b) = backend {
-            guard.subagent_supervisor.set_backend(Arc::clone(b));
+        match backend {
+            Some(ref b) => guard.subagent_supervisor.set_backend(Arc::clone(b)),
+            None => guard.subagent_supervisor.clear_backend(),
         }
         guard.inference_backend = backend;
     }

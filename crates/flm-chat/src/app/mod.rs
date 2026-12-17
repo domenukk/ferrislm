@@ -10,7 +10,7 @@ pub mod app_device;
 pub mod app_mount;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod app_overview;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
 pub mod app_quantize;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod app_queue;

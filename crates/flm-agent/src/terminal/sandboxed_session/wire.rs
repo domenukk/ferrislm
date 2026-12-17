@@ -503,13 +503,15 @@ where
     }
 }
 
-/// Attaches an [`crate::backend::InferenceBackend`] to the shared [`WebTerminalSession`] so
-/// `spawn_subagent` waves and `/advisor` consultations execute live child turns on Web/sandboxed hosts.
+/// Attaches an [`crate::backend::InferenceBackend`] to the shared [`WebTerminalSession`].
+///
+/// Enables `spawn_subagent` waves, scheduled Python `agent.spawn`/`llm.*`, and `/advisor`
+/// consultations to execute live child turns on Web/sandboxed hosts.
 pub fn set_shared_web_terminal_backend(
     backend: std::sync::Arc<dyn crate::backend::InferenceBackend>,
 ) {
     with_shared_session(|session| {
-        session.execution_ctx.set_backend(backend);
+        session.set_backend(backend);
     });
 }
 
@@ -517,8 +519,32 @@ pub fn set_shared_web_terminal_backend(
 /// so OPFS `FileSystemSyncAccessHandle` locks drop deterministically before model eviction.
 pub fn clear_shared_web_terminal_backend() {
     with_shared_session(|session| {
-        session.execution_ctx.clear_backend();
+        session.clear_backend();
     });
+}
+
+/// Hydrates or updates a persisted trajectory in the shared [`WebTerminalSession`].
+///
+/// Populates both `mailbox_hub` and `history_index` so browser tools and scheduled Python scripts
+/// can discover, read, and message persisted conversations.
+pub fn sync_shared_web_terminal_trajectory(record: crate::mailbox::IntrospectedTrajectoryRecord) {
+    with_shared_session(|session| {
+        session.sync_trajectory(record);
+    });
+}
+
+/// Removes a deleted trajectory from the shared [`WebTerminalSession`]'s `mailbox_hub` and
+/// `history_index`.
+pub fn remove_shared_web_terminal_trajectory(trajectory_id: &str) {
+    with_shared_session(|session| {
+        session.remove_trajectory(trajectory_id);
+    });
+}
+
+/// Drains pending peer-agent messages addressed to persisted browser trajectories.
+#[must_use]
+pub fn drain_shared_web_terminal_trajectory_messages() -> Vec<super::WebPendingTrajectoryMessage> {
+    with_shared_session(|session| session.drain_pending_trajectory_messages())
 }
 
 /// Resets dynamic turn taint on the shared [`WebTerminalSession`] for a new user turn.

@@ -554,22 +554,34 @@ async fn try_load_spec_from_config_json(path: &Path) -> Option<ModelSpec> {
             return None;
         }
     };
-    let arch = match flm_engine::ArchRegistry::resolve(None, &json) {
-        Ok(a) => a,
-        Err(err) => {
-            tracing::debug!(
-                "ArchRegistry::resolve did not match {}: {err:?}",
-                path.display()
-            );
-            return None;
+    #[cfg(feature = "local-inference")]
+    {
+        let arch = match flm_engine::ArchRegistry::resolve(None, &json) {
+            Ok(a) => a,
+            Err(err) => {
+                tracing::debug!(
+                    "ArchRegistry::resolve did not match {}: {err:?}",
+                    path.display()
+                );
+                return None;
+            }
+        };
+        match arch.spec(&json) {
+            Ok(spec) => Some(spec),
+            Err(err) => {
+                tracing::warn!("Failed deriving ModelSpec from {}: {err:?}", path.display());
+                None
+            }
         }
-    };
-    match arch.spec(&json) {
-        Ok(spec) => Some(spec),
-        Err(err) => {
-            tracing::warn!("Failed deriving ModelSpec from {}: {err:?}", path.display());
-            None
-        }
+    }
+    #[cfg(not(feature = "local-inference"))]
+    {
+        tracing::debug!(
+            path = %path.display(),
+            has_model_type = json.get("model_type").is_some(),
+            "skipping local ArchRegistry::resolve because `local-inference` feature is disabled"
+        );
+        None
     }
 }
 
@@ -778,6 +790,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_scan_ignores_session_spill_and_empty_dirs_while_keeping_models() {
+        const TEST_SESSION_SPILL_DIR_NAME: &str = "session_spill";
         let root_dir =
             std::env::temp_dir().join(format!("flm_catalogue_spill_test_{}", std::process::id()));
         if root_dir.exists()
@@ -790,7 +803,7 @@ mod tests {
             panic!("failed to create models_dir: {err}");
         }
 
-        let spill_dir = models_dir.join(flm_runtime::SESSION_SPILL_DIR_NAME);
+        let spill_dir = models_dir.join(TEST_SESSION_SPILL_DIR_NAME);
         let empty_dir = models_dir.join("unrelated_empty_dir");
         let ready_dir = models_dir.join("edge0-8b");
         let failed_dir = models_dir.join("broken-model");
@@ -825,7 +838,7 @@ mod tests {
 
         let ids: Vec<&str> = scanned.iter().map(|e| e.id.as_str()).collect();
         assert!(
-            !ids.contains(&flm_runtime::SESSION_SPILL_DIR_NAME),
+            !ids.contains(&TEST_SESSION_SPILL_DIR_NAME),
             "session spill directory must never appear in scanned model catalogue: {ids:?}"
         );
         assert!(

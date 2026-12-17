@@ -394,6 +394,7 @@ fn test_cli_run_command() {
         greedy: true,
         thinking: false,
         no_thinking: false,
+        reasoning_budget: None,
         backend: BackendKind::Cpu,
         no_prerouter: true,
         slots: TEST_STREAM_SLOTS,
@@ -436,6 +437,7 @@ fn test_e2e_real_model_generation() {
         greedy: true,
         thinking: false,
         no_thinking: false,
+        reasoning_budget: None,
         backend: if use_real {
             BackendKind::default()
         } else {
@@ -660,6 +662,8 @@ fn test_cli_agent_args_and_validation() {
         ephemeral: false,
         thinking: false,
         no_thinking: false,
+        reasoning_budget: None,
+        timeout_secs: None,
         backend: BackendKind::default(),
         no_prerouter: false,
         yolo: false,

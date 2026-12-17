@@ -180,7 +180,7 @@ void main() {
       debugPrint('\n======================================================');
       debugPrint('=== ON-DEVICE IPHONE RESULT: Qwen3.5-0.8B-MLX-4bit ===');
       debugPrint('======================================================');
-      debugPrint('Hardware: Dominik’s iPhone (iPhone17,1, A18 Pro)');
+      debugPrint('Hardware: iPhone 16 Pro (iPhone17,1, A18 Pro)');
       debugPrint('Prompt: "$prompt"');
       debugPrint('TTFT (Latency to first token): ${firstTokenMs}ms');
       debugPrint('Decode Duration: ${decodeMs}ms');
@@ -278,7 +278,7 @@ void main() {
       debugPrint('\n======================================================');
       debugPrint('=== ON-DEVICE IPHONE RESULT: edge0-8b (MoE) ===');
       debugPrint('======================================================');
-      debugPrint('Hardware: Dominik’s iPhone (iPhone17,1, A18 Pro)');
+      debugPrint('Hardware: iPhone 16 Pro (iPhone17,1, A18 Pro)');
       debugPrint('Prompt: "$prompt"');
       debugPrint('TTFT (Latency to first token): ${firstTokenMs}ms');
       debugPrint('Decode Duration: ${decodeMs}ms');

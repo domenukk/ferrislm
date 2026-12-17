@@ -12,6 +12,12 @@ Model architectures, weight loaders (`SafeTensors` and `GGUF` v2/v3), neural net
 - **Attention, Recurrent, `MoE` & Multimodal Modules (`modules`)**: Implements `MlaAttention` (compressed latent KV cache and optional `DSA` sparse indexer), `KdaAttention` (batched WY prefill and recurrent decode), `GqaAttention` (paged `CoW` `fork_cow`, shared-KV GQA, and `KvLayout::Ring` SWA), `Mamba2SsdState`, `Rwkv7State`, `MoeBlock` (resident and `SlotPool`-streamed), `PrerouterHead` lookahead, neural MTP extraction, and persistent single-submit GPU `VisionTower` (`DeepStack` / 3D `M-RoPE`) and `AudioEncoder` backed by `DeferredCheckpointTowers`.
 - **Hot-Swap Unmerged `LoRA` (`modules::lora`, `GraphWeights::upload_lora_overlay`)**: Attaches Recover-`LoRA`, per-request `LoRA`, and `aLoRA` overlays across attention (including expanded KDA/Qwen fused projections), dense/shared MLPs, and `lm_head` without modifying frozen base or streamed expert weights.
 
+## Feature Flags
+
+- `vulkan` _(enabled by default)_: Native Vulkan backend forwarding (`flm-ops/vulkan`, `gpu-compute/vulkan`).
+- `wgpu` _(enabled by default)_: WebGPU / `wgpu` backend forwarding (`flm-ops/wgpu`, `gpu-compute/wgpu`).
+- `media` _(enabled by default)_: Enables image/video/audio container decoding (`image`, `symphonia`, `flm-ops/media`, `flm-tokenizer/media`). Disable with `default-features = false` for slim CPU/text-only builds.
+
 ## Getting Started
 
 ```rust

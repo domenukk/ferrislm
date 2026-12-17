@@ -48,6 +48,7 @@ pub struct HeadlessAgentReport {
 pub const FULL_AGENT_TOOLSET_MIN_CONTEXT_TOKENS: u32 = 16_384;
 const LOCAL_COMPACT_TOOLS_SAFETY_HEADROOM_TOKENS: u32 = 256;
 const MINIMAL_PERSONA_MAX_CONTEXT_TOKENS: u32 = 1024;
+const MCP_TOOL_NAME_PREFIX: &str = "mcp__";
 
 const LOCAL_CORE_TOOL_NAMES: &[&str] = &[
     "python",
@@ -156,18 +157,24 @@ fn build_headless_system_prompt(
     let active_profile = args
         .agent_profile
         .and_then(|name| params.cfg.agents.get(name));
+    let explicit_allowed = &params.cfg.tools.allowed_tools;
     let prompt_lower = prompt_text.to_ascii_lowercase();
     let mut filtered_local_specs: Vec<flm_agent::ToolSpec> = assembled
         .registry
         .specs()
         .into_iter()
         .filter(|s| {
+            let name = s.name.as_str();
+            if !explicit_allowed.is_empty() {
+                return is_explicitly_allowed_tool(name, explicit_allowed);
+            }
             if use_compact_local_budget {
-                LOCAL_CORE_TOOL_NAMES.contains(&s.name.as_str())
+                LOCAL_CORE_TOOL_NAMES.contains(&name)
+                    || name.starts_with(MCP_TOOL_NAME_PREFIX)
+                    || flm_chat::turn_prompt::contains_tool_name_token(&prompt_lower, name)
             } else {
-                let name = s.name.as_str();
                 HEADLESS_CLI_TOOL_NAMES.contains(&name)
-                    || name.starts_with("mcp__")
+                    || name.starts_with(MCP_TOOL_NAME_PREFIX)
                     || flm_chat::turn_prompt::contains_tool_name_token(&prompt_lower, name)
             }
         })
@@ -189,6 +196,7 @@ fn build_headless_system_prompt(
             &prompt_lower,
             backend_max_ctx,
             use_compact_local_budget,
+            explicit_allowed,
         );
     }
     flm_agent::compact_tool_specs_for_local(&mut filtered_local_specs);
@@ -263,12 +271,19 @@ fn build_headless_system_prompt(
     (sys_prompt, compact_tool_specs)
 }
 
+fn is_explicitly_allowed_tool(name: &str, allowed_tools: &[String]) -> bool {
+    allowed_tools
+        .iter()
+        .any(|allowed| allowed.eq_ignore_ascii_case(name))
+}
+
 fn narrow_local_headless_tools(
     specs: &mut Vec<flm_agent::ToolSpec>,
     prompt_text: &str,
     prompt_lower: &str,
     backend_max_ctx: u32,
     use_compact_local_budget: bool,
+    explicit_allowed: &[String],
 ) {
     const MAX_LOCAL_HEADLESS_SMALL_CTX_TOOLS: usize = 2;
     const MAX_LOCAL_HEADLESS_ACTIVE_TOOLS: usize = 4;
@@ -276,7 +291,14 @@ fn narrow_local_headless_tools(
     const MAX_LOCAL_FULL_CTX_ACTIVE_TOOLS: usize = 10;
     const MIN_WEB_MULTI_TOOL_CTX_TOKENS: u32 = 4096;
     const TOOL_DISCOVER: &str = "discover_tools";
-    const MCP_PREFIX: &str = "mcp__";
+
+    // When the caller passed an explicit `--allowed-tools` allowlist, retain every allowlisted
+    // tool directly in Zone 0 (including `mcp__*` tools) without compact truncation.
+    if !explicit_allowed.is_empty() {
+        specs.retain(|s| is_explicitly_allowed_tool(s.name.as_str(), explicit_allowed));
+        flm_chat::turn_prompt::canonicalize_tool_specs_for_prefix_cache(specs);
+        return;
+    }
 
     let user_msg = Message {
         id: flm_agent::MessageId::new(INITIAL_USER_MESSAGE_ID),
@@ -296,26 +318,33 @@ fn narrow_local_headless_tools(
     } else {
         MAX_LOCAL_HEADLESS_SMALL_CTX_TOOLS
     };
-    let explicit_matches: Vec<flm_agent::ToolSpec> = specs
+    let prompt_named: Vec<flm_agent::ToolSpec> = specs
         .iter()
-        .filter(|s| {
-            let name = s.name.as_str();
-            flm_chat::turn_prompt::contains_tool_name_token(prompt_lower, name)
-                || (!use_compact_local_budget && name.starts_with(MCP_PREFIX))
-        })
+        .filter(|s| flm_chat::turn_prompt::contains_tool_name_token(prompt_lower, s.name.as_str()))
         .cloned()
         .collect();
+    let mcp_specs: Vec<flm_agent::ToolSpec> = specs
+        .iter()
+        .filter(|s| s.name.as_str().starts_with(MCP_TOOL_NAME_PREFIX))
+        .cloned()
+        .collect();
+    let mut explicit_matches = prompt_named.clone();
+    for spec in mcp_specs {
+        if !explicit_matches
+            .iter()
+            .any(|existing| existing.name == spec.name)
+        {
+            explicit_matches.push(spec);
+        }
+    }
     let selected =
         flm_chat::turn_prompt::keyword_select_tools(std::slice::from_ref(&user_msg), specs);
+    let effective_limit = max_active_tools.max(prompt_named.len());
     if !explicit_matches.is_empty() || !selected.is_empty() {
-        let discover_spec = (!use_compact_local_budget)
-            .then(|| {
-                specs
-                    .iter()
-                    .find(|s| s.name.as_str() == TOOL_DISCOVER)
-                    .cloned()
-            })
-            .flatten();
+        let discover_spec = specs
+            .iter()
+            .find(|s| s.name.as_str() == TOOL_DISCOVER)
+            .cloned();
         let mut merged = explicit_matches;
         for spec in selected {
             if !merged.iter().any(|existing| existing.name == spec.name) {
@@ -323,7 +352,7 @@ fn narrow_local_headless_tools(
             }
         }
         if let Some(disc) = discover_spec
-            && merged.len() < max_active_tools
+            && merged.len() < effective_limit
             && !merged.iter().any(|existing| existing.name == disc.name)
         {
             merged.push(disc);
@@ -332,7 +361,7 @@ fn narrow_local_headless_tools(
     } else if !use_compact_local_budget {
         return;
     }
-    specs.truncate(max_active_tools);
+    specs.truncate(effective_limit);
     flm_chat::turn_prompt::canonicalize_tool_specs_for_prefix_cache(specs);
 }
 
@@ -416,9 +445,122 @@ pub async fn run_headless_agent_with_backend(
     .await
 }
 
-fn assemble_headless_agent_profile(
+async fn connect_and_register_headless_mcp(
+    assembled: &mut flm_agent::AssembledAgent,
+    cfg: &flm_config::FlmConfig,
+    store_dir: &Path,
+    workdir: &Path,
+    yolo: bool,
+) {
+    let extracted_mgr = match assembled.mcp_manager.write() {
+        Ok(mut guard) => Some(std::mem::take(&mut *guard)),
+        Err(err) => {
+            tracing::warn!(error = %err, "MCP manager lock poisoned in headless CLI agent");
+            None
+        }
+    };
+    let Some(mgr) = extracted_mgr else {
+        return;
+    };
+    let store_consent = store_dir.join(flm_agent::mcp::MCP_CONSENT_FILENAME);
+    mgr.set_consent_file_path(&store_consent);
+    let workdir_consent = workdir.join(flm_agent::mcp::MCP_CONSENT_FILENAME);
+    if workdir_consent != store_consent
+        && let Err(err) = mgr.load_consent_file(&workdir_consent)
+    {
+        tracing::warn!(
+            path = %workdir_consent.display(),
+            error = %err,
+            "Failed merging workspace mcp_consent.json in headless CLI agent"
+        );
+    }
+    let statuses = mgr.connect_configured_servers().await;
+    let connected_count = statuses
+        .iter()
+        .filter(|st| st.state == flm_agent::mcp::McpServerState::Connected)
+        .count();
+    tracing::debug!(
+        total_servers = statuses.len(),
+        connected_count,
+        "Connected configured MCP servers for headless CLI agent"
+    );
+    match mgr.register_into_tool_registry(&mut assembled.registry) {
+        Ok(registered) => {
+            if !registered.is_empty() {
+                if yolo || !cfg.tools.allowed_tools.is_empty() {
+                    let consents = mgr.consent_store();
+                    for cname in &registered {
+                        let explicitly_allowed = yolo
+                            || cfg
+                                .tools
+                                .allowed_tools
+                                .iter()
+                                .any(|a| a.trim() == cname.as_str());
+                        if explicitly_allowed
+                            && let Some(tool) =
+                                assembled.registry.get(&flm_agent::ToolName::new(cname))
+                            && let Some(mcp_tool) = tool.as_any().and_then(|any| {
+                                any.downcast_ref::<flm_agent::mcp::McpRegisteredTool>()
+                            })
+                            && consents.lookup(cname, mcp_tool.server_id()).is_none()
+                        {
+                            consents.grant_session_only(
+                                cname.clone(),
+                                flm_agent::skills::ConsentRecord {
+                                    hash: mcp_tool.expected_sha256_hex().to_owned(),
+                                    timestamp: 0,
+                                },
+                            );
+                        }
+                    }
+                }
+                let populated_batch = Arc::new(flm_agent::tools::BatchTool::new(Arc::new(
+                    assembled.registry.clone(),
+                )));
+                if let Err(err) = assembled.registry.register_or_replace(populated_batch) {
+                    tracing::warn!(error = %err, "Failed refreshing BatchTool after MCP registration");
+                }
+                assembled.registry.apply_flm_config(cfg);
+                assembled.registry.sync_python_tool();
+            }
+        }
+        Err(err) => {
+            tracing::warn!("Failed registering MCP tools in headless CLI agent: {err}");
+        }
+    }
+    match assembled.mcp_manager.write() {
+        Ok(mut guard) => *guard = mgr,
+        Err(err) => {
+            tracing::warn!(error = %err, "MCP manager lock poisoned restoring connected MCP manager");
+        }
+    }
+}
+
+async fn shutdown_headless_mcp_transports(
+    mcp_manager: &Arc<RwLock<flm_agent::mcp::McpClientManager>>,
+) {
+    let transports = match mcp_manager.read() {
+        Ok(mgr) => mgr.take_transports(),
+        Err(err) => {
+            tracing::warn!(error = %err, "MCP manager lock poisoned during headless shutdown");
+            Vec::new()
+        }
+    };
+    for transport in transports {
+        if let Err(err) = transport.shutdown().await {
+            tracing::warn!(
+                server_id = transport.server_id(),
+                error = %err,
+                "MCP transport shutdown failed on headless CLI agent exit"
+            );
+        }
+    }
+}
+
+async fn assemble_headless_agent_profile(
     args: &AgentArgs<'_>,
     workdir: &Path,
+    store_dir: &Path,
     backend: &Arc<dyn flm_agent::InferenceBackend>,
 ) -> Result<(flm_config::FlmConfig, flm_agent::AssembledAgent)> {
     let (_resolved_workdir, loaded) = resolve_cli_workdir_and_config(Some(workdir), None)?;
@@ -457,16 +599,7 @@ fn assemble_headless_agent_profile(
             }
         }
     }
-    match assembled.mcp_manager.read() {
-        Ok(mgr) => {
-            if let Err(err) = mgr.register_into_tool_registry(&mut assembled.registry) {
-                tracing::warn!("Failed registering MCP tools in headless CLI agent: {err}");
-            }
-        }
-        Err(err) => {
-            tracing::warn!(error = %err, "MCP manager lock poisoned in headless CLI agent");
-        }
-    }
+    connect_and_register_headless_mcp(&mut assembled, &cfg, store_dir, workdir, args.yolo).await;
     assembled
         .registry
         .register_bookmark_tools(flm_agent::bookmarks::BookmarkStore::new());
@@ -542,6 +675,52 @@ fn build_headless_context_planner(
     flm_agent::context::ContextPlanner::new(budget_config, Arc::new(token_counter))
 }
 
+/// Default inactivity timeout (10 minutes) for local headless agent turns (`--timeout <SECS>`).
+pub const DEFAULT_LOCAL_AGENT_INACTIVITY_TIMEOUT_SECS: u64 = 600;
+/// Sentinel multi-year duration representing an unbounded timeout when `--timeout 0` is passed.
+const UNBOUNDED_AGENT_TIMEOUT_SECS: u64 = 365 * 24 * 3600;
+
+const fn resolve_headless_agent_timeout(
+    timeout_secs: Option<u64>,
+    is_real_local: bool,
+) -> (std::time::Duration, flm_agent::agent_loop::AgentTimeoutMode) {
+    let mode = if is_real_local {
+        flm_agent::agent_loop::AgentTimeoutMode::Inactivity
+    } else {
+        flm_agent::agent_loop::AgentTimeoutMode::WallClock
+    };
+    let duration = match timeout_secs {
+        Some(0) => std::time::Duration::from_secs(UNBOUNDED_AGENT_TIMEOUT_SECS),
+        Some(secs) => std::time::Duration::from_secs(secs),
+        None if is_real_local => {
+            std::time::Duration::from_secs(DEFAULT_LOCAL_AGENT_INACTIVITY_TIMEOUT_SECS)
+        }
+        None => flm_agent::agent_loop::DEFAULT_WALL_CLOCK_TIMEOUT,
+    };
+    (duration, mode)
+}
+
+fn format_agent_timeout_breakdown(
+    stats: &flm_agent::agent_loop::AgentStats,
+    timeout_mode: flm_agent::agent_loop::AgentTimeoutMode,
+    timeout_limit: std::time::Duration,
+) -> String {
+    let mode_label = match timeout_mode {
+        flm_agent::agent_loop::AgentTimeoutMode::Inactivity => "inactivity",
+        flm_agent::agent_loop::AgentTimeoutMode::WallClock => "wall_clock",
+    };
+    format!(
+        "agent stopped: execution timed out ({mode_label} limit={:.1}s; turns={}, tokens={}, tool_calls={}, total_elapsed={:.1}s, generation_elapsed={:.1}s, tool_elapsed={:.1}s)",
+        timeout_limit.as_secs_f64(),
+        stats.steps,
+        stats.tokens_consumed,
+        stats.tool_calls,
+        stats.wall_clock_duration.as_secs_f64(),
+        stats.generation_duration.as_secs_f64(),
+        stats.tool_execution_duration.as_secs_f64(),
+    )
+}
+
 fn build_configured_headless_agent_loop(
     args: &AgentArgs<'_>,
     cfg: &flm_config::FlmConfig,
@@ -592,13 +771,11 @@ fn build_configured_headless_agent_loop(
         has_explicit_small_ctx,
         backend_max_ctx,
     });
+    let (timeout_duration, timeout_mode) =
+        resolve_headless_agent_timeout(args.timeout_secs, is_real_local);
     let budgets = flm_agent::agent_loop::AgentBudgets {
         max_steps: args.max_turns.unwrap_or(DEFAULT_HEADLESS_MAX_TURNS),
-        wall_clock_timeout: if is_real_local {
-            std::time::Duration::from_mins(10)
-        } else {
-            flm_agent::agent_loop::DEFAULT_WALL_CLOCK_TIMEOUT
-        },
+        wall_clock_timeout: timeout_duration,
         ..Default::default()
     };
     let context_planner = build_headless_context_planner(args, backend, backend_max_ctx);
@@ -611,10 +788,19 @@ fn build_configured_headless_agent_loop(
             Arc::new(flm_agent::agent_loop::AutoDenier)
         };
 
+    let idle_timeout = if is_real_local || args.timeout_secs.is_some() {
+        timeout_duration
+    } else {
+        flm_agent::agent_loop::DEFAULT_STREAM_IDLE_TIMEOUT
+    };
+    let effective_reasoning_budget = args.reasoning_budget.or(cfg.sampling.reasoning_budget);
     let mut agent_loop = flm_agent::agent_loop::AgentLoop::new(assembled.registry.clone())
         .with_mode(cfg.execution.default_mode)
         .with_conversation_id(loop_conv_id)
         .with_budgets(budgets)
+        .with_timeout_mode(timeout_mode)
+        .with_stream_idle_timeout(idle_timeout)
+        .with_reasoning_budget(effective_reasoning_budget)
         .with_headless_approval_provider(approver)
         .with_context_planner(context_planner);
     if let Some(specs) = compact_tool_specs {
@@ -730,12 +916,12 @@ pub async fn run_headless_agent_with_backend_and_resume(
     })?;
 
     let project_ctx = crate::project_context::discover_project_context(&workdir);
-    let (cfg, assembled) = assemble_headless_agent_profile(args, &workdir, &backend)?;
+    let (store_dir, _temp_guard) = resolve_store_dir(args.ephemeral);
+    let (cfg, assembled) =
+        assemble_headless_agent_profile(args, &workdir, &store_dir, &backend).await?;
     let _timer_driver = flm_agent::TimerWheelDriver::spawn(
         assembled.registry.execution_context().timer_wheel.clone(),
     );
-
-    let (store_dir, _temp_guard) = resolve_store_dir(args.ephemeral);
     let (resumed_conv_id, mut initial_messages) = if args.ephemeral {
         (None, Vec::new())
     } else {
@@ -783,6 +969,8 @@ pub async fn run_headless_agent_with_backend_and_resume(
         crate::out_println!("{header}");
     }
 
+    let timeout_mode = agent_loop.timeout_mode();
+    let timeout_limit = agent_loop.budgets().wall_clock_timeout;
     let outcome = agent_loop
         .run_with_events(backend.as_ref(), initial_messages, |event| {
             handle_headless_agent_event(
@@ -813,13 +1001,25 @@ pub async fn run_headless_agent_with_backend_and_resume(
         }
     }
 
+    shutdown_headless_mcp_transports(&assembled.mcp_manager).await;
+
     finalize_headless_report(
         outcome,
         jsonl_lines,
         assembled.mcp_manager,
         file_ledger,
         args.jsonl,
+        HeadlessTimeoutContext {
+            mode: timeout_mode,
+            limit: timeout_limit,
+        },
     )
+}
+
+#[derive(Debug, Clone, Copy)]
+struct HeadlessTimeoutContext {
+    mode: flm_agent::agent_loop::AgentTimeoutMode,
+    limit: std::time::Duration,
 }
 
 fn finalize_headless_report(
@@ -828,6 +1028,7 @@ fn finalize_headless_report(
     mcp_manager: Arc<RwLock<flm_agent::mcp::McpClientManager>>,
     file_ledger: Option<Arc<flm_agent::tools::fs::ledger::FileAccessLedger>>,
     jsonl: bool,
+    timeout_ctx: HeadlessTimeoutContext,
 ) -> Result<HeadlessAgentReport> {
     if !jsonl {
         crate::out_println!();
@@ -858,7 +1059,7 @@ fn finalize_headless_report(
             )))
         }
         flm_agent::agent_loop::FinishReason::Timeout => Err(flm_common::Error::Compute(
-            "agent stopped: execution timed out".to_owned(),
+            format_agent_timeout_breakdown(&outcome.stats, timeout_ctx.mode, timeout_ctx.limit),
         )),
         flm_agent::agent_loop::FinishReason::Cancelled => Err(flm_common::Error::Compute(
             "agent execution cancelled".to_owned(),

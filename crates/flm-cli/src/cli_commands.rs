@@ -660,6 +660,9 @@ pub(crate) enum Commands {
         /// Optional reasoning token budget limit for thinking channels.
         #[arg(long)]
         reasoning_budget: Option<usize>,
+        /// Inactivity timeout in seconds for headless agent turns (`0` = unbounded; default: 600s for local models).
+        #[arg(long = "timeout", value_name = "SECS")]
+        timeout_secs: Option<u64>,
     },
     // Track L116.D.1
     /// Manage unified model catalogue remote endpoints and active 7-tier assignments (`flm models add-remote`, `flm models set-tier`).

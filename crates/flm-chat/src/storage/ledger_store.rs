@@ -596,9 +596,32 @@ impl DurableLedgerStore for RedbDurableLedgerStore {
                     .map_err(|e| format!("insert async_task: {e}"))?;
             }
 
+            let scripts_tbl = txn
+                .open_table(TABLE_SCHEDULED_SCRIPTS)
+                .map_err(|e| format!("open scheduled_scripts: {e}"))?;
             let mut timers_tbl = txn
                 .open_table(TABLE_SCHEDULED_TIMERS)
                 .map_err(|e| format!("open scheduled_timers: {e}"))?;
+            let mut stale_timer_keys = Vec::new();
+            for entry in timers_tbl
+                .iter()
+                .map_err(|e| format!("iter scheduled_timers: {e}"))?
+            {
+                let (k, _) = entry.map_err(|e| format!("read scheduled_timer key: {e}"))?;
+                let key = k.value();
+                let owned_by_script_scheduler = scripts_tbl
+                    .get(key)
+                    .map_err(|e| format!("lookup scheduled_script key: {e}"))?
+                    .is_some();
+                if !owned_by_script_scheduler && !snapshot.scheduled_timers.contains_key(key) {
+                    stale_timer_keys.push(key.to_owned());
+                }
+            }
+            for old_key in stale_timer_keys {
+                timers_tbl
+                    .remove(old_key.as_str())
+                    .map_err(|e| format!("remove stale scheduled_timer: {e}"))?;
+            }
             for (timer_id, timer) in &snapshot.scheduled_timers {
                 let encoded = self
                     .codec

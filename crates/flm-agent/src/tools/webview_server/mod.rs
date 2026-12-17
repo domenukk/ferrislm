@@ -357,104 +357,86 @@ pub fn handle_workspace_http_connection_with_handler(
 }
 
 /// Transpiles a TypeScript (`.ts`, `.tsx`, `.mts`) source string to browser ES-module JavaScript
-/// using `web_modules::typescript` (`oxc`), rewriting relative `.ts` import extensions to `.js`.
+/// using `oxc`, rewriting relative `.ts` import extensions to `.js`.
 ///
 /// # Errors
 ///
 /// Returns an error description if TypeScript parsing, semantic analysis, or transformation fails.
 pub fn transpile_typescript_source(source: &str, filename_hint: &Path) -> Result<String, String> {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let mut opts = web_modules::typescript::TranspileOptions::default();
-        opts.rewrite_import_extensions = true;
-        web_modules::typescript::compile_str_with(source, filename_hint, &opts)
-            .map_err(|e| e.to_string())
+    let allocator = oxc_allocator::Allocator::default();
+    let source_type = oxc_span::SourceType::from_path(filename_hint).map_err(|e| {
+        format!(
+            "Unsupported TypeScript source path {}: {e}",
+            filename_hint.display()
+        )
+    })?;
+    let parsed = oxc_parser::Parser::new(&allocator, source, source_type).parse();
+    if !parsed.diagnostics.is_empty() {
+        let msg = parsed
+            .diagnostics
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("; ");
+        return Err(format!(
+            "TypeScript parse error in {}: {msg}",
+            filename_hint.display()
+        ));
     }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let allocator = oxc_allocator::Allocator::default();
-        let source_type = oxc_span::SourceType::from_path(filename_hint).map_err(|e| {
-            format!(
-                "Unsupported TypeScript source path {}: {e}",
-                filename_hint.display()
-            )
-        })?;
-        let parsed = oxc_parser::Parser::new(&allocator, source, source_type).parse();
-        if !parsed.diagnostics.is_empty() {
-            let msg = parsed
-                .diagnostics
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join("; ");
-            return Err(format!(
-                "TypeScript parse error in {}: {msg}",
-                filename_hint.display()
-            ));
-        }
-        let mut program = parsed.program;
-        let semantic = oxc_semantic::SemanticBuilder::new()
-            .with_enum_eval(true)
-            .build(&program);
-        if !semantic.diagnostics.is_empty() {
-            let msg = semantic
-                .diagnostics
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join("; ");
-            return Err(format!(
-                "TypeScript semantic error in {}: {msg}",
-                filename_hint.display()
-            ));
-        }
-        let scoping = semantic.semantic.into_scoping();
-        let mut oxc_options = oxc_transformer::TransformOptions::default();
-        oxc_options.decorator.legacy = true;
-        oxc_options
-            .typescript
-            .remove_class_fields_without_initializer = true;
-        oxc_options.assumptions.set_public_class_fields = true;
-        oxc_options.typescript.rewrite_import_extensions =
-            Some(oxc_transformer::RewriteExtensionsMode::Rewrite);
-        let transformed =
-            oxc_transformer::Transformer::new(&allocator, filename_hint, &oxc_options)
-                .build_with_scoping(scoping, &mut program);
-        if !transformed.diagnostics.is_empty() {
-            let msg = transformed
-                .diagnostics
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join("; ");
-            return Err(format!(
-                "TypeScript transform error in {}: {msg}",
-                filename_hint.display()
-            ));
-        }
-        Ok(oxc_codegen::Codegen::new().build(&program).code)
+    let mut program = parsed.program;
+    let semantic = oxc_semantic::SemanticBuilder::new()
+        .with_enum_eval(true)
+        .build(&program);
+    if !semantic.diagnostics.is_empty() {
+        let msg = semantic
+            .diagnostics
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("; ");
+        return Err(format!(
+            "TypeScript semantic error in {}: {msg}",
+            filename_hint.display()
+        ));
     }
+    let scoping = semantic.semantic.into_scoping();
+    let mut oxc_options = oxc_transformer::TransformOptions::default();
+    oxc_options.decorator.legacy = true;
+    oxc_options
+        .typescript
+        .remove_class_fields_without_initializer = true;
+    oxc_options.assumptions.set_public_class_fields = true;
+    oxc_options.typescript.rewrite_import_extensions =
+        Some(oxc_transformer::RewriteExtensionsMode::Rewrite);
+    let transformed = oxc_transformer::Transformer::new(&allocator, filename_hint, &oxc_options)
+        .build_with_scoping(scoping, &mut program);
+    if !transformed.diagnostics.is_empty() {
+        let msg = transformed
+            .diagnostics
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("; ");
+        return Err(format!(
+            "TypeScript transform error in {}: {msg}",
+            filename_hint.display()
+        ));
+    }
+    Ok(oxc_codegen::Codegen::new().build(&program).code)
 }
 
-/// Compiles an SCSS stylesheet string to compressed CSS using `web_modules::scss` (`grass`),
+/// Compiles an SCSS stylesheet string to compressed CSS using `grass`,
 /// confining `@use`/`@import` probes to `load_paths`.
 ///
 /// # Errors
 ///
 /// Returns an error description if SCSS compilation fails or an import escapes `load_paths`.
 pub fn compile_scss_source(source: &str, load_paths: &[&Path]) -> Result<String, String> {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        web_modules::scss::compile_str(source, load_paths).map_err(|e| e.to_string())
+    let mut opts = grass::Options::default().style(grass::OutputStyle::Compressed);
+    for path in load_paths {
+        opts = opts.load_path(path);
     }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let mut opts = grass::Options::default().style(grass::OutputStyle::Compressed);
-        for path in load_paths {
-            opts = opts.load_path(path);
-        }
-        grass::from_string(source.to_owned(), &opts).map_err(|e| format!("scss: {e}"))
-    }
+    grass::from_string(source.to_owned(), &opts).map_err(|e| format!("scss: {e}"))
 }
 
 const MAX_WEBVIEW_SOURCE_BYTES: u64 = 8 * 1024 * 1024;
@@ -471,30 +453,22 @@ fn read_webview_text_bounded(path: &Path) -> Result<String, String> {
     std::fs::read_to_string(path).map_err(|e| e.to_string())
 }
 
-/// Compiles a `.scss` file on disk to compressed CSS using `web_modules::scss::compile_file`,
+/// Compiles a `.scss` file on disk to compressed CSS using `grass`,
 /// sandboxing `@use`/`@import` probes to `workspace_root` and the file's directory.
 ///
 /// # Errors
 ///
 /// Returns an error description if SCSS compilation fails, exceeds size limits, or an import escapes the sandbox.
 pub fn compile_scss_file_sandboxed(path: &Path, workspace_root: &Path) -> Result<String, String> {
-    let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
-    if meta.len() > MAX_WEBVIEW_SOURCE_BYTES {
-        return Err(format!(
-            "SCSS file '{}' ({} bytes) exceeds maximum allowed size ({MAX_WEBVIEW_SOURCE_BYTES} bytes)",
-            path.display(),
-            meta.len()
-        ));
-    }
-    #[cfg(not(target_arch = "wasm32"))]
+    let raw = read_webview_text_bounded(path)?;
+    let mut load_paths = vec![workspace_root];
+    if let Some(parent) = path.parent()
+        && parent != workspace_root
+        && parent.starts_with(workspace_root)
     {
-        web_modules::scss::compile_file(path, &[workspace_root]).map_err(|e| e.to_string())
+        load_paths.insert(0, parent);
     }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let raw = read_webview_text_bounded(path)?;
-        compile_scss_source(&raw, &[workspace_root])
-    }
+    compile_scss_source(&raw, &load_paths)
 }
 
 fn strip_markdown_html_fence(raw: &str) -> &str {

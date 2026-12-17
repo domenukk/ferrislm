@@ -163,20 +163,17 @@ struct ScriptedGenerationHandle {
 
 impl GenerationHandle for ScriptedGenerationHandle {
     fn next_event(&mut self) -> NextEventFuture<'_> {
-        let delay = self.delay;
-        let event = if self.cursor < self.events.len() {
-            let ev = self.events.get(self.cursor).cloned();
-            self.cursor = self.cursor.saturating_add(1);
-            ev
-        } else {
-            None
-        };
-
         Box::pin(async move {
-            if delay > Duration::ZERO {
-                tokio::time::sleep(delay).await;
+            if self.delay > Duration::ZERO {
+                tokio::time::sleep(self.delay).await;
             }
-            event
+            if self.cursor < self.events.len() {
+                let ev = self.events.get(self.cursor).cloned();
+                self.cursor = self.cursor.saturating_add(1);
+                ev
+            } else {
+                None
+            }
         })
     }
 

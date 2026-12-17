@@ -193,6 +193,23 @@ class TestPackWebExternalOutDir(unittest.TestCase):
             self.assertNotIn(pw.DYNAMIC_BASE_HREF_SNIPPET, app_html)
             self.assertTrue((out_dir / ".nojekyll").is_file())
 
+    def test_web_worker_build_enables_flm_web_media_codecs(self) -> None:
+        import tomllib
+
+        repo_root = Path(__file__).resolve().parents[2]
+        web_manifest = tomllib.loads((repo_root / "crates" / "flm-web" / "Cargo.toml").read_text(encoding="utf-8"))
+        features = web_manifest["features"]
+        self.assertIn("media", features["default"])
+        for expected in ("flm-engine/media", "flm-model/media", "flm-ops/media", "flm-tokenizer/media"):
+            self.assertIn(expected, features["media"])
+
+        worker_script = (repo_root / "scripts" / "build_web_worker.py").read_text(encoding="utf-8")
+        self.assertGreaterEqual(
+            worker_script.count('"wgpu,media"'),
+            2,
+            "build_web_worker.py must enable wgpu,media in both wasm-pack and cargo build paths",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

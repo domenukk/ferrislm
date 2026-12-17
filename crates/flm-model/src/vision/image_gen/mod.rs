@@ -12,13 +12,18 @@ pub mod safetensors;
 pub mod vq_decoder;
 
 #[cfg(test)]
+#[cfg(feature = "media")]
 mod tests;
 
+#[cfg(feature = "media")]
 use std::io::Cursor;
 
 use flm_common::{Error, Result};
+use flm_ops::image::DecodedImageRgb8;
+#[cfg(feature = "media")]
 use image::{
     ExtendedColorType, ImageEncoder, ImageReader, Limits, RgbImage, codecs::png::PngEncoder,
+    imageops::FilterType,
 };
 
 /// Maximum decoded image width permitted before rejecting potential decompression bombs (`4096`).
@@ -44,9 +49,24 @@ pub use vq_decoder::{
     format_discrete_image_tokens, parse_discrete_image_tokens, strip_discrete_image_token_spans,
 };
 
+#[cfg(feature = "media")]
 const PIXEL_HALF: f32 = 0.5;
+#[cfg(feature = "media")]
 const U8_SCALE_F32: f32 = 255.0;
+#[cfg(feature = "media")]
 const ROUND_MAGIC_F32: f32 = 12_582_912.0;
+#[cfg(not(feature = "media"))]
+const ERR_VISION_MEDIA_FEATURE_REQUIRED: &str =
+    "image decoding, resizing, and PNG encoding require flm-model `media` feature";
+
+/// Strongly-typed image resampling filter for bounded RGB8 vision preprocessing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResizeFilter {
+    /// Bilinear / triangle resampling filter.
+    Triangle,
+    /// Cubic Catmull-Rom resampling filter.
+    CatmullRom,
+}
 
 /// Strongly-typed request passed to [`ImageGeneratorBackend::generate_image`].
 #[derive(Debug, Clone, PartialEq)]
@@ -118,6 +138,7 @@ pub trait ImageGeneratorBackend: Send + Sync + std::fmt::Debug {
     fn edit_image(&self, request: &ImageEditRequest) -> Result<GeneratedImage>;
 }
 
+#[cfg(feature = "media")]
 #[inline]
 fn f32_signed_unit_to_u8(val: f32) -> u8 {
     if !val.is_finite() {
@@ -135,7 +156,8 @@ fn f32_signed_unit_to_u8(val: f32) -> u8 {
 ///
 /// # Errors
 /// Returns [`Error::InvalidShape`] if `rgb_f32.len() != width * height * 3`, or [`Error::Config`]
-/// if PNG encoding fails.
+/// if PNG encoding fails or the `media` feature is disabled.
+#[cfg(feature = "media")]
 pub fn encode_rgb_f32_to_png(rgb_f32: &[f32], width: u32, height: u32) -> Result<Vec<u8>> {
     let w = usize::try_from(width)
         .map_err(|err| Error::InvalidShape(format!("PNG width overflow: {err}")))?;
@@ -157,14 +179,23 @@ pub fn encode_rgb_f32_to_png(rgb_f32: &[f32], width: u32, height: u32) -> Result
     Ok(png_bytes)
 }
 
-/// Decode image container bytes (`PNG`/`JPEG`/`WebP`/`GIF`/`BMP`) into an [`RgbImage`] with strict bounds.
-///
-/// Enforces maximum dimension (`<= 4096x4096`) and allocation (`<= 64 MiB`) limits prior to pixel
-/// buffer allocation to prevent decompression-bomb OOMs.
+/// Fail-loud stub when `flm-model` is compiled without `feature = "media"`.
 ///
 /// # Errors
-/// Returns [`Error::Config`] if the buffer is empty, unrecognized, corrupt, or exceeds decode limits.
-pub fn decode_rgb8_bounded(image_bytes: &[u8]) -> Result<RgbImage> {
+/// Always returns [`Error::Config`].
+#[cfg(not(feature = "media"))]
+pub fn encode_rgb_f32_to_png(_rgb_f32: &[f32], _width: u32, _height: u32) -> Result<Vec<u8>> {
+    Err(Error::Config(ERR_VISION_MEDIA_FEATURE_REQUIRED.to_owned()))
+}
+
+/// Decode image container bytes (`PNG`/`JPEG`/`WebP`/`GIF`/`BMP`) into a [`DecodedImageRgb8`] with
+/// strict decompression-bomb bounds (`<= 4096x4096`, `<= 64 MiB`).
+///
+/// # Errors
+/// Returns [`Error::Config`] if the buffer is empty, unrecognized, corrupt, exceeds decode limits,
+/// or the `media` feature is disabled.
+#[cfg(feature = "media")]
+pub fn decode_rgb8_bounded(image_bytes: &[u8]) -> Result<DecodedImageRgb8> {
     if image_bytes.is_empty() {
         return Err(Error::Config("Image payload must not be empty".to_owned()));
     }
@@ -180,5 +211,82 @@ pub fn decode_rgb8_bounded(image_bytes: &[u8]) -> Result<RgbImage> {
     let dyn_img = reader
         .decode()
         .map_err(|err| Error::Config(format!("Bounded image decode rejected payload: {err}")))?;
-    Ok(dyn_img.to_rgb8())
+    let rgb = dyn_img.to_rgb8();
+    let (width, height) = rgb.dimensions();
+    Ok(DecodedImageRgb8 {
+        width,
+        height,
+        data: rgb.into_raw(),
+    })
+}
+
+/// Fail-loud stub when `flm-model` is compiled without `feature = "media"`.
+///
+/// # Errors
+/// Always returns [`Error::Config`].
+#[cfg(not(feature = "media"))]
+pub fn decode_rgb8_bounded(_image_bytes: &[u8]) -> Result<DecodedImageRgb8> {
+    Err(Error::Config(ERR_VISION_MEDIA_FEATURE_REQUIRED.to_owned()))
+}
+
+/// Resize a packed RGB8 byte slice (`src_w x src_h x 3`) to `(dst_w, dst_h)` using `filter`.
+///
+/// # Errors
+/// Returns [`Error::InvalidShape`] if dimensions or buffer length mismatch, or [`Error::Config`]
+/// if `feature = "media"` is disabled.
+#[cfg(feature = "media")]
+pub fn resize_rgb8_slice(
+    rgb: &[u8],
+    src_w: u32,
+    src_h: u32,
+    dst_w: u32,
+    dst_h: u32,
+    filter: ResizeFilter,
+) -> Result<Vec<u8>> {
+    let img = RgbImage::from_raw(src_w, src_h, rgb.to_vec()).ok_or_else(|| {
+        Error::InvalidShape("Failed to construct RgbImage for vision resize".to_owned())
+    })?;
+    let filter_type = match filter {
+        ResizeFilter::Triangle => FilterType::Triangle,
+        ResizeFilter::CatmullRom => FilterType::CatmullRom,
+    };
+    Ok(image::imageops::resize(&img, dst_w, dst_h, filter_type).into_raw())
+}
+
+/// Fail-loud stub when `flm-model` is compiled without `feature = "media"`.
+///
+/// # Errors
+/// Always returns [`Error::Config`].
+#[cfg(not(feature = "media"))]
+pub fn resize_rgb8_slice(
+    _rgb: &[u8],
+    _src_w: u32,
+    _src_h: u32,
+    _dst_w: u32,
+    _dst_h: u32,
+    _filter: ResizeFilter,
+) -> Result<Vec<u8>> {
+    Err(Error::Config(ERR_VISION_MEDIA_FEATURE_REQUIRED.to_owned()))
+}
+
+/// Resize a [`DecodedImageRgb8`] to `(dst_w, dst_h)` using `filter`, returning it unchanged when
+/// dimensions already match.
+///
+/// # Errors
+/// Returns [`Error`] if resizing fails or `feature = "media"` is disabled.
+pub fn resize_rgb8_bounded(
+    src: DecodedImageRgb8,
+    dst_w: u32,
+    dst_h: u32,
+    filter: ResizeFilter,
+) -> Result<DecodedImageRgb8> {
+    if src.width == dst_w && src.height == dst_h {
+        return Ok(src);
+    }
+    let data = resize_rgb8_slice(&src.data, src.width, src.height, dst_w, dst_h, filter)?;
+    Ok(DecodedImageRgb8 {
+        width: dst_w,
+        height: dst_h,
+        data,
+    })
 }

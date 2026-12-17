@@ -13,6 +13,12 @@ Chunked prefill, autoregressive decode, GPU runtime caching, constrained grammar
 - **Speculative Verification (`speculative`)**: Single-submission batched `M = k + 1` GPU draft verification (`SpeculativeVerifyWorkspace::verify_draft_tokens_m_plus_1`, `SpeculativeCascadeDrafter`, `PromptLookupDrafter`, `FLMNGRM1` static n-gram caches, and neural MTP drafters), plus distributed layer-range pipeline execution (`device`).
 - **Session State, Constrained Sampling & Verification (`state`, `sampling`, `grammar`, `constrained`, `verify`)**: Copy-on-write forkable `SessionState` with `DeviceAnchorRing` rollback anchors and live `LoRA` overlay rebinding (`rebind_gpu_weights_if_needed`), pre-allocated `SamplingWorkspace`, pushdown `GbnfAutomaton` and JSON Schema masks (`LazyTriggerSpec`), and layer-by-layer `LayerVerifier` parity checks.
 
+## Feature Flags
+
+- `vulkan` _(enabled by default)_: Native Vulkan decode/prefill and secondary command-buffer replay (`flm-model/vulkan`, `flm-ops/vulkan`, `gpu-compute/vulkan`).
+- `wgpu` _(enabled by default)_: WebGPU / `wgpu` compute forwarding (`flm-model/wgpu`, `flm-ops/wgpu`, `gpu-compute/wgpu`).
+- `media` _(enabled by default)_: Multimodal image/video/audio decoding (`flm-model/media`, `flm-ops/media`, `flm-tokenizer/media`).
+
 ## Getting Started
 
 ```rust

@@ -132,8 +132,10 @@ pub struct ChatAppInner {
     /// Last observed `RedbTrajectoryStore::store_generation` for automatic cross-process (`Flutter <-> CLI`) sync (`L95.F.1`).
     pub last_seen_store_generation: std::sync::atomic::AtomicU64,
     /// Shared multi-session lifecycle, prefix cache and tiering registry (`L83.B.5`).
+    #[cfg(feature = "local-inference")]
     pub session_registry: Arc<std::sync::Mutex<flm_runtime::SessionRegistry>>,
     /// Shared yield handler for automatic parent session demotion (`L83.B.5`).
+    #[cfg(feature = "local-inference")]
     pub yield_handler: Arc<flm_runtime::SessionRegistryYieldHandler>,
     /// Background speculative prefill manager while typing in composer (`L153.H.4`).
     pub speculative_prefill: Arc<crate::speculative_prefill::SpeculativePrefillManager>,
@@ -421,12 +423,14 @@ impl ChatAppInner {
             .as_ref()
             .or(tree.forked_from_conversation_id.as_ref())
             .map(ToString::to_string);
-        self.execution_context.history_index.clear();
-        for t in &turns {
-            self.execution_context
-                .history_index
-                .add_turn(t.role.as_str(), &t.content);
-        }
+        self.execution_context
+            .history_index
+            .replace_trajectory_turns(
+                tree.conversation_id.to_string(),
+                turns
+                    .iter()
+                    .map(|t| (t.role.as_str().into(), t.content.clone(), t.timestamp_ms)),
+            );
         self.execution_context.mailbox_hub.register_trajectory(
             flm_agent::mailbox::IntrospectedTrajectoryRecord {
                 trajectory_id: tree.conversation_id.to_string(),
@@ -586,18 +590,21 @@ impl ChatApp {
     }
 
     /// Accesses the multi-session lifecycle, prefix cache, and tiering registry (`L83.B.5`).
+    #[cfg(feature = "local-inference")]
     #[must_use]
     pub fn session_registry(&self) -> &Arc<std::sync::Mutex<flm_runtime::SessionRegistry>> {
         &self.inner.session_registry
     }
 
     /// Accesses the shared session registry yield handler (`L83.B.5`).
+    #[cfg(feature = "local-inference")]
     #[must_use]
     pub fn yield_handler(&self) -> &Arc<flm_runtime::SessionRegistryYieldHandler> {
         &self.inner.yield_handler
     }
 
     /// Attaches an explicit yield handler to this chat application's supervisor (`L83.B.5`).
+    #[cfg(feature = "local-inference")]
     #[must_use]
     pub fn with_yield_handler(
         self,
@@ -1183,6 +1190,7 @@ mod app_open;
 
 mod app_tail;
 pub mod secret_vault;
+mod send_routing;
 pub mod tier_sync;
 
 pub use app_tail::SessionInteractionMode;

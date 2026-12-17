@@ -395,12 +395,13 @@ pub fn probe_workspace_status(pwd: &Path) -> WorkspaceStatusDto {
 }
 
 fn discover_installed_models(models_dir: &Path) -> Vec<String> {
-    let effective_dir = if models_dir == Path::new(DEFAULT_MODELS_DIR_STR) && !models_dir.exists() {
-        std::env::var_os("FLM_MODELS_DIR").map_or_else(|| models_dir.to_path_buf(), PathBuf::from)
-    } else {
-        models_dir.to_path_buf()
-    };
-    super::models_cmd::discover_installed_local_models_in(&effective_dir)
+    if models_dir == Path::new(DEFAULT_MODELS_DIR_STR) {
+        return super::models_cmd::discover_installed_local_models()
+            .into_iter()
+            .map(|m| m.name)
+            .collect();
+    }
+    super::models_cmd::discover_installed_local_models_in(models_dir)
         .into_iter()
         .map(|m| m.name)
         .collect()

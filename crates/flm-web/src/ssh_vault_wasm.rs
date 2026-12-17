@@ -620,10 +620,7 @@ mod tests {
             b"[package]\nname = \"ferrisLM\"\nversion = \"0.1.0\"\n".to_vec(),
         );
         vault
-            .register_virtual_ssh_repository(
-                "git@github.com:domenukk/ferrislm.git",
-                seeded_files,
-            )
+            .register_virtual_ssh_repository("git@github.com:domenukk/ferrislm.git", seeded_files)
             .expect("seed virtual ssh repo");
 
         let clone_resp: SshVaultCloneSuccessResponse = serde_json::from_str(&dispatch_ssh_vault_json(
@@ -655,9 +652,8 @@ mod tests {
         .expect("valid JSON");
         assert!(push_resp.ok);
 
-        let parsed_remote =
-            flm_vcs::SshGitRemoteUrl::parse("git@github.com:domenukk/ferrislm.git")
-                .expect("parse ssh remote");
+        let parsed_remote = flm_vcs::SshGitRemoteUrl::parse("git@github.com:domenukk/ferrislm.git")
+            .expect("parse ssh remote");
         let (_meta, remote_files) = vault
             .broker_ssh_clone(&parsed_remote)
             .expect("broker_ssh_clone after push");

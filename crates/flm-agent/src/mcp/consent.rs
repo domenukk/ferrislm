@@ -412,6 +412,19 @@ impl ConsentStore {
         }
     }
 
+    /// Records `consent` under `key` in memory only for the current process/session without
+    /// modifying any backing `mcp_consent.json` file on disk.
+    pub fn grant_session_only(&self, key: impl Into<String>, consent: ConsentRecord) {
+        self.inner
+            .write()
+            .unwrap_or_else(|poisoned| {
+                tracing::warn!(error = %poisoned, "mcp consent write lock poisoned; recovering");
+                poisoned.into_inner()
+            })
+            .records
+            .insert(key.into(), consent);
+    }
+
     /// Looks up the effective consent for a tool.
     ///
     /// The backing file (re-read so out-of-band edits are honoured) takes precedence over

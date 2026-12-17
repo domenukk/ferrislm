@@ -1,6 +1,6 @@
 [package]
 name = "flm-serve"
-version = "0.2.3"
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -21,8 +21,7 @@ flm-config.workspace = true
 flm-common.workspace = true
 flm-get.workspace = true
 flm-safetensors.workspace = true
-flm-tokenizer.workspace = true
-image.workspace = true
+flm-tokenizer = { workspace = true, default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
@@ -38,11 +37,22 @@ ruzstd.workspace = true
 xxhash-rust.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-flm-agent = { workspace = true, features = ["desktop-tools"] }
-flm-chat.workspace = true
-flm-engine.workspace = true
-flm-model.workspace = true
-flm-runtime.workspace = true
+flate2 = { workspace = true, features = ["zlib-rs"] }
+flm-agent = { workspace = true, default-features = false, features = [
+  "desktop-tools-core",
+] }
+flm-chat = { workspace = true, default-features = false, features = [
+  "local-inference",
+] }
+flm-engine = { workspace = true, default-features = false, features = [
+  "vulkan",
+  "wgpu",
+] }
+flm-model = { workspace = true, default-features = false, features = [
+  "vulkan",
+  "wgpu",
+] }
+flm-runtime = { workspace = true, default-features = false }
 tokio = { workspace = true, features = [
   "net",
   "rt-multi-thread",
@@ -91,13 +101,28 @@ reqwest = { workspace = true, optional = true, features = ["stream"] }
 flm-serve = { path = ".", features = ["client"] }
 flm-testkit = { path = "../flm-testkit", features = ["serve"] }
 flm-ops = { path = "../flm-ops", default-features = false }
+image.workspace = true
 tempfile.workspace = true
 tokio-tungstenite.workspace = true
 tracing-subscriber.workspace = true
 
 [features]
-default = ["client"]
+default = ["client", "media", "js-engine", "train"]
 client = ["dep:reqwest"]
+media = [
+  "flm-tokenizer/media",
+  "flm-model/media",
+  "flm-engine/media",
+  "flm-runtime/media",
+  "flm-chat/media",
+]
+js-engine = [
+  "flm-agent/tool-webview",
+  "flm-agent/dom-js",
+  "flm-runtime/js-engine",
+  "flm-chat/js-engine",
+]
+train = ["flm-chat/train"]
 
 [lints]
 workspace = true

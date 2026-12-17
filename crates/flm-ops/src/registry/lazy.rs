@@ -90,6 +90,7 @@ impl ComputeDevice for ShaderNormalizingDevice {
     fn caps(&self) -> &gpu_compute::DeviceCaps {
         self.0.caps()
     }
+    #[cfg(any(feature = "vulkan", feature = "wgpu", feature = "spirv"))]
     fn target_dialect(&self) -> wgsl_tmpl::TargetDialect {
         self.0.target_dialect()
     }

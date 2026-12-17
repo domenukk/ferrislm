@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show PlatformInt64Util;
 
 import '../../features/composer/models/line_review_comment.dart';
 import '../../features/mcp/mcp_models.dart';
@@ -93,6 +95,9 @@ class WebGpuWorkerBackendService
       StreamController<StatsFrame>.broadcast();
   final StreamController<LogRecord> _logController =
       StreamController<LogRecord>.broadcast();
+  final StreamController<WebTrajectoryWakeupTurn> _trajectoryWakeupController =
+      StreamController<WebTrajectoryWakeupTurn>.broadcast();
+  final Set<String> _opfsWakeupQueueIds = <String>{};
 
   StreamSubscription<Map<String, dynamic>>? _responseSubscription;
   late final WebGpuGlobalEventDispatcher _globalDispatcher;
@@ -248,7 +253,8 @@ class WebGpuWorkerBackendService
         rpcTimeout: chatStoreRpcTimeout,
         browserStorage: legacyBrowserStorage ?? browserStorage,
         browserStorageKey: legacyBrowserStorageKey,
-        onMigrationWarning: onChatStoreWarning);
+        onMigrationWarning: onChatStoreWarning,
+        onHydratedQueuedTurns: _hydratePersistedQueuedTurnsImpl);
     _chatOrchestrator = WebGpuWorkerChatOrchestrator(transport: this.transport);
     _workspaceStorage = WebGpuWorkspaceStorage(transport: this.transport);
     _capabilityGate = WebGpuCapabilityGate(
@@ -298,6 +304,7 @@ class WebGpuWorkerBackendService
   Future<void> probeCapabilities() => _capabilityGate.sendProbe();
 
   void _handleGlobalWorkerEvent(Map<String, dynamic> msg) {
+    if (_handleTrajectoryWakeupEventImpl(msg)) return;
     if (_convStore.handleWorkerEvent(msg)) return;
     if (WebGpuWorkerStoreCodec.isControlOverlayMessage(msg)) return;
     _globalDispatcher.handleEvent(msg);
@@ -1050,6 +1057,10 @@ class WebGpuWorkerBackendService
   Stream<StatsFrame> getStatsStream() => _statsController.stream;
   @override
   Stream<LogRecord> getLogStream() => _logController.stream;
+
+  /// Broadcast stream of cross-trajectory wakeup turns enqueued into OPFS by background scripts.
+  Stream<WebTrajectoryWakeupTurn> get trajectoryWakeups =>
+      _trajectoryWakeupController.stream;
   @override
   Future<List<ConversationSearchResult>> searchConversations(String query,
           {int limit = 50}) =>
@@ -1065,8 +1076,10 @@ class WebGpuWorkerBackendService
 
   @override
   Future<QueuedMessageItem?> removeQueuedMessage(
-          String conv, String qId) async =>
-      _queueManager.removeQueuedMessage(conv, qId);
+      String conv, String qId) async {
+    _consumeOpfsQueuedTurnIfTrackedImpl(conv, qId);
+    return _queueManager.removeQueuedMessage(conv, qId);
+  }
 
   @override
   Future<bool> reorderQueue(String conv, int fromIndex, int toIndex) async =>
@@ -1088,16 +1101,8 @@ class WebGpuWorkerBackendService
 
   @override
   Stream<TurnEvent> interruptAndSendNow(String conv, String queueId,
-      {String? currentTurn}) async* {
-    final QueuedMessageItem? removed = await removeQueuedMessage(conv, queueId);
-    if (removed == null) {
-      yield const TurnFailed(TurnFailureMessages.queuedMessageMissing);
-      return;
-    }
-    final String? stopTarget = currentTurn ?? _convActiveTurns[conv];
-    if (stopTarget != null && stopTarget.isNotEmpty) await stop(stopTarget);
-    yield* send(conv, _typedInput(removed.promptText));
-  }
+          {String? currentTurn}) =>
+      _interruptAndSendNowImpl(conv, queueId, currentTurn: currentTurn);
 
   @override
   Stream<TurnEvent> startRun(RunSpec spec, UserInput input) =>
@@ -1113,14 +1118,7 @@ class WebGpuWorkerBackendService
   Future<void> stopRun(String runId) => _runHelper.stopRun(runId,
       onStopTurn: (String? turnId) => stop(turnId ?? ''));
   @override
-  Future<List<RunSnapshot>> getRuns() async {
-    final List<RunSnapshot> local = _runHelper.getRunsSnapshot();
-    if (!kIsWeb) {
-      return local;
-    }
-    return WebGpuWorkerHubClient.mergeWorkerSubagentRuns(
-        localRuns: local, executeToolCall: _executeToolCall);
-  }
+  Future<List<RunSnapshot>> getRuns() => _getRunsImpl();
 
   @override
   Future<SwarmActivitySummary> getSwarmActivitySummary() async {
@@ -1166,17 +1164,7 @@ class WebGpuWorkerBackendService
           {String? serverId, int? limit}) async =>
       _runHelper.getMcpTrafficLogs(serverId: serverId, limit: limit);
 
-  void dispose() {
-    if (_convStore.usesOpfsWorkerStore) {
-      unawaited(flushConversationStore().whenComplete(_convStore.dispose));
-    } else {
-      _convStore.dispose();
-    }
-    _responseSubscription?.cancel();
-    _capabilityGate.releaseProbeWaiters();
-    _statsController.close();
-    _logController.close();
-  }
+  void dispose() => _disposeImpl();
 
   void reloadWorkspaceFromStorage() =>
       _workspaceStorage.reloadFromBrowserStorage();

@@ -29,8 +29,9 @@ pub use sampling::{
 };
 use serde::Serialize;
 use streaming::{
-    MultiDevicePlacementRun, run_multi_device_placement_loop, run_multimodal_plan_generation,
-    stream_speculative_or_constrained_run,
+    MultiDevicePlacementRun, RunFinishReason, RunStreamOutcome, SingleDeviceStreamRun,
+    build_run_reasoning_governor, run_multi_device_placement_loop, run_multimodal_plan_generation,
+    split_run_thinking_and_text, stream_speculative_or_constrained_run,
 };
 
 use crate::backend::BackendKind;
@@ -109,6 +110,8 @@ pub struct RunArgs<'a> {
     pub thinking: bool,
     /// Force reasoning/thinking mode off.
     pub no_thinking: bool,
+    /// Optional explicit reasoning token budget before force-closing `</think>`.
+    pub reasoning_budget: Option<usize>,
     /// Execution backend to use for compute.
     pub backend: BackendKind,
     /// Disable speculative lookahead prerouter.
@@ -148,6 +151,7 @@ impl<'a> RunArgs<'a> {
             greedy: false,
             thinking: false,
             no_thinking: false,
+            reasoning_budget: None,
             backend: BackendKind::Cpu,
             no_prerouter: false,
             slots: None,
@@ -435,7 +439,12 @@ fn load_run_grammar_constraint(
 struct RunGenerationJsonOutput<'a> {
     model: String,
     prompt: &'a str,
-    text: &'a str,
+    thinking: Option<String>,
+    text: String,
+    finish_reason: RunFinishReason,
+    truncated_in_thinking: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_budget: Option<usize>,
     max_tokens: usize,
     greedy: bool,
     execution_plan: &'a str,
@@ -449,22 +458,24 @@ fn emit_run_generation_output(
     resolved_model_dir: &Path,
     args: &RunArgs<'_>,
     plan_banner: &str,
-    text: &str,
-    acceptance_count: u64,
-    device_hops: usize,
+    outcome: RunStreamOutcome,
 ) {
     if crate::output::is_json() {
         let payload = RunGenerationJsonOutput {
             model: resolved_model_dir.display().to_string(),
             prompt: args.prompt,
-            text: text.trim(),
+            thinking: outcome.thinking,
+            text: outcome.text,
+            finish_reason: outcome.finish_reason,
+            truncated_in_thinking: outcome.truncated_in_thinking,
+            reasoning_budget: args.reasoning_budget,
             max_tokens: args.max_tokens,
             greedy: args.greedy,
             execution_plan: plan_banner,
             context_len: crate::backend::last_load_context_len(),
-            acceptance_count,
-            draft_accepted_tokens: acceptance_count,
-            device_hops,
+            acceptance_count: outcome.acceptance_count,
+            draft_accepted_tokens: outcome.acceptance_count,
+            device_hops: outcome.device_hops,
         };
         crate::out_json!(&payload);
     } else {
@@ -548,12 +559,17 @@ fn run_generation_inner(
     )?;
     let prompt_to_run = rendered.prompt.as_deref().unwrap_or(args.prompt);
     let is_harmony = rendered.style == Some(flm_tokenizer::ChatTemplateStyle::Harmony);
-    let opened_think_in_prompt = rendered
-        .prompt
-        .as_deref()
-        .is_some_and(|p| p.ends_with("<think>\n") || p.ends_with("\n<think>"));
-    if !is_harmony && (args.thinking || opened_think_in_prompt) && rendered.prompt.is_some() {
-        crate::out_print!("<think>\n");
+    let opened_think_pair = if is_harmony {
+        None
+    } else {
+        flm_engine::think_pair_opened_by_prompt_tail(prompt_to_run)
+    };
+    if !is_harmony
+        && let Some(pair_idx) = opened_think_pair
+        && let Some(pair) = flm_engine::THINK_MARKER_PAIRS.get(pair_idx)
+        && rendered.prompt.is_some()
+    {
+        crate::out_print!("{}\n", pair.open);
         io::stdout().flush()?;
     }
 
@@ -572,25 +588,21 @@ fn run_generation_inner(
             args.prompt,
             &attachments,
         )?;
-        let (text, acceptance_count, device_hops) = run_multimodal_plan_generation(
+        let outcome = run_multimodal_plan_generation(
             &engine,
             args,
             &prompt_plan,
             &sampling_options,
             constraint.as_ref(),
             rendered.style,
+            opened_think_pair,
         )?;
-        emit_run_generation_output(
-            &resolved_model_dir,
-            args,
-            &plan_banner,
-            &text,
-            acceptance_count,
-            device_hops,
-        );
+        emit_run_generation_output(&resolved_model_dir, args, &plan_banner, outcome);
         return Ok(());
     }
     let prompt_tokens = engine.tokenizer.encode(prompt_to_run, true)?;
+    let governor =
+        build_run_reasoning_governor(args, engine.tokenizer.as_ref(), &prompt_tokens, is_harmony);
     let spec_options = flm_engine::SpeculativeOptions {
         cfg_override: Some(&cfg),
         max_tokens: Some(args.max_tokens),
@@ -602,6 +614,7 @@ fn run_generation_inner(
         &config.engine.placement,
     )?;
     let maybe_spec_gen = if constraint.is_none()
+        && governor.is_none()
         && !prompt_tokens.is_empty()
         && placement_plan.split_mode == flm_engine::device::SplitMode::None
     {
@@ -617,8 +630,7 @@ fn run_generation_inner(
         None
     };
 
-    let (text, acceptance_count, device_hops) = if placement_plan.split_mode
-        != flm_engine::device::SplitMode::None
+    let outcome = if placement_plan.split_mode != flm_engine::device::SplitMode::None
         && config.engine.placement.devices.len() > 1
     {
         run_multi_device_placement_loop(&MultiDevicePlacementRun {
@@ -630,26 +642,34 @@ fn run_generation_inner(
             sampling_options: &sampling_options,
             constraint: constraint.as_ref(),
             style: rendered.style,
+            governor,
+            opened_think_pair,
         })?
     } else {
-        stream_speculative_or_constrained_run(
-            &engine,
+        stream_speculative_or_constrained_run(SingleDeviceStreamRun {
+            engine: &engine,
             args,
             prompt_to_run,
-            &cfg,
+            cfg: &cfg,
             constraint,
             maybe_spec_gen,
-            rendered.style,
-        )?
+            style: rendered.style,
+            governor,
+            opened_think_pair,
+        })?
     };
 
-    emit_run_generation_output(
-        &resolved_model_dir,
-        args,
-        &plan_banner,
-        &text,
-        acceptance_count,
-        device_hops,
-    );
+    emit_run_generation_output(&resolved_model_dir, args, &plan_banner, outcome);
     Ok(())
+}
+
+/// Pure helper splitting raw generated text into `(thinking, visible_text, truncated_in_thinking)`
+/// for `flm run --json` testing and inspection.
+#[must_use]
+pub fn split_run_output_channels(
+    raw_generated: &str,
+    opened_think_pair: Option<usize>,
+) -> (Option<String>, String, bool) {
+    let split = split_run_thinking_and_text(raw_generated, opened_think_pair);
+    (split.thinking, split.text, split.truncated_in_thinking)
 }

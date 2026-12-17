@@ -12,10 +12,7 @@ fn take_python_call_network_tainted(tool: &dyn crate::tool::Tool, call_id: &Tool
 }
 
 const fn is_untrusted_provenance(provenance: &Provenance) -> bool {
-    matches!(
-        provenance,
-        Provenance::Network { .. } | Provenance::UntrustedMcp { .. }
-    )
+    provenance.is_untrusted_external()
 }
 
 fn escalate_error_or_cancel_provenance(
@@ -392,7 +389,7 @@ pub(super) fn finalize_succeeded_output(
     };
     let mut effective_provenance = replayed.unwrap_or(provenance);
 
-    if effective_provenance.is_untrusted_network()
+    if effective_provenance.is_untrusted_external()
         && let Some(saved_path) = val
             .get(FIELD_SAVED_PATH)
             .or_else(|| val.get(FIELD_SAVED_TO_FILE))
@@ -459,8 +456,8 @@ pub(super) fn finalize_succeeded_output(
     } else {
         has_injection_delimiters(&formatted_output)
     };
-    if raw_has_delimiters || effective_provenance.is_untrusted_network() {
-        if raw_has_delimiters && !effective_provenance.is_untrusted_network() {
+    if raw_has_delimiters || effective_provenance.is_untrusted_external() {
+        if raw_has_delimiters && !effective_provenance.is_untrusted_external() {
             effective_provenance = Provenance::Network {
                 url: INJECTION_DETECTED_PROVENANCE_URL.to_owned(),
             };
@@ -773,10 +770,13 @@ impl crate::provenance::TurnTaint {
                 };
                 self.record_network_access(recorded);
             }
-            Provenance::UntrustedMcp { server_name } => {
+            Provenance::UntrustedMcp { server_name } | Provenance::McpStdio { server_name } => {
                 self.record_untrusted_mcp_output(format!("{source}:{server_name}"));
             }
-            Provenance::Local | Provenance::ModelGenerated => {
+            Provenance::McpHttp { server_name, url } => {
+                self.record_untrusted_mcp_output(format!("{source}:{server_name}:{url}"));
+            }
+            Provenance::Local | Provenance::ModelGenerated | Provenance::Unregistered { .. } => {
                 self.record_network_access(source.to_owned());
             }
         }

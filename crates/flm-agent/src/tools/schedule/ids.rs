@@ -154,6 +154,18 @@ impl CompactId {
         }
         Self { bytes, len }
     }
+    /// Parses the lowercase hex suffix after `prefix` into a `u64` sequence counter when valid.
+    #[must_use]
+    pub fn seq_u64(&self, prefix: &'static str) -> Option<u64> {
+        let suffix = self.as_str().strip_prefix(prefix)?;
+        match u64::from_str_radix(suffix, 16) {
+            Ok(val) => Some(val),
+            Err(err) => {
+                tracing::trace!(raw = self.as_str(), error = %err, "CompactId suffix did not parse as u64 hex");
+                None
+            }
+        }
+    }
     /// Returns the borrowed UTF-8 string slice with zero heap allocation.
     #[must_use]
     pub fn as_str(&self) -> &str {
@@ -204,6 +216,11 @@ macro_rules! define_compact_handle {
             #[must_use]
             pub fn random_hex16() -> Self {
                 Self(CompactId::random_hex16($prefix))
+            }
+            /// Parses the hex sequence suffix of this handle when it fits in `u64`.
+            #[must_use]
+            pub fn seq_u64(&self) -> Option<u64> {
+                self.0.seq_u64($prefix)
             }
             /// Borrows the canonical string representation without allocation.
             #[must_use]

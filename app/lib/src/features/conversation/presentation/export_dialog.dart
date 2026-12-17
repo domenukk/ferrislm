@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:file_picker/file_picker.dart' show FilePicker;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +11,7 @@ import '../../../core/constants/string_constants.dart';
 import '../../../core/constants/theme_constants.dart';
 import '../../../core/markdown/flm_markdown_view.dart';
 import '../../../core/notifications/modal_gate.dart';
+import '../../../core/services/native_file_dialog_service.dart';
 import '../../../rust/api/mirror/models.dart';
 import '../../chat/providers/chat_provider.dart';
 import '../../layout/providers/desktop_layout_provider.dart';
@@ -25,9 +25,9 @@ typedef ExportLoader = Future<Uint8List?> Function(ExportFormat format);
 /// Persists export bytes under a suggested file name.
 typedef ExportSaver = Future<void> Function(String fileName, Uint8List bytes);
 
-/// Default [ExportSaver]: native save dialog / share sheet via `file_picker`.
+/// Default [ExportSaver]: native save dialog / browser download via [NativeFileDialogService].
 Future<void> saveExportWithFilePicker(String fileName, Uint8List bytes) async {
-  await FilePicker.saveFile(fileName: fileName, bytes: bytes);
+  await NativeFileDialogService.saveFile(fileName: fileName, bytes: bytes);
 }
 
 /// Export dialog. Rust is the single source of the exported bytes: the preview,

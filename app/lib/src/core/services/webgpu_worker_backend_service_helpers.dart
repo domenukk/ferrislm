@@ -11,6 +11,73 @@ const String _kWildcardTool = '*';
 const String _kHfBaseUrlQueryParam = 'hf_base_url';
 const String _kHfBaseUrlOriginAlias = 'origin';
 
+/// Canonical wire keys for browser cross-trajectory wakeup broadcasts and OPFS queue drains.
+enum WebTrajectoryWakeupWireKey {
+  eventType('trajectory_wakeup_enqueued'),
+  typeField('type'),
+  enqueuedTurns('enqueued_turns'),
+  isLeader('is_leader'),
+  queueId('id'),
+  conversationId('conversation_id'),
+  promptText('text'),
+  queuedAtMs('queued_at_ms'),
+  dequeueTurnOp('chat_store_dequeue_turn');
+
+  const WebTrajectoryWakeupWireKey(this.wireName);
+
+  final String wireName;
+}
+
+/// Strongly-typed wakeup turn enqueued into OPFS by a background scheduled script or subagent.
+class WebTrajectoryWakeupTurn {
+  final String queueId;
+  final String conversationId;
+  final String promptText;
+  final int queuedAtMs;
+  final bool isLeader;
+
+  const WebTrajectoryWakeupTurn({
+    required this.queueId,
+    required this.conversationId,
+    required this.promptText,
+    required this.queuedAtMs,
+    required this.isLeader,
+  });
+
+  static WebTrajectoryWakeupTurn? tryFromWire(
+    Object? raw, {
+    required bool isLeader,
+  }) {
+    if (raw is! Map) return null;
+    final String queueId =
+        (raw[WebTrajectoryWakeupWireKey.queueId.wireName] ?? '')
+            .toString()
+            .trim();
+    final String conversationId =
+        (raw[WebTrajectoryWakeupWireKey.conversationId.wireName] ?? '')
+            .toString()
+            .trim();
+    final String promptText =
+        (raw[WebTrajectoryWakeupWireKey.promptText.wireName] ?? '').toString();
+    if (queueId.isEmpty || conversationId.isEmpty || promptText.isEmpty) {
+      return null;
+    }
+    final Object? rawTs = raw[WebTrajectoryWakeupWireKey.queuedAtMs.wireName];
+    final int queuedAtMs = rawTs is int
+        ? rawTs
+        : (rawTs is num
+            ? rawTs.toInt()
+            : DateTime.now().millisecondsSinceEpoch);
+    return WebTrajectoryWakeupTurn(
+      queueId: queueId,
+      conversationId: conversationId,
+      promptText: promptText,
+      queuedAtMs: queuedAtMs,
+      isLeader: isLeader,
+    );
+  }
+}
+
 /// Download cancellation/deletion, live Hub discovery, ephemeral `/btw`, and
 /// slash-command delegation helpers for [WebGpuWorkerBackendService].
 extension _WebGpuWorkerBackendServiceHelpersExt on WebGpuWorkerBackendService {
@@ -644,5 +711,116 @@ extension _WebGpuWorkerBackendServiceHelpersExt on WebGpuWorkerBackendService {
         generateEphemeralBtw: _generateEphemeralBtwImpl);
     if (opfs) await flushConversationStore();
     return outcome;
+  }
+
+  bool _handleTrajectoryWakeupEventImpl(Map<String, dynamic> msg) {
+    if (msg[WebTrajectoryWakeupWireKey.typeField.wireName] !=
+        WebTrajectoryWakeupWireKey.eventType.wireName) {
+      return false;
+    }
+    final Object? rawTurns =
+        msg[WebTrajectoryWakeupWireKey.enqueuedTurns.wireName];
+    if (rawTurns is! List) return true;
+    final bool isLeader =
+        msg[WebTrajectoryWakeupWireKey.isLeader.wireName] != false;
+    for (final Object? entry in rawTurns) {
+      final WebTrajectoryWakeupTurn? parsed =
+          WebTrajectoryWakeupTurn.tryFromWire(entry, isLeader: isLeader);
+      if (parsed == null) continue;
+      final TurnQueueController existing =
+          _queueManager.getQueue(parsed.conversationId);
+      final bool alreadyQueued = existing.items.any(
+        (QueuedMessageItem item) => item.queueId == parsed.queueId,
+      );
+      if (!alreadyQueued) {
+        _queueManager.queueMessage(
+          parsed.conversationId,
+          QueuedMessageItem(
+            queueId: parsed.queueId,
+            promptText: parsed.promptText,
+            attachmentIds: const <String>[],
+            kind: const QueueItemKind.nextTurn(),
+            createdAtMs: PlatformInt64Util.from(parsed.queuedAtMs),
+          ),
+        );
+      }
+      _opfsWakeupQueueIds.add(parsed.queueId);
+      if (!_trajectoryWakeupController.isClosed) {
+        _trajectoryWakeupController.add(parsed);
+      }
+    }
+    return true;
+  }
+
+  void _hydratePersistedQueuedTurnsImpl(
+    String convId,
+    List<QueuedMessageItem> items,
+  ) {
+    final TurnQueueController existing = _queueManager.getQueue(convId);
+    for (final QueuedMessageItem item in items) {
+      final bool alreadyQueued = existing.items.any(
+        (QueuedMessageItem q) => q.queueId == item.queueId,
+      );
+      if (!alreadyQueued) {
+        _queueManager.queueMessage(convId, item);
+      }
+      _opfsWakeupQueueIds.add(item.queueId);
+    }
+  }
+
+  void _consumeOpfsQueuedTurnIfTrackedImpl(String convId, String queueId) {
+    if (!_opfsWakeupQueueIds.remove(queueId)) return;
+    if (!_convStore.usesOpfsWorkerStore) return;
+    unawaited(
+      transport.sendRequestJson(<String, dynamic>{
+        WebTrajectoryWakeupWireKey.typeField.wireName:
+            WebTrajectoryWakeupWireKey.dequeueTurnOp.wireName,
+        _kWireRequestIdKey: ++_requestCounter,
+        WebTrajectoryWakeupWireKey.conversationId.wireName: convId,
+      }).then<void>(
+        (void _) {},
+        onError: (Object err, StackTrace st) {
+          debugPrint(
+            '[WebGpuWorkerBackendService] Failed draining OPFS wakeup turn for $convId: $err\n$st',
+          );
+        },
+      ),
+    );
+  }
+
+  Stream<TurnEvent> _interruptAndSendNowImpl(
+    String conv,
+    String queueId, {
+    String? currentTurn,
+  }) async* {
+    final QueuedMessageItem? removed = await removeQueuedMessage(conv, queueId);
+    if (removed == null) {
+      yield const TurnFailed(TurnFailureMessages.queuedMessageMissing);
+      return;
+    }
+    final String? stopTarget = currentTurn ?? _convActiveTurns[conv];
+    if (stopTarget != null && stopTarget.isNotEmpty) await stop(stopTarget);
+    yield* send(
+        conv, WebGpuWorkerBackendService._typedInput(removed.promptText));
+  }
+
+  Future<List<RunSnapshot>> _getRunsImpl() async {
+    final List<RunSnapshot> local = _runHelper.getRunsSnapshot();
+    if (!kIsWeb) return local;
+    return WebGpuWorkerHubClient.mergeWorkerSubagentRuns(
+        localRuns: local, executeToolCall: _executeToolCall);
+  }
+
+  void _disposeImpl() {
+    if (_convStore.usesOpfsWorkerStore) {
+      unawaited(flushConversationStore().whenComplete(_convStore.dispose));
+    } else {
+      _convStore.dispose();
+    }
+    _responseSubscription?.cancel();
+    _capabilityGate.releaseProbeWaiters();
+    _statsController.close();
+    _logController.close();
+    _trajectoryWakeupController.close();
   }
 }

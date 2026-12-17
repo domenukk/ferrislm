@@ -188,6 +188,17 @@ impl AgentBudgets {
     }
 }
 
+/// Timeout semantics applied to [`AgentBudgets::wall_clock_timeout`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentTimeoutMode {
+    /// Hard cap on total elapsed wall-clock time from turn start.
+    #[default]
+    WallClock,
+    /// Cap on inactivity time since the last streamed token event or tool completion.
+    Inactivity,
+}
+
 /// Execution telemetry and statistics for an agent turn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct AgentStats {
@@ -202,6 +213,12 @@ pub struct AgentStats {
     /// Number of prefix tokens reused or cached during the turn.
     #[serde(default)]
     pub cached_prefix_tokens: usize,
+    /// Total time spent waiting on model inference / token streaming across all steps.
+    #[serde(default)]
+    pub generation_duration: Duration,
+    /// Total time spent executing tool calls across all steps.
+    #[serde(default)]
+    pub tool_execution_duration: Duration,
 }
 
 /// Final outcome of executing an agent loop turn.

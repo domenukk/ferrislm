@@ -14,6 +14,8 @@ import '../../../core/services/tts_service.dart';
 import '../../../core/services/turn_control_and_handoff_ffi_bridge.dart';
 import '../../../core/services/turn_event.dart';
 import '../../../core/services/web_screen_wake_lock.dart';
+import '../../../core/services/webgpu_worker_backend_service.dart'
+    show WebGpuWorkerBackendService, WebTrajectoryWakeupTurn;
 import '../../../rust/api/mirror/models.dart';
 import '../../composer/domain/composer_inline_tokenizer.dart';
 import '../../composer/models/attachment_item.dart';
@@ -101,6 +103,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
           })>>{};
   final Set<String> _pausedLocalQueueConvs = <String>{};
   ProviderSubscription<SettingsState>? _autoresumeSubscription;
+  StreamSubscription<WebTrajectoryWakeupTurn>? _webWakeupSubscription;
   late final bool _isAndroidPlatform;
   late final AndroidForegroundServiceManager? _androidForegroundService;
   bool _androidTurnServiceRunning = false;
@@ -146,6 +149,30 @@ class ChatNotifier extends StateNotifier<ChatState> {
       _androidForegroundService =
           _isAndroidPlatform ? AndroidForegroundServiceManager() : null;
     }
+    final BackendService backend = _backend;
+    if (backend is WebGpuWorkerBackendService) {
+      _webWakeupSubscription =
+          backend.trajectoryWakeups.listen(_handleWebTrajectoryWakeup);
+    }
+  }
+
+  void _handleWebTrajectoryWakeup(WebTrajectoryWakeupTurn wakeup) {
+    if (_isDisposing || !mounted) return;
+    final Ref? ref = _ref;
+    if (ref == null) return;
+    unawaited(
+      ref
+          .read(turnQueueProvider.notifier)
+          .loadQueue(wakeup.conversationId, forceActive: false)
+          .then((_) {
+        if (_isDisposing || !mounted || !wakeup.isLeader) return;
+        if (!isConversationActivelyStreaming(wakeup.conversationId)) {
+          unawaited(
+            drainQueuedTurnsIfModelReady(targetConvId: wakeup.conversationId),
+          );
+        }
+      }),
+    );
   }
 
   @override
@@ -162,6 +189,8 @@ class ChatNotifier extends StateNotifier<ChatState> {
     }
     _autoresumeSubscription?.close();
     _autoresumeSubscription = null;
+    _webWakeupSubscription?.cancel();
+    _webWakeupSubscription = null;
     for (final sub in _turnSubscriptions.values) {
       sub.cancel();
     }

@@ -15,13 +15,14 @@ use flm_agent::{
     Message, SteerMode, TokenCount, TokenEvent, Tool as _,
     tools::{FsSandbox, MemoryValue, PythonTool, PythonToolArgs, PythonToolResult},
 };
-use flm_common::tiers::{
-    ActiveTierRoster, ModelTierSlot, RecommendedThinkingMode, TurnRoutingDirective,
-};
+use flm_common::tiers::ModelTierSlot;
+#[cfg(feature = "local-inference")]
+use flm_common::tiers::{ActiveTierRoster, RecommendedThinkingMode, TurnRoutingDirective};
 pub(super) use flm_config::{
     HeartbeatAction, HeartbeatConfig, HeartbeatStage0Mode, HeartbeatStage0Output,
     HeartbeatTickOutcome, InboxMessage, InboxPriority,
 };
+#[cfg(feature = "local-inference")]
 use flm_runtime::tier_scheduler::{SchedulerRuntimeSnapshot, SmartTierScheduler};
 
 use super::{SCHEDULED_SCRIPTS_OWNER_RUN_ID, ScriptScheduler};
@@ -34,13 +35,16 @@ pub(super) const HEARTBEAT_INBOX_SUBJECT: &str = "heartbeat_wake";
 /// Hard token generation cap for Stage 0B `ModelTierSlot::Tiny` checklist triage (`64` tokens).
 pub(super) const HEARTBEAT_TINY_MAX_TOKENS: u32 = 64;
 
-#[cfg(target_os = "macos")]
+#[cfg(all(feature = "local-inference", target_os = "macos"))]
 const HEARTBEAT_PLATFORM_TINY_FALLBACK_ID: &str = flm_config::OS_MODEL_ID_APPLE_MACOS;
-#[cfg(target_os = "ios")]
+#[cfg(all(feature = "local-inference", target_os = "ios"))]
 const HEARTBEAT_PLATFORM_TINY_FALLBACK_ID: &str = flm_config::OS_MODEL_ID_APPLE_IOS;
-#[cfg(target_os = "android")]
+#[cfg(all(feature = "local-inference", target_os = "android"))]
 const HEARTBEAT_PLATFORM_TINY_FALLBACK_ID: &str = flm_config::OS_MODEL_ID_ANDROID_GEMINI_NANO;
-#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
+#[cfg(all(
+    feature = "local-inference",
+    not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+))]
 const HEARTBEAT_PLATFORM_TINY_FALLBACK_ID: &str = "tiny-checklist";
 /// Maximum `< 2 MiB` RAM ceiling enforced for Stage 0A `Monty` Python gatekeeper scripts (`2,097,152` bytes).
 pub(super) const HEARTBEAT_PYTHON_HEAP_CAP_BYTES: usize = 2 * 1024 * 1024;
@@ -243,40 +247,43 @@ pub(super) async fn run_stage0_tiny_checklist(
     tiny_backend: Option<&dyn InferenceBackend>,
 ) -> Result<HeartbeatStage0Output, ChatError> {
     let sanitized_checklist = flm_agent::sanitize_project_instructions(checklist_markdown);
-    let est_tokens = sanitized_checklist.len().div_euclid(4).max(1);
+    #[cfg(feature = "local-inference")]
+    {
+        let est_tokens = sanitized_checklist.len().div_euclid(4).max(1);
 
-    let tiny_model_id = tiny_backend
-        .map(InferenceBackend::model_id)
-        .filter(|id| !id.trim().is_empty())
-        .unwrap_or(HEARTBEAT_PLATFORM_TINY_FALLBACK_ID);
-    let roster = ActiveTierRoster {
-        tiny: Some(tiny_model_id.to_owned()),
-        ..ActiveTierRoster::default()
-    };
-    let snapshot = SchedulerRuntimeSnapshot {
-        roster,
-        smart_scheduler_enabled: true,
-        ..SchedulerRuntimeSnapshot::default()
-    };
-    let admission = SmartTierScheduler::plan_initial_admission(
-        &snapshot,
-        TurnRoutingDirective::PinTier {
-            tier: ModelTierSlot::Tiny,
-            thinking_override: Some(RecommendedThinkingMode::Off),
-        },
-        est_tokens,
-    )
-    .map_err(|reason| ChatError::InvalidArgument {
-        reason: format!("SmartTierScheduler Tiny admission failed: {reason}"),
-    })?;
+        let tiny_model_id = tiny_backend
+            .map(InferenceBackend::model_id)
+            .filter(|id| !id.trim().is_empty())
+            .unwrap_or(HEARTBEAT_PLATFORM_TINY_FALLBACK_ID);
+        let roster = ActiveTierRoster {
+            tiny: Some(tiny_model_id.to_owned()),
+            ..ActiveTierRoster::default()
+        };
+        let snapshot = SchedulerRuntimeSnapshot {
+            roster,
+            smart_scheduler_enabled: true,
+            ..SchedulerRuntimeSnapshot::default()
+        };
+        let admission = SmartTierScheduler::plan_initial_admission(
+            &snapshot,
+            TurnRoutingDirective::PinTier {
+                tier: ModelTierSlot::Tiny,
+                thinking_override: Some(RecommendedThinkingMode::Off),
+            },
+            est_tokens,
+        )
+        .map_err(|reason| ChatError::InvalidArgument {
+            reason: format!("SmartTierScheduler Tiny admission failed: {reason}"),
+        })?;
 
-    if admission.initial_tier != Some(ModelTierSlot::Tiny) {
-        return Err(ChatError::InvalidArgument {
-            reason: format!(
-                "expected ModelTierSlot::Tiny for Stage 0B checklist triage, got {:?}",
-                admission.initial_tier
-            ),
-        });
+        if admission.initial_tier != Some(ModelTierSlot::Tiny) {
+            return Err(ChatError::InvalidArgument {
+                reason: format!(
+                    "expected ModelTierSlot::Tiny for Stage 0B checklist triage, got {:?}",
+                    admission.initial_tier
+                ),
+            });
+        }
     }
 
     if let Some(backend) = tiny_backend {

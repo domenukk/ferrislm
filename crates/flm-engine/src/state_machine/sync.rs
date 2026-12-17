@@ -575,7 +575,7 @@ impl DecodeStateMachine<'_> {
             "routing wait fallback"
         );
         let lut_resolves_on_device = has_residency_lut && single_chunk_pool;
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "wgpu"))]
         if mailbox_support == gpu_compute::MailboxSupport::FenceFallback
             && self.profiler.is_none()
             && let (Some(masks_wgpu), Some(idx_wgpu)) = (

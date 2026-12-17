@@ -1,10 +1,10 @@
 import 'dart:io' show Directory, FileSystemException;
 
-import 'package:file_picker/file_picker.dart'
-    show FilePicker, LinuxOptions, WindowsOptions;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugPrint, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/services.dart' show MissingPluginException;
 
+import '../services/native_file_dialog_service.dart';
 import '../services/workspace_service.dart'
     show WorkspaceRootAccess, WorkspaceRootKind;
 import 'storage_access_bridge.dart' show PickedFolder;
@@ -62,12 +62,14 @@ final class FilePickerFolderPicker implements DesktopFolderPicker {
       );
     }
     try {
-      final Uri? picked = await FilePicker.pickDirectory(
+      return await NativeFileDialogService.pickDirectory(
         dialogTitle: desktopFolderPickerDialogTitle,
-        windowsOptions: const WindowsOptions(lockParentWindow: true),
-        linuxOptions: const LinuxOptions(lockParentWindow: true),
       );
-      return picked?.toFilePath();
+    } on MissingPluginException catch (err, stackTrace) {
+      debugPrint(
+        '[DesktopFolderPicker] pickDirectory unavailable: $err\n$stackTrace',
+      );
+      throw DesktopFolderPickerException(err.message ?? err.toString());
     } on UnimplementedError catch (err, stackTrace) {
       debugPrint(
         '[DesktopFolderPicker] getDirectoryPath unimplemented: $err\n$stackTrace',

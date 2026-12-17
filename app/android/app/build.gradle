@@ -146,6 +146,37 @@ def resolveAndroidNdkVersion(Properties localProps) {
     return "27.0.12077973"
 }
 
+def androidRustTargets = [
+    [
+        taskSuffix     : "Arm64",
+        abi            : "arm64-v8a",
+        rustTarget     : "aarch64-linux-android",
+        flutterPlatform: "android-arm64",
+    ],
+    [
+        taskSuffix     : "X86_64",
+        abi            : "x86_64",
+        rustTarget     : "x86_64-linux-android",
+        flutterPlatform: "android-x64",
+    ],
+]
+
+def requestedTargetPlatforms = project.hasProperty("target-platform")
+    ? project.property("target-platform").toString().tokenize(",").collect { it.trim() }.findAll { !it.isEmpty() }
+    : []
+def resolvedAndroidTargets = requestedTargetPlatforms.isEmpty()
+    ? androidRustTargets
+    : androidRustTargets.findAll { spec ->
+        requestedTargetPlatforms.any { req -> req == spec.flutterPlatform || req == spec.abi }
+    }
+if (resolvedAndroidTargets.isEmpty()) {
+    throw new GradleException(
+        "Unsupported Android target-platform='${requestedTargetPlatforms.join(',')}' " +
+        "(supported: ${androidRustTargets.collect { "${it.flutterPlatform}/${it.abi}" }.join(', ')})"
+    )
+}
+def resolvedAbiFilters = resolvedAndroidTargets.collect { it.abi }
+
 android {
     namespace = "com.ferrislm.app"
     compileSdk = 36
@@ -163,9 +194,16 @@ android {
         versionCode = resolvedVersionCode
         versionName = resolvedVersionName
 
-        // ABI arm64-v8a and x86_64 (for Cuttlefish AVD) per docs/design/application_surface.md §19.6
-        ndk {
-            abiFilters 'arm64-v8a', 'x86_64'
+        // ABI arm64-v8a and x86_64 (for Cuttlefish AVD) per docs/design/application_surface.md §19.6,
+        // narrowed to Flutter's requested `-Ptarget-platform` so single-ABI builds never package
+        // mismatched `jniLibs/<other-abi>/libflm_ffi.so` without matching `libflutter.so`/`libapp.so`.
+        // Note: Flutter's Gradle plugin pre-populates `abiFilters` with all platform ABIs during
+        // `apply()`, so we must `clear()` before `addAll(...)` unless `--split-per-abi` is active.
+        if (!(project.findProperty("split-per-abi")?.toString()?.toBoolean() ?: false)) {
+            ndk {
+                abiFilters.clear()
+                abiFilters.addAll(resolvedAbiFilters)
+            }
         }
 
         // 16 KiB page-size compliance linker arguments (Android 15+)
@@ -239,21 +277,6 @@ def resolvePythonCommand() {
     return isWindows ? "python" : "python3"
 }
 
-def androidRustTargets = [
-    [
-        taskSuffix     : "Arm64",
-        abi            : "arm64-v8a",
-        rustTarget     : "aarch64-linux-android",
-        flutterPlatform: "android-arm64",
-    ],
-    [
-        taskSuffix     : "X86_64",
-        abi            : "x86_64",
-        rustTarget     : "x86_64-linux-android",
-        flutterPlatform: "android-x64",
-    ],
-]
-
 androidRustTargets.each { spec ->
     tasks.register("buildRustAndroid${spec.taskSuffix}", Exec) {
         def repoRoot = rootProject.file("../..")
@@ -269,11 +292,7 @@ androidRustTargets.each { spec ->
             if (System.getenv("FLM_SKIP_GRADLE_RUST_BUILD") == "1") {
                 return false
             }
-            if (!project.hasProperty("target-platform")) {
-                return true
-            }
-            def requested = project.property("target-platform").toString()
-            return requested.contains(spec.flutterPlatform) || requested.contains(spec.abi)
+            return resolvedAbiFilters.contains(spec.abi)
         }
 
         doFirst {

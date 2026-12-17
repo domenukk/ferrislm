@@ -1,78 +1,21 @@
 //! Adapter management (`flm adapter`) and teacher-student distillation / pre-training (`flm distil`, `flm pretrain`) CLI subcommands (`L74.D.3`, `L74.D.4`, `L119.B.4`, `L139.B.1`).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use clap::{Args, Subcommand};
 use flm_common::{Error, Result};
 use flm_quant::QuantizationPolicyTable;
 use flm_train::{
-    AdapterConversionReceipt, AdapterMergeReceipt, AdapterMergeRequest, DEFAULT_MERGE_MAX_KL,
+    AdapterConversionReceipt, AdapterMergeReceipt, AdapterMergeRequest,
     convert_legacy_adapter_to_peft, merge_adapter_into_quantized_checkpoint,
 };
 
 use super::{
-    DEFAULT_CLI_DISK_BUDGET_BYTES, DEFAULT_EVAL_CORPUS_TOKENS, default_cli_device_profile,
-    load_corpus_tokens,
+    AdapterSubcommand, DistilCliArgs, PretrainCliArgs,
+    train_impl::{
+        DEFAULT_CLI_DISK_BUDGET_BYTES, DEFAULT_EVAL_CORPUS_TOKENS, default_cli_device_profile,
+        load_corpus_tokens,
+    },
 };
-
-/// CLI subcommands for `flm adapter <list|activate|deactivate|convert|merge>` (`L74.D.3`, `L74.D.4`).
-#[derive(Subcommand, Debug, Clone)]
-pub enum AdapterSubcommand {
-    /// List available PEFT and legacy adapters in a directory (`L74.D.4`).
-    List {
-        /// Directory containing adapters.
-        #[arg(long, default_value = "adapters")]
-        dir: PathBuf,
-    },
-    /// Activate an adapter for a conversation ID (`L74.D.4`).
-    Activate {
-        /// Conversation ID.
-        #[arg(long, default_value = "default")]
-        conversation: String,
-        /// Path to PEFT adapter directory or `.safetensors` file.
-        adapter: PathBuf,
-        /// Store directory for conversation adapter persistence (populated from global `--store-dir`).
-        #[arg(skip = PathBuf::from(".flm"))]
-        store_dir: PathBuf,
-    },
-    /// Deactivate the active adapter for a conversation ID (`L74.D.4`).
-    Deactivate {
-        /// Conversation ID.
-        #[arg(long, default_value = "default")]
-        conversation: String,
-        /// Store directory for conversation adapter persistence (populated from global `--store-dir`).
-        #[arg(skip = PathBuf::from(".flm"))]
-        store_dir: PathBuf,
-    },
-    /// Convert a legacy `lora_{tier}.safetensors` file into PEFT layout (`adapter_model.safetensors` + `adapter_config.json`).
-    Convert {
-        /// Source legacy `.safetensors` adapter file path.
-        src: PathBuf,
-        /// Destination PEFT directory path.
-        out_dir: PathBuf,
-        /// Optional `lora_alpha` override written to `adapter_config.json`.
-        #[arg(long)]
-        alpha: Option<f32>,
-        /// Optional base checkpoint SHA-256 digest recorded in `adapter_config.json`.
-        #[arg(long)]
-        base_digest: Option<String>,
-    },
-    /// Merge a `LoRA` adapter (`dequant(W) + (alpha / r) * B * A`) into a quantized checkpoint gated by `flm eval` (`L74.D.3`).
-    Merge {
-        /// Source checkpoint path (`Plain`, `Affine4`, or `Affine8`).
-        #[arg(long)]
-        base: PathBuf,
-        /// Adapter directory (`PEFT`) or legacy `.safetensors` file.
-        #[arg(long)]
-        adapter: PathBuf,
-        /// Output merged and re-quantized `.safetensors` checkpoint path.
-        #[arg(long)]
-        out: PathBuf,
-        /// Maximum allowed mean KL divergence vs unmerged adapter forward pass (`default: 0.05`).
-        #[arg(long, default_value_t = DEFAULT_MERGE_MAX_KL)]
-        max_kl: f64,
-    },
-}
 
 /// Execute `flm adapter convert` (`L74.D.3`).
 ///
@@ -344,88 +287,6 @@ pub fn evaluate_frequency_stratified_expert_policy(
         intermediate_size,
         expert_weights,
     )
-}
-
-/// CLI arguments for `flm distil` (`L119.B.4`, `docs/design/training_and_quant.md` §9.2, §9.3).
-#[derive(Args, Debug, Clone)]
-pub struct DistilCliArgs {
-    /// Path to the teacher `.safetensors` or `.flm` checkpoint (`--teacher`).
-    #[arg(long)]
-    pub teacher: PathBuf,
-    /// Optional path to the student `.safetensors` or `.flm` checkpoint (`--student`).
-    #[arg(long)]
-    pub student: Option<PathBuf>,
-    /// Optional corpus / prompts path (`--prompts` or `--corpus`).
-    #[arg(long, visible_alias = "corpus")]
-    pub prompts: Option<PathBuf>,
-    /// Top-$K$ teacher logit truncation count (`64`, `128`, or `256`; default `128`).
-    #[arg(long, default_value_t = 128)]
-    pub top_k: usize,
-    /// Sparse KL blend weight $\alpha \in [0, 1]$ (`alpha * KL + (1 - alpha) * CE`, default `0.7`).
-    #[arg(long, default_value_t = 0.7)]
-    pub kl_alpha: f32,
-    /// Minimum teacher retained probability mass floor (`default: 0.85`).
-    #[arg(long, default_value_t = 0.85)]
-    pub coverage_floor: f32,
-    /// Maximum sequence length (`--seq-len`).
-    #[arg(long, default_value_t = 1024)]
-    pub seq_len: usize,
-    /// Student hidden dimension (`--hidden-size`).
-    #[arg(long, default_value_t = 64)]
-    pub hidden_size: usize,
-    /// Number of student alignment steps (`--steps`).
-    #[arg(long, default_value_t = 8)]
-    pub steps: usize,
-    /// Learning rate (`--lr`).
-    #[arg(long, default_value_t = 0.08)]
-    pub lr: f32,
-    /// Deterministic PRNG seed (`--seed`).
-    #[arg(long, default_value_t = 42)]
-    pub seed: u64,
-    /// Output distilled student checkpoint path (`--out`).
-    #[arg(long)]
-    pub out: PathBuf,
-    /// Compute the two-phase `ResourcePlan` and exit without executing Phase 1 or Phase 2.
-    #[arg(long)]
-    pub plan_only: bool,
-}
-
-/// CLI arguments for `flm pretrain` (`L119.B.4`, `docs/design/training_and_quant.md` §9.2, §9.3).
-#[derive(Args, Debug, Clone)]
-pub struct PretrainCliArgs {
-    /// Architecture preset (`nano-15m`, `micro-moe-120m`, or `compact-350m`).
-    #[arg(long, default_value = "nano-15m")]
-    pub arch: String,
-    /// Optional corpus path (`TokenBinDataset`, text file, or workspace directory).
-    #[arg(long)]
-    pub corpus: Option<PathBuf>,
-    /// Context window length (`--seq-len`).
-    #[arg(long, default_value_t = 16)]
-    pub seq_len: usize,
-    /// Optional sliding window stride (`--stride`, defaults to `seq_len / 2`).
-    #[arg(long)]
-    pub stride: Option<usize>,
-    /// Vocabulary size (`--vocab-size`, default `256`).
-    #[arg(long, default_value_t = 256)]
-    pub vocab_size: usize,
-    /// Effective hidden dimension (`--hidden-size`, default `64`).
-    #[arg(long, default_value_t = 64)]
-    pub hidden_size: usize,
-    /// Number of optimization steps (`--steps`).
-    #[arg(long, default_value_t = 8)]
-    pub steps: usize,
-    /// Learning rate (`--lr`).
-    #[arg(long, default_value_t = 0.08)]
-    pub lr: f32,
-    /// Deterministic PRNG seed (`--seed`).
-    #[arg(long, default_value_t = 42)]
-    pub seed: u64,
-    /// Output pretrained checkpoint path (`--out`).
-    #[arg(long)]
-    pub out: PathBuf,
-    /// Compute the `ResourcePlan` and exit without training.
-    #[arg(long)]
-    pub plan_only: bool,
 }
 
 /// Execute `flm distil` (`L119.B.4`).

@@ -10,6 +10,11 @@ use serde::{Deserialize, Serialize};
 
 /// Display label for an OS system model whose status is failed/unavailable.
 const OS_MODEL_UNAVAILABLE_STATUS_LABEL: &str = "unavailable";
+const STATUS_READY: &str = "ready";
+const ARCH_UNKNOWN: &str = "unknown";
+const EXT_SAFETENSORS: &str = "safetensors";
+const EXT_GGUF: &str = "gguf";
+const PARENT_DIR_SEGMENT: &str = "..";
 
 #[derive(Debug, Serialize)]
 struct OsSystemModelListEntryJson {
@@ -317,7 +322,7 @@ impl InstalledLocalModel {
     /// Returns true if this checkpoint is fully runnable native local weights.
     #[must_use]
     pub fn is_runnable(&self) -> bool {
-        self.status == "ready"
+        self.status == STATUS_READY
     }
 }
 
@@ -395,6 +400,99 @@ pub fn resolve_effective_local_tier_roster(
     (roster, path_map)
 }
 
+struct CanonicalModelTarget {
+    canonical_path: PathBuf,
+    is_alias: bool,
+}
+
+struct SeenTargetSlot {
+    index: usize,
+    was_alias: bool,
+}
+
+struct DiscoveredFileCandidate {
+    item: InstalledLocalModel,
+    target: CanonicalModelTarget,
+}
+
+struct PendingDirCandidate {
+    path: PathBuf,
+    name: String,
+    canonical_path: PathBuf,
+    is_alias: bool,
+}
+
+struct DirWeightsSummary {
+    total_bytes: u64,
+    has_safetensors: bool,
+    has_gguf: bool,
+}
+
+fn resolve_canonical_model_target(path: &std::path::Path) -> Option<CanonicalModelTarget> {
+    let mut is_alias = match path.symlink_metadata() {
+        Ok(m) => m.file_type().is_symlink(),
+        Err(err) => {
+            tracing::trace!(path = %path.display(), error = %err, "symlink_metadata unavailable");
+            false
+        }
+    };
+    let mut target = path.to_path_buf();
+    if path.is_dir() {
+        let alias_marker = path.join(crate::backend::model_dir_resolver::FILE_ALIAS_MARKER);
+        if alias_marker.is_file() {
+            is_alias = true;
+            let raw = match std::fs::read_to_string(&alias_marker) {
+                Ok(s) => s,
+                Err(err) => {
+                    tracing::debug!(path = %alias_marker.display(), error = %err, "Failed reading .flm_alias");
+                    return None;
+                }
+            };
+            let rel = raw.trim();
+            if rel.is_empty() || rel.contains(PARENT_DIR_SEGMENT) {
+                return None;
+            }
+            let resolved = path.parent().map(|p| p.join(rel))?;
+            if !resolved.exists() {
+                return None;
+            }
+            target = resolved;
+        }
+    }
+    let canon = match std::fs::canonicalize(&target) {
+        Ok(c) => c,
+        Err(err) => {
+            tracing::trace!(path = %target.display(), error = %err, "canonicalize fallback");
+            target
+        }
+    };
+    let matches_canon_name = match (
+        path.file_name().and_then(|s| s.to_str()),
+        canon.file_name().and_then(|s| s.to_str()),
+    ) {
+        (Some(entry_name), Some(canon_name)) => entry_name.eq_ignore_ascii_case(canon_name),
+        _ => true,
+    };
+    if !matches_canon_name {
+        is_alias = true;
+    }
+    Some(CanonicalModelTarget {
+        canonical_path: canon,
+        is_alias,
+    })
+}
+
+fn probe_runnable_gguf_arch_and_status(path: &std::path::Path) -> Option<String> {
+    let gguf_path = crate::backend::gguf::resolve_gguf_entry(path)?;
+    match crate::backend::fit_planner::resolve_primary_gguf_model_spec(&gguf_path, None) {
+        Ok(spec) => Some(spec.arch.as_str().to_owned()),
+        Err(err) => {
+            tracing::debug!(path = %gguf_path.display(), error = %err, "GGUF checkpoint requires import or lacks runnable metadata");
+            None
+        }
+    }
+}
+
 /// Discovers installed local model directories and checkpoints in the models store (`L140.D.1`).
 #[must_use]
 pub fn discover_installed_local_models() -> Vec<InstalledLocalModel> {
@@ -412,7 +510,9 @@ pub fn discover_installed_local_models() -> Vec<InstalledLocalModel> {
     }
     let mut seen_dirs = BTreeSet::new();
     let mut seen_names = BTreeSet::new();
-    let mut out = Vec::new();
+    let mut seen_targets: std::collections::BTreeMap<PathBuf, SeenTargetSlot> =
+        std::collections::BTreeMap::new();
+    let mut out: Vec<InstalledLocalModel> = Vec::new();
     for dir in candidate_dirs {
         let canon = match std::fs::canonicalize(&dir) {
             Ok(resolved) => resolved,
@@ -429,11 +529,46 @@ pub fn discover_installed_local_models() -> Vec<InstalledLocalModel> {
             continue;
         }
         for item in discover_installed_local_models_in(&canon) {
+            let item_path = PathBuf::from(&item.path);
+            let target =
+                resolve_canonical_model_target(&item_path).unwrap_or(CanonicalModelTarget {
+                    canonical_path: item_path,
+                    is_alias: false,
+                });
+            if let Some(existing) = seen_targets.get(&target.canonical_path) {
+                if existing.was_alias
+                    && !target.is_alias
+                    && !seen_names.contains(&item.name)
+                    && let Some(slot) = out.get_mut(existing.index)
+                {
+                    let idx = existing.index;
+                    seen_names.remove(&slot.name);
+                    seen_names.insert(item.name.clone());
+                    *slot = item;
+                    seen_targets.insert(
+                        target.canonical_path,
+                        SeenTargetSlot {
+                            index: idx,
+                            was_alias: false,
+                        },
+                    );
+                }
+                continue;
+            }
             if seen_names.insert(item.name.clone()) {
+                let idx = out.len();
                 out.push(item);
+                seen_targets.insert(
+                    target.canonical_path,
+                    SeenTargetSlot {
+                        index: idx,
+                        was_alias: target.is_alias,
+                    },
+                );
             }
         }
     }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
     out
 }
 
@@ -480,7 +615,7 @@ fn read_model_arch_from_config(cfg_path: &std::path::Path) -> String {
     }
 }
 
-fn scan_model_dir_weights(path: &std::path::Path) -> (u64, bool, bool) {
+fn scan_model_dir_weights(path: &std::path::Path) -> DirWeightsSummary {
     let mut total_bytes = 0u64;
     let mut has_safetensors = false;
     let mut has_gguf = false;
@@ -499,8 +634,8 @@ fn scan_model_dir_weights(path: &std::path::Path) -> (u64, bool, bool) {
                     continue;
                 };
                 let ext = std::path::Path::new(n).extension();
-                let is_st = ext.is_some_and(|e| e.eq_ignore_ascii_case("safetensors"));
-                let is_gg = ext.is_some_and(|e| e.eq_ignore_ascii_case("gguf"));
+                let is_st = ext.is_some_and(|e| e.eq_ignore_ascii_case(EXT_SAFETENSORS));
+                let is_gg = ext.is_some_and(|e| e.eq_ignore_ascii_case(EXT_GGUF));
                 if is_st || is_gg {
                     has_safetensors |= is_st;
                     has_gguf |= is_gg;
@@ -517,7 +652,11 @@ fn scan_model_dir_weights(path: &std::path::Path) -> (u64, bool, bool) {
             tracing::debug!(error = %dir_err, "failed reading model subdirectory");
         }
     }
-    (total_bytes, has_safetensors, has_gguf)
+    DirWeightsSummary {
+        total_bytes,
+        has_safetensors,
+        has_gguf,
+    }
 }
 
 /// Discovers installed local model directories and checkpoints within `models_dir` (`L140.D.1`).
@@ -525,12 +664,13 @@ fn scan_model_dir_weights(path: &std::path::Path) -> (u64, bool, bool) {
 pub fn discover_installed_local_models_in(
     models_dir: &std::path::Path,
 ) -> Vec<InstalledLocalModel> {
-    let mut out = Vec::new();
+    let mut file_candidates: Vec<DiscoveredFileCandidate> = Vec::new();
+    let mut dir_candidates: Vec<PendingDirCandidate> = Vec::new();
     let entries = match std::fs::read_dir(models_dir) {
         Ok(rd) => rd,
         Err(err) => {
             tracing::debug!(error = %err, path = %models_dir.display(), "models directory not readable");
-            return out;
+            return Vec::new();
         }
     };
     for entry_res in entries {
@@ -545,8 +685,15 @@ pub fn discover_installed_local_models_in(
         if path.is_file() {
             if path
                 .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
+                .is_some_and(|e| e.eq_ignore_ascii_case(EXT_GGUF))
             {
+                let file_name_ok = path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .is_none_or(|n| !flm_get::hub::is_mmproj_file(n));
+                if !file_name_ok {
+                    continue;
+                }
                 let name = path
                     .file_stem()
                     .and_then(|s| s.to_str())
@@ -558,13 +705,28 @@ pub fn discover_installed_local_models_in(
                         0
                     }
                 };
-                out.push(InstalledLocalModel {
-                    name,
-                    arch: "gguf".to_owned(),
-                    size_mb: size_bytes.div_euclid(1024 * 1024),
-                    size_bytes,
-                    path: path.display().to_string(),
-                    status: flm_config::os_models::GGUF_IMPORT_REQUIRED_STATUS.to_owned(),
+                let (arch, status) = match probe_runnable_gguf_arch_and_status(&path) {
+                    Some(resolved_arch) => (resolved_arch, STATUS_READY.to_owned()),
+                    None => (
+                        EXT_GGUF.to_owned(),
+                        flm_config::os_models::GGUF_IMPORT_REQUIRED_STATUS.to_owned(),
+                    ),
+                };
+                let target =
+                    resolve_canonical_model_target(&path).unwrap_or_else(|| CanonicalModelTarget {
+                        canonical_path: path.clone(),
+                        is_alias: false,
+                    });
+                file_candidates.push(DiscoveredFileCandidate {
+                    item: InstalledLocalModel {
+                        name,
+                        arch,
+                        size_mb: size_bytes.div_euclid(1024 * 1024),
+                        size_bytes,
+                        path: path.display().to_string(),
+                        status,
+                    },
+                    target,
                 });
             }
             continue;
@@ -573,9 +735,50 @@ pub fn discover_installed_local_models_in(
         let Some(name) = path.file_name().and_then(|s| s.to_str()).map(str::to_owned) else {
             continue;
         };
-        if flm_model::strata::session::StrataEngine::is_strata_pack_dir(&path) {
+        let Some(target) = resolve_canonical_model_target(&path) else {
+            continue;
+        };
+        dir_candidates.push(PendingDirCandidate {
+            path,
+            name,
+            canonical_path: target.canonical_path,
+            is_alias: target.is_alias,
+        });
+    }
+
+    // Deduplicate aliased directories by canonical target BEFORE scanning weights or parsing GGUF
+    // headers so symlink/`.flm_alias` entries never double filesystem I/O.
+    file_candidates.sort_by(|a, b| {
+        a.target
+            .is_alias
+            .cmp(&b.target.is_alias)
+            .then_with(|| a.item.name.cmp(&b.item.name))
+    });
+    dir_candidates.sort_by(|a, b| {
+        a.is_alias
+            .cmp(&b.is_alias)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+
+    let mut seen_targets = BTreeSet::new();
+    let mut out = Vec::with_capacity(file_candidates.len() + dir_candidates.len());
+    for candidate in file_candidates {
+        if seen_targets.insert(candidate.target.canonical_path) {
+            out.push(candidate.item);
+        }
+    }
+    for candidate in dir_candidates {
+        if !seen_targets.insert(candidate.canonical_path.clone()) {
+            continue;
+        }
+        let inspect_dir = if candidate.is_alias && candidate.canonical_path.is_dir() {
+            candidate.canonical_path.as_path()
+        } else {
+            candidate.path.as_path()
+        };
+        if flm_model::strata::session::StrataEngine::is_strata_pack_dir(inspect_dir) {
             let mut total_bytes = 0u64;
-            match std::fs::read_dir(&path) {
+            match std::fs::read_dir(inspect_dir) {
                 Ok(rd) => {
                     for sub_res in rd {
                         match sub_res {
@@ -593,32 +796,48 @@ pub fn discover_installed_local_models_in(
                     }
                 }
                 Err(err) => {
-                    tracing::trace!(path = %path.display(), error = %err, "cannot scan strata pack directory");
+                    tracing::trace!(path = %inspect_dir.display(), error = %err, "cannot scan strata pack directory");
                 }
             }
             out.push(InstalledLocalModel {
-                name,
+                name: candidate.name,
                 arch: "qwen4exp".to_owned(),
                 size_mb: total_bytes.div_euclid(1024 * 1024),
                 size_bytes: total_bytes,
-                path: path.display().to_string(),
-                status: "ready".to_owned(),
+                path: candidate.path.display().to_string(),
+                status: STATUS_READY.to_owned(),
             });
             continue;
         }
-        let arch = read_model_arch_from_config(&path.join("config.json"));
-        let (total_bytes, has_safetensors, has_gguf) = scan_model_dir_weights(&path);
+        let mut arch = read_model_arch_from_config(&inspect_dir.join("config.json"));
+        let weights = scan_model_dir_weights(inspect_dir);
 
-        if total_bytes > 0 || has_gguf || has_safetensors {
-            let status = flm_config::os_models::classify_weights_status(has_safetensors, has_gguf)
-                .map_or("ready", flm_config::os_models::LocalModelStatus::as_str)
-                .to_owned();
+        if weights.total_bytes > 0 || weights.has_gguf || weights.has_safetensors {
+            let status = if !weights.has_safetensors
+                && weights.has_gguf
+                && let Some(resolved_gguf_arch) = probe_runnable_gguf_arch_and_status(inspect_dir)
+            {
+                if arch == ARCH_UNKNOWN {
+                    arch = resolved_gguf_arch;
+                }
+                STATUS_READY.to_owned()
+            } else {
+                flm_config::os_models::classify_weights_status(
+                    weights.has_safetensors,
+                    weights.has_gguf,
+                )
+                .map_or(
+                    STATUS_READY,
+                    flm_config::os_models::LocalModelStatus::as_str,
+                )
+                .to_owned()
+            };
             out.push(InstalledLocalModel {
-                name,
+                name: candidate.name,
                 arch,
-                size_mb: total_bytes.div_euclid(1024 * 1024),
-                size_bytes: total_bytes,
-                path: path.display().to_string(),
+                size_mb: weights.total_bytes.div_euclid(1024 * 1024),
+                size_bytes: weights.total_bytes,
+                path: candidate.path.display().to_string(),
                 status,
             });
         }

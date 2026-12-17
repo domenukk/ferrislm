@@ -210,11 +210,10 @@ impl OpfsChatStore {
     )]
     pub(super) async fn upsert_conversation_internal(
         &self,
-        conversation: WebPersistedConversation,
+        mut conversation: WebPersistedConversation,
         session: Option<WebPersistedSessionState>,
     ) -> Result<()> {
         let shard_id = ValidatedConversationId::parse(&conversation.id)?;
-        let new_summary = conversation.to_summary();
         let handle_open = self.has_open_index_handle()?;
 
         let next_index = {
@@ -222,6 +221,13 @@ impl OpfsChatStore {
                 .cache
                 .read()
                 .map_err(|err| WebError::Opfs(format!("{MSG_CHAT_STORE_LOCK_POISONED}: {err}")))?;
+            if conversation.queued_turns.is_empty()
+                && let Some(existing) = guard.conversations.get(shard_id.as_str())
+                && !existing.queued_turns.is_empty()
+            {
+                conversation.queued_turns.clone_from(&existing.queued_turns);
+            }
+            let new_summary = conversation.to_summary();
             let prev_summary = guard
                 .conversations
                 .get(shard_id.as_str())

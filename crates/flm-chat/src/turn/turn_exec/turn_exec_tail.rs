@@ -658,7 +658,7 @@ pub(super) async fn run_step_limit_wrapup_step(
 ///
 /// # Errors
 /// Returns [`ChatError`] if ring inspection fails.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
 pub fn resume_in_flight_turn_from_rolling_ring(
     store_dir: impl AsRef<std::path::Path>,
     turn_id: &str,
@@ -686,7 +686,7 @@ pub fn resume_in_flight_turn_from_rolling_ring(
 }
 
 /// Input parameters for [`resume_in_flight_prefill_recovery`].
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
 pub struct InFlightPrefillRecoveryArgs<'a> {
     /// Directory containing the rolling prefix ring (`prefix_ring.dat`).
     pub store_dir: &'a std::path::Path,
@@ -706,7 +706,7 @@ pub struct InFlightPrefillRecoveryArgs<'a> {
     pub driver: flm_engine::prefill::ChunkedPrefill,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
 impl std::fmt::Debug for InFlightPrefillRecoveryArgs<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("InFlightPrefillRecoveryArgs")
@@ -720,7 +720,7 @@ impl std::fmt::Debug for InFlightPrefillRecoveryArgs<'_> {
 ///
 /// # Errors
 /// Returns [`ChatError`] if ring inspection or prefill resumption fails.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
 pub fn resume_in_flight_prefill_recovery(
     args: InFlightPrefillRecoveryArgs<'_>,
 ) -> Result<Option<usize>, ChatError> {

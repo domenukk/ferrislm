@@ -25,8 +25,8 @@ pub use batch::{
     APPROVAL_TIMEOUT, APPROVAL_TIMEOUT_REASON, ApprovalOutcome, MissingWorkspaceError,
 };
 pub use budgets::{
-    ASST_STEP_ID_PREFIX, AgentBudgets, AgentOutcome, AgentPhase, AgentStats, BudgetKind,
-    DEFAULT_GENERATION_TEMPERATURE, DEFAULT_GENERATION_TOP_P, DEFAULT_MAX_STEPS,
+    ASST_STEP_ID_PREFIX, AgentBudgets, AgentOutcome, AgentPhase, AgentStats, AgentTimeoutMode,
+    BudgetKind, DEFAULT_GENERATION_TEMPERATURE, DEFAULT_GENERATION_TOP_P, DEFAULT_MAX_STEPS,
     DEFAULT_MAX_TOOL_CALLS, DEFAULT_TOKEN_BUDGET, DEFAULT_WALL_CLOCK_TIMEOUT, FinishReason,
     SYSTEM_MESSAGE_ID, StepControl, TOOL_STEP_ID_PREFIX,
 };
@@ -74,6 +74,7 @@ struct StepContext<'a, F> {
     backend: &'a dyn InferenceBackend,
     messages: &'a mut Vec<Message>,
     start_time: Instant,
+    last_activity: Instant,
     loop_detector: &'a mut LoopDetector,
     stats: &'a mut AgentStats,
     turn_taint: &'a mut TurnTaint,
@@ -114,6 +115,8 @@ pub struct AgentLoop {
     top_p: Option<f32>,
     max_tokens: Option<crate::types::TokenCount>,
     enable_thinking: Option<bool>,
+    pub(super) reasoning_budget: Option<usize>,
+    pub(super) timeout_mode: AgentTimeoutMode,
     stream_idle_timeout: std::time::Duration,
     approval_timeout: std::time::Duration,
     inbox: Option<(String, AgentInbox)>,
@@ -169,6 +172,8 @@ impl AgentLoop {
             top_p: None,
             max_tokens: None,
             enable_thinking: None,
+            reasoning_budget: None,
+            timeout_mode: AgentTimeoutMode::WallClock,
             stream_idle_timeout: DEFAULT_STREAM_IDLE_TIMEOUT,
             approval_timeout: APPROVAL_TIMEOUT,
             inbox: None,
@@ -249,6 +254,29 @@ impl AgentLoop {
     pub const fn with_thinking(mut self, enable_thinking: bool) -> Self {
         self.enable_thinking = Some(enable_thinking);
         self
+    }
+    /// Configures an explicit per-turn reasoning token budget forwarded to [`crate::backend::GenerateRequest`].
+    #[must_use]
+    pub const fn with_reasoning_budget(mut self, reasoning_budget: Option<usize>) -> Self {
+        self.reasoning_budget = reasoning_budget;
+        self
+    }
+    /// Returns the configured per-turn reasoning token budget, if any.
+    #[must_use]
+    pub const fn reasoning_budget(&self) -> Option<usize> {
+        self.reasoning_budget
+    }
+    /// Configures whether [`AgentBudgets::wall_clock_timeout`] enforces total turn elapsed time
+    /// or inactivity since the last streamed token / tool completion.
+    #[must_use]
+    pub const fn with_timeout_mode(mut self, mode: AgentTimeoutMode) -> Self {
+        self.timeout_mode = mode;
+        self
+    }
+    /// Returns the configured [`AgentTimeoutMode`].
+    #[must_use]
+    pub const fn timeout_mode(&self) -> AgentTimeoutMode {
+        self.timeout_mode
     }
     /// Configures execution budgets.
     #[must_use]
@@ -486,6 +514,7 @@ impl AgentLoop {
             backend,
             messages: &mut messages,
             start_time,
+            last_activity: start_time,
             loop_detector: &mut loop_detector,
             stats: &mut stats,
             turn_taint: &mut turn_taint,
@@ -615,6 +644,7 @@ impl AgentLoop {
             backend,
             messages: &mut messages,
             start_time,
+            last_activity: start_time,
             loop_detector: &mut loop_detector,
             stats: &mut stats,
             turn_taint: &mut turn_taint,
@@ -720,7 +750,7 @@ impl AgentLoop {
                 }
             }
         }
-        if let Some(err) = self.check_wall_clock(&ctx.start_time) {
+        if let Some(err) = self.check_wall_clock(&ctx.start_time, &ctx.last_activity) {
             return Err(err);
         }
         (ctx.on_event)(AgentLoopEvent::PhaseTransition {
@@ -911,6 +941,7 @@ impl AgentLoop {
                     && self
                         .try_await_reactive_inbox_wakeup(
                             &ctx.start_time,
+                            &ctx.last_activity,
                             ctx.ids,
                             ctx.messages,
                             ctx.turn_taint,

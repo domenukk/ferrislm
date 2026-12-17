@@ -2,6 +2,7 @@
 
 mod catalogue_rpc;
 mod diagnostics_rpc;
+pub mod host_platform_rpc;
 pub mod webview_bridge;
 
 use std::future::Future;
@@ -12,6 +13,7 @@ pub use catalogue_rpc::{
 pub use diagnostics_rpc::{
     handle_diagnostics_rpc_json, handle_system_diagnostics_json, handle_system_telemetry_json,
 };
+pub use host_platform_rpc::handle_host_platform_rpc_json;
 use serde::Deserialize;
 
 use crate::state::{

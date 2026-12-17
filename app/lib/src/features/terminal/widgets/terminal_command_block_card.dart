@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/terminal_constants.dart';
 import '../../../core/constants/theme_constants.dart';
+import '../../../core/services/url_launcher_service.dart';
 import '../../../core/widgets/flm_commentable_selection_area.dart';
 import '../../../core/widgets/separated_selection_scope.dart';
 import '../../model/presentation/widgets/onboarding_svg_icons.dart';
@@ -679,7 +679,10 @@ class _TerminalCommandBlockCardState extends State<TerminalCommandBlockCard> {
       return;
     }
     unawaited(
-      launchUrl(endpoint.uri, mode: LaunchMode.externalApplication).then(
+      UrlLauncherService.launch(
+        endpoint.uri,
+        mode: UrlLaunchMode.externalApplication,
+      ).then(
         (_) {},
         onError: (Object err, StackTrace st) {
           debugPrint(

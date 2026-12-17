@@ -10,6 +10,8 @@ import '../../../rust/api/mirror/models.dart';
 import '../../conversation/models/conversation_item.dart';
 import '../../conversation/providers/conversation_list_provider.dart';
 import '../../nerd_stats/state/nerd_stats_providers.dart';
+import '../../tasks/providers/scheduled_tasks_provider.dart';
+import '../../tasks/providers/scheduled_wakeups_provider.dart';
 import '../../terminal/terminal_agent_tool_dispatcher.dart';
 import '../../tool/models/tool_execution.dart';
 import '../../tool/models/tool_lifecycle.dart';
@@ -29,6 +31,40 @@ abstract final class ChatTurnHelpers {
   static const String _defaultThinkTagKey = '__default__';
   static const String _openThinkTag = '<think>';
   static const String _closeThinkTag = '</think>';
+  static const Set<String> _schedulingToolNames = <String>{
+    'schedule',
+    'manage_tasks',
+  };
+
+  /// Refreshes the scheduled task list (when mounted) and re-syncs the OS wake-up bridge.
+  static void syncScheduledTasksAndWakeups(Ref? ref) {
+    if (ref == null) {
+      return;
+    }
+    if (ref.exists(scheduledTasksProvider)) {
+      unawaited(ref.read(scheduledTasksProvider.notifier).refresh());
+    } else {
+      ref.invalidate(wakeupStatusProvider);
+      ref.read(wakeupStatusProvider);
+    }
+  }
+
+  static bool _hasMatchingSchedulingTool(
+    ChatState state, {
+    required String msgId,
+    required String callId,
+  }) {
+    for (final ChatMessage msg in state.messages) {
+      if (msg.id != msgId) continue;
+      for (final ToolExecution tool in msg.tools) {
+        if (tool.id == callId) {
+          return _schedulingToolNames.contains(tool.name.trim().toLowerCase());
+        }
+      }
+    }
+    return false;
+  }
+
   static final Expando<Map<String, String>> _holdbackByThinkMap =
       Expando<Map<String, String>>('ChatTurnHelpers.pendingThinkTagBuffers');
 
@@ -725,17 +761,24 @@ abstract final class ChatTurnHelpers {
           :final isPendingAsync,
           :final asyncTaskId,
         ):
+        bool shouldSyncScheduledWakeups = false;
         applyStateUpdate(
           targetConvId,
-          (ChatState s) => s.completeTool(
-            msgId,
-            toolId: callId,
-            succeeded: succeeded,
-            preview: resultPreview,
-            duration: duration,
-            isPendingAsync: isPendingAsync,
-            asyncTaskId: asyncTaskId,
-          ),
+          (ChatState s) {
+            if (succeeded &&
+                _hasMatchingSchedulingTool(s, msgId: msgId, callId: callId)) {
+              shouldSyncScheduledWakeups = true;
+            }
+            return s.completeTool(
+              msgId,
+              toolId: callId,
+              succeeded: succeeded,
+              preview: resultPreview,
+              duration: duration,
+              isPendingAsync: isPendingAsync,
+              asyncTaskId: asyncTaskId,
+            );
+          },
         );
         if (!isPendingAsync) {
           TerminalAgentToolDispatcher.completeToolExecution(
@@ -745,6 +788,9 @@ abstract final class ChatTurnHelpers {
             duration: duration,
             ref: ref,
           );
+        }
+        if (shouldSyncScheduledWakeups) {
+          syncScheduledTasksAndWakeups(ref);
         }
       case AsyncToolCompleted(
           :final taskId,

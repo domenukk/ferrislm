@@ -4,12 +4,12 @@ import 'dart:convert';
 import 'package:ferrislm_app/src/core/notifications/notification_coordinator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/layout_constants.dart';
 import '../../../core/constants/string_constants.dart';
 import '../../../core/constants/theme_constants.dart';
 import '../../../core/constants/tool_action_constants.dart';
+import '../../../core/services/url_launcher_service.dart';
 import '../models/tool_payload_preview.dart';
 import 'tool_payload_field_table.dart';
 import 'widgets/tool_card_resolvers.dart';
@@ -285,7 +285,10 @@ class _ToolResultViewState extends State<ToolResultView> {
       return;
     }
     try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+      await UrlLauncherService.launch(
+        uri,
+        mode: UrlLaunchMode.externalApplication,
+      );
     } on Object catch (err) {
       debugPrint('[ToolResultView] failed to open URL $rawUrl: $err');
     }

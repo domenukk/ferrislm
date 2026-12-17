@@ -727,11 +727,14 @@ pub fn decode_step_with_replay(
         drop(lock);
         if let capture::ReplayStepOutcome::Submitted {
             entry: in_flight_entry,
+            #[cfg(all(feature = "wgpu", not(target_arch = "wasm32")))]
             pending_wait,
+            #[cfg(not(all(feature = "wgpu", not(target_arch = "wasm32"))))]
+                pending_wait: capture::PendingReplayWait::None,
         } = outcome
         {
-            let pre_wait = pending_wait.wait(sm.model);
-            if let Err(err) = pre_wait {
+            #[cfg(all(feature = "wgpu", not(target_arch = "wasm32")))]
+            if let Err(err) = pending_wait.wait(sm.model) {
                 drop(in_flight_entry);
                 return Err(err);
             }

@@ -6,14 +6,38 @@ pub use flm_audio::rvq_codec::{
     parse_discrete_audio_tokens,
 };
 
+#[cfg(feature = "media")]
 use super::audio_resampler::{
     TARGET_AUDIO_SAMPLE_RATE_HZ, resample_sinc_to_16khz, usize_to_f32_lossy,
 };
+
+#[cfg(not(feature = "media"))]
+const ERR_AUDIO_MEDIA_FEATURE_REQUIRED: &str =
+    "container audio decoding requires flm-model `media` feature";
+
+/// Fail-loud stub when `flm-model` is compiled without the `media` feature.
+///
+/// # Errors
+/// Always returns [`super::audio_mel::AudioError::FeatureDisabled`].
+#[cfg(not(feature = "media"))]
+pub fn decode_symphonia_audio_to_16khz_mono(
+    _raw_bytes: &[u8],
+    extension_hint: Option<&str>,
+) -> Result<Vec<f32>, super::audio_mel::AudioError> {
+    tracing::debug!(
+        extension_hint,
+        "symphonia container audio decoding unavailable because `media` feature is disabled"
+    );
+    Err(super::audio_mel::AudioError::FeatureDisabled(
+        ERR_AUDIO_MEDIA_FEATURE_REQUIRED,
+    ))
+}
 
 /// Decodes an audio container (`Ogg`, `MP3`, `FLAC`, `WAV`, `AAC`) into `16,000 Hz` mono `f32` via `symphonia` (`L166.B.3`).
 ///
 /// # Errors
 /// Returns [`super::audio_mel::AudioError`] if the container is malformed or contains no audio samples.
+#[cfg(feature = "media")]
 pub fn decode_symphonia_audio_to_16khz_mono(
     raw_bytes: &[u8],
     extension_hint: Option<&str>,

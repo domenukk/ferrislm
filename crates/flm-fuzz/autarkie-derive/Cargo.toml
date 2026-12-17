@@ -6,7 +6,7 @@ readme = "./README.md"
 # that only shares its name with the unrelated crates.io `autarkie_derive`, so neither crate
 # may be published.
 publish = false
-version.workspace = true
+version = "0.2.2"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

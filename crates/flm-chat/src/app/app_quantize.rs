@@ -1,13 +1,16 @@
 //! `ChatApp::quantize_model` (`L74.B.1`) and `ChatApp::finetune` / adapter management (`L74.D.4`,
 //! `docs/design/training_and_quant.md` §3.7, §4.9).
 
+#[cfg(feature = "train")]
 use std::path::Path;
 
+#[cfg(feature = "train")]
 use flm_common::resource_plan::{Admission, RamBudgetClass};
 use flm_quant::{
     QuantizeJobReceipt, QuantizeJobRequest, QuantizePlanOutcome, plan_quantize_checkpoint,
     quantize_checkpoint,
 };
+#[cfg(feature = "train")]
 pub use flm_train::{
     AdapterCatalogEntry, BatteryStatus, ConversationAdapterStore, DevicePauseReason,
     DeviceStatusPolicy, DeviceStatusSnapshot, ExecutionControlHandle, ExecutionState,
@@ -76,7 +79,10 @@ impl ChatApp {
             }
         }
     }
+}
 
+#[cfg(feature = "train")]
+impl ChatApp {
     /// Compute the pre-flight header-only [`Admission`] for an `ExecutionClass::TrainLora` `QLoRA` fine-tuning job (`L74.D.4`).
     ///
     /// # Errors

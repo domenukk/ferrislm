@@ -472,6 +472,12 @@ impl WorkspaceSecurityBaseline {
                 config.shell.deny_patterns.push(deny_pat.clone());
             }
         }
+        config.shell.env_passthrough.retain(|var| {
+            self.shell
+                .env_passthrough
+                .iter()
+                .any(|allowed| allowed.eq_ignore_ascii_case(var))
+        });
 
         // 6. Hooks, custom LSP/formatters, and ALL untrusted MCP servers/exposure settings are blocked.
         if config.hooks != self.hooks {

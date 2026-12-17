@@ -407,6 +407,7 @@ class MainActivity : FlutterActivity() {
         flutterEngine.plugins.add(StorageAccessPlugin())
         flutterEngine.plugins.add(ScheduledScriptWakeupPlugin())
         flutterEngine.plugins.add(com.ferrislm.app.bridge.HostDeviceBridgePlugin())
+        flutterEngine.plugins.add(com.ferrislm.app.bridge.PlatformPickerLauncherPlugin())
 
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,

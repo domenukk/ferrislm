@@ -20,6 +20,12 @@ static FALLBACK_HOME_DIR: RwLock<Option<PathBuf>> = RwLock::new(None);
 const ENV_HOME: &str = "HOME";
 const ENV_USERPROFILE: &str = "USERPROFILE";
 const ROOT_DIR_STR: &str = "/";
+const TILDE_STR: &str = "~";
+const TILDE_SLASH_PREFIX: &str = "~/";
+const TILDE_BACKSLASH_PREFIX: &str = r"~\";
+const CURRENT_DIR_SEGMENT: &str = ".";
+const RECURSIVE_GLOB_SLASH_SUFFIX: &str = "/**";
+const RECURSIVE_GLOB_BACKSLASH_SUFFIX: &str = r"\**";
 #[cfg(not(target_arch = "wasm32"))]
 const FALLBACK_TMP_SUBDIR: &str = "tmp";
 const UNRESOLVED_HOME_SENTINEL: &str = "/var/empty/flm-unresolved-home";
@@ -254,8 +260,8 @@ pub fn canonicalize_clean(path: &Path) -> std::io::Result<PathBuf> {
 pub fn expand_tilde(path: &Path) -> PathBuf {
     let path_str = path.to_string_lossy();
     if let Some(stripped) = path_str
-        .strip_prefix("~/")
-        .or_else(|| path_str.strip_prefix("~\\"))
+        .strip_prefix(TILDE_SLASH_PREFIX)
+        .or_else(|| path_str.strip_prefix(TILDE_BACKSLASH_PREFIX))
     {
         let rel = stripped.trim_start_matches(['/', '\\']);
         if rel.is_empty() {
@@ -263,19 +269,56 @@ pub fn expand_tilde(path: &Path) -> PathBuf {
         } else {
             resolve_home_dir().join(rel)
         }
-    } else if path_str == "~" {
+    } else if path_str == TILDE_STR {
         resolve_home_dir()
     } else {
         path.to_path_buf()
     }
 }
 
-/// Expands `~`, `~/...`, `~\...`, and named-user `~user/...` paths relative to [`resolve_home_dir`]
-/// for conservative security denylist evaluation (`SEC-07`).
+fn try_expand_windows_percent_var_prefix(path_str: &str) -> Option<PathBuf> {
+    let after_first = path_str.strip_prefix('%')?;
+    let (var_name, tail) = after_first.split_once('%')?;
+    if var_name.is_empty()
+        || !var_name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
+        return None;
+    }
+    let base = match std::env::var(var_name) {
+        Ok(val) if !val.trim().is_empty() => PathBuf::from(val.trim()),
+        Ok(_) if var_name.eq_ignore_ascii_case(ENV_USERPROFILE) => resolve_home_dir(),
+        Ok(_) => return None,
+        Err(err) => {
+            tracing::trace!(var = var_name, error = %err, "Windows percent env var unset during denylist expansion");
+            if var_name.eq_ignore_ascii_case(ENV_USERPROFILE) {
+                resolve_home_dir()
+            } else {
+                return None;
+            }
+        }
+    };
+    let rel = tail.trim_start_matches(['/', '\\']);
+    if rel.is_empty() {
+        Some(base)
+    } else {
+        Some(base.join(rel))
+    }
+}
+
+/// Expands `~`, `~/...`, `~\...`, named-user `~user/...`, and leading `%VAR%\...` paths relative
+/// to [`resolve_home_dir`] or host environment variables for conservative security denylist evaluation (`SEC-07`).
 #[must_use]
 pub fn expand_tilde_for_denylist(path: &Path) -> PathBuf {
     let path_str = path.to_string_lossy();
-    if path_str == "~" || path_str.starts_with("~/") || path_str.starts_with("~\\") {
+    if let Some(expanded_env) = try_expand_windows_percent_var_prefix(&path_str) {
+        return expanded_env;
+    }
+    if path_str == TILDE_STR
+        || path_str.starts_with(TILDE_SLASH_PREFIX)
+        || path_str.starts_with(TILDE_BACKSLASH_PREFIX)
+    {
         return expand_tilde(path);
     }
     if let Some(after_tilde) = path_str.strip_prefix('~') {
@@ -507,7 +550,7 @@ fn has_glob_wildcard(raw: &str) -> bool {
 
 fn split_normalized_segments(raw: &str) -> Vec<&str> {
     raw.split(['/', '\\'])
-        .filter(|seg| !seg.is_empty() && *seg != ".")
+        .filter(|seg| !seg.is_empty() && *seg != CURRENT_DIR_SEGMENT)
         .collect()
 }
 
@@ -518,9 +561,15 @@ fn is_rooted_path_str(raw: &str) -> bool {
 fn strip_recursive_glob_suffix(trimmed: &str) -> Option<&str> {
     let clean = trimmed.trim_end_matches(['/', '\\']);
     clean
-        .strip_suffix("/**")
-        .or_else(|| clean.strip_suffix("\\**"))
-        .map(|prefix| if prefix.is_empty() { "/" } else { prefix })
+        .strip_suffix(RECURSIVE_GLOB_SLASH_SUFFIX)
+        .or_else(|| clean.strip_suffix(RECURSIVE_GLOB_BACKSLASH_SUFFIX))
+        .map(|prefix| {
+            if prefix.is_empty() {
+                ROOT_DIR_STR
+            } else {
+                prefix
+            }
+        })
 }
 
 fn match_path_glob_segments(pat: &[&str], target: &[&str]) -> bool {

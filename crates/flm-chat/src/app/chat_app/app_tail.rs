@@ -1,29 +1,10 @@
 //! Submodule `app_tail` extracted from `mod.rs` (`L113.B`).
 
+use super::send_routing::SendModelRoutingKind;
 pub(super) use super::*;
 
 const MODEL_PROVIDER_LOCAL: &str = "local";
 const MODEL_PROVIDER_CLOUD: &str = "cloud";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SendModelRoutingKind {
-    AutoOrUnpinned,
-    ExplicitPinned,
-}
-
-#[derive(Debug, Clone, Copy)]
-enum NonAutoSelector<'a> {
-    ModelOverride(&'a str),
-    PresetModel(&'a str),
-    Unpinned,
-}
-
-#[derive(Debug)]
-struct ResolvedSendModel {
-    model_id: String,
-    routing_kind: SendModelRoutingKind,
-    direct_reply_shortcut: Option<flm_runtime::DirectReplyShortcut>,
-}
 
 /// Explicit host interaction mode distinguishing true headless sessions from interactive UI hosts
 /// (which consume per-turn `stream_tx` channels rather than subscribing to global `event_tx`).
@@ -324,7 +305,7 @@ impl ChatApp {
         }
     }
 
-    fn is_anonymous_mock_test_harness(&self) -> bool {
+    pub(super) fn is_anonymous_mock_test_harness(&self) -> bool {
         let router = &self.inner.backend_router;
         router.caps().execution_path == flm_agent::ExecutionPath::Mock
             && router.model_id().trim().is_empty()
@@ -375,7 +356,10 @@ impl ChatApp {
         self.resolve_unpinned_target_model(preset_model).await
     }
 
-    async fn resolve_unpinned_target_model(&self, fallback_model: Option<String>) -> String {
+    pub(super) async fn resolve_unpinned_target_model(
+        &self,
+        fallback_model: Option<String>,
+    ) -> String {
         // Keep using the model that is already mounted before falling back to tier slots or an
         // arbitrary ready catalogue entry, so a plain turn never silently swaps models.
         let has_configured_tiers = self.inner.config_service.snapshot().is_ok_and(|s| {
@@ -705,6 +689,7 @@ impl ChatApp {
             )
             .await?;
         let routing_kind = resolved_send.routing_kind;
+        #[cfg(feature = "local-inference")]
         let direct_reply_shortcut = resolved_send.direct_reply_shortcut;
         let mut target_model = match self.evaluate_turn_device_policy(&resolved_send.model_id) {
             Some(eval) => eval.routing.selected_model,
@@ -740,14 +725,17 @@ impl ChatApp {
             parent: None,
             enable_thinking_override: input.enable_thinking,
         };
-        Ok(Box::pin(self.start_turn_for_run_with_shortcut(
+        #[cfg(feature = "local-inference")]
+        let started = Box::pin(self.start_turn_for_run_with_shortcut(
             spec,
             tree,
             asst_msg_id,
             direct_reply_shortcut,
         ))
-        .await?
-        .stream)
+        .await?;
+        #[cfg(not(feature = "local-inference"))]
+        let started = Box::pin(self.start_turn_for_run_inner(spec, tree, asst_msg_id)).await?;
+        Ok(started.stream)
     }
 
     /// Stops the active turn scoped to `conv` when `Some`, or the foreground/any active turn when `None` (`L171.D.1`).
@@ -834,256 +822,6 @@ impl ChatApp {
                     .saturating_add(MESSAGE_FRAMING_OVERHEAD_TOKENS)
             })
             .sum()
-    }
-
-    const fn apply_plan_thinking_mode_if_unset(
-        input: &mut UserInput,
-        mode: flm_config::tiers::RecommendedThinkingMode,
-    ) {
-        if input.enable_thinking.is_none() {
-            input.enable_thinking = match mode {
-                flm_config::tiers::RecommendedThinkingMode::Off => Some(false),
-                flm_config::tiers::RecommendedThinkingMode::Deep
-                | flm_config::tiers::RecommendedThinkingMode::Max => Some(true),
-                flm_config::tiers::RecommendedThinkingMode::Light
-                | flm_config::tiers::RecommendedThinkingMode::Normal => None,
-            };
-        }
-    }
-
-    async fn resolve_non_auto_send_model(
-        &self,
-        preset_id: &PresetId,
-        selector: NonAutoSelector<'_>,
-        input: &mut UserInput,
-        est_tokens: usize,
-    ) -> Result<ResolvedSendModel, ChatError> {
-        let (raw, from_override) = match selector {
-            NonAutoSelector::ModelOverride(m) => (m, true),
-            NonAutoSelector::PresetModel(m) => (m, false),
-            NonAutoSelector::Unpinned => {
-                return Ok(ResolvedSendModel {
-                    model_id: self.resolve_target_model(preset_id).await,
-                    routing_kind: SendModelRoutingKind::AutoOrUnpinned,
-                    direct_reply_shortcut: None,
-                });
-            }
-        };
-        if raw.starts_with(crate::backend::MODEL_SELECTOR_TIER_PREFIX) {
-            let slot_str = raw
-                .trim_start_matches(crate::backend::MODEL_SELECTOR_TIER_PREFIX)
-                .trim();
-            return match slot_str.parse::<flm_config::ModelTierSlot>() {
-                Ok(slot) => {
-                    let plan = self
-                        .schedule_turn_with_pre_agent_for_input(
-                            input,
-                            flm_config::tiers::TurnRoutingDirective::PinTier {
-                                tier: slot,
-                                thinking_override: None,
-                            },
-                            est_tokens,
-                        )
-                        .await?;
-                    Self::apply_plan_thinking_mode_if_unset(input, plan.applied_thinking_mode);
-                    Ok(ResolvedSendModel {
-                        model_id: plan.final_model_id,
-                        routing_kind: SendModelRoutingKind::ExplicitPinned,
-                        direct_reply_shortcut: plan.direct_reply_shortcut,
-                    })
-                }
-                Err(err) => {
-                    tracing::debug!(error = %err, slot = slot_str, "unrecognized tier slot override; treating as literal model id");
-                    Ok(ResolvedSendModel {
-                        model_id: raw.to_owned(),
-                        routing_kind: SendModelRoutingKind::ExplicitPinned,
-                        direct_reply_shortcut: None,
-                    })
-                }
-            };
-        }
-        if tier_sync::is_unpinned_or_auto_model_selector(raw) {
-            return Ok(ResolvedSendModel {
-                model_id: self.resolve_unpinned_target_model(None).await,
-                routing_kind: SendModelRoutingKind::AutoOrUnpinned,
-                direct_reply_shortcut: None,
-            });
-        }
-        if from_override
-            || !self.is_anonymous_mock_test_harness()
-            || self.model_status(raw).await.is_ready()
-        {
-            return Ok(ResolvedSendModel {
-                model_id: raw.to_owned(),
-                routing_kind: SendModelRoutingKind::ExplicitPinned,
-                direct_reply_shortcut: None,
-            });
-        }
-        Ok(ResolvedSendModel {
-            model_id: self
-                .resolve_unpinned_target_model(Some(raw.to_owned()))
-                .await,
-            routing_kind: SendModelRoutingKind::AutoOrUnpinned,
-            direct_reply_shortcut: None,
-        })
-    }
-
-    async fn resolve_send_model_and_shortcut(
-        &self,
-        preset_id: &PresetId,
-        input: &mut UserInput,
-        history_tokens: usize,
-        conversation_last_model: Option<&str>,
-    ) -> Result<ResolvedSendModel, ChatError> {
-        const CHARS_PER_ESTIMATED_TOKEN: usize = 4;
-        const MIN_ESTIMATED_PROMPT_TOKENS: usize = 16;
-        const MAX_ESTIMATED_CONTEXT_TOKENS: u32 = 16_777_216;
-        const MIN_AUTO_PICK_MODELS: usize = 2;
-        const FALLBACK_REASON_PREFIX: &str = "fallback";
-        let est_tokens = input
-            .text
-            .len()
-            .div_ceil(CHARS_PER_ESTIMATED_TOKEN)
-            .max(MIN_ESTIMATED_PROMPT_TOKENS);
-        let est_total_tokens = history_tokens.saturating_add(est_tokens);
-        let est_total_u32 = match u32::try_from(est_total_tokens) {
-            Ok(v) => v,
-            Err(err) => {
-                tracing::debug!(error = %err, "clamping estimated context tokens to domain cap");
-                MAX_ESTIMATED_CONTEXT_TOKENS
-            }
-        };
-        let mut direct_reply_shortcut: Option<flm_runtime::DirectReplyShortcut> = None;
-        let (default_cloud_policy, has_configured_tiers) = self
-            .inner
-            .config_service
-            .snapshot()
-            .map_or((flm_config::TurnCloudPolicy::Auto, false), |s| {
-                let active = &s.config.model_tiers.active;
-                let any_tier = flm_config::ModelTierSlot::ALL
-                    .into_iter()
-                    .any(|slot| active.get(slot).is_some());
-                (s.config.model_tiers.default_cloud_policy, any_tier)
-            });
-        let override_selector = input
-            .model_override
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned);
-        let preset_selector = if override_selector.is_none() {
-            self.inner
-                .presets
-                .read()
-                .await
-                .get(preset_id)
-                .and_then(|p| p.model.clone())
-                .map(|m| m.trim().to_owned())
-                .filter(|m| !m.is_empty())
-        } else {
-            None
-        };
-        let has_override = override_selector.is_some();
-        let effective_selector = override_selector.or(preset_selector);
-        let auto_policy = effective_selector.as_deref().and_then(|raw| {
-            if raw.eq_ignore_ascii_case(crate::backend::MODEL_SELECTOR_AUTO)
-                || raw.eq_ignore_ascii_case(crate::backend::MODEL_SELECTOR_TIER_AUTO)
-            {
-                Some(default_cloud_policy)
-            } else {
-                match flm_config::tiers::ModelSelector::parse(raw) {
-                    Ok(flm_config::tiers::ModelSelector::Auto(policy)) => Some(policy),
-                    Ok(_) => None,
-                    Err(err) => {
-                        tracing::trace!(selector = %raw, error = %err, "non-auto model selector");
-                        None
-                    }
-                }
-            }
-        });
-        let Some(cloud_policy) = auto_policy else {
-            let selector = match effective_selector.as_deref() {
-                Some(raw) if has_override => NonAutoSelector::ModelOverride(raw),
-                Some(raw) => NonAutoSelector::PresetModel(raw),
-                None => NonAutoSelector::Unpinned,
-            };
-            return self
-                .resolve_non_auto_send_model(preset_id, selector, input, est_tokens)
-                .await;
-        };
-        let try_auto_pick = |prompt_text: &str| {
-            let router = &self.inner.backend_router;
-            if router.registered_models_sorted_by_capacity().len() >= MIN_AUTO_PICK_MODELS {
-                router.auto_pick_model_for_turn(prompt_text, est_total_u32)
-            } else {
-                None
-            }
-        };
-        let is_preset_auto_without_override = !has_override
-            && effective_selector
-                .as_deref()
-                .is_some_and(|sel| sel.eq_ignore_ascii_case(crate::backend::MODEL_SELECTOR_AUTO));
-        if !has_configured_tiers && is_preset_auto_without_override {
-            let router = &self.inner.backend_router;
-            if router.caps().execution_path == flm_agent::ExecutionPath::Remote {
-                let mounted_remote = router.model_id().trim();
-                if !mounted_remote.is_empty()
-                    && mounted_remote != crate::names::MODEL_ID_UNCONFIGURED
-                {
-                    return Ok(ResolvedSendModel {
-                        model_id: mounted_remote.to_owned(),
-                        routing_kind: SendModelRoutingKind::AutoOrUnpinned,
-                        direct_reply_shortcut: None,
-                    });
-                }
-            }
-            if let Some(auto_picked) = try_auto_pick(&input.text) {
-                return Ok(ResolvedSendModel {
-                    model_id: auto_picked,
-                    routing_kind: SendModelRoutingKind::AutoOrUnpinned,
-                    direct_reply_shortcut: None,
-                });
-            }
-        }
-        let requested_model = match self
-            .schedule_conversation_turn_with_pre_agent(
-                input,
-                conversation_last_model,
-                flm_config::tiers::TurnRoutingDirective::SmartSchedule { cloud_policy },
-                est_tokens,
-            )
-            .await
-        {
-            Ok(plan) => {
-                direct_reply_shortcut = plan.direct_reply_shortcut;
-                let is_format_fallback = matches!(
-                    plan.trace.triage_decision,
-                    Some(flm_config::TriageDecision::ContinueWithTools { ref reason, .. })
-                        if reason.starts_with(FALLBACK_REASON_PREFIX)
-                );
-                if !is_format_fallback {
-                    Self::apply_plan_thinking_mode_if_unset(input, plan.applied_thinking_mode);
-                }
-                if is_format_fallback && let Some(auto_picked) = try_auto_pick(&input.text) {
-                    auto_picked
-                } else {
-                    plan.final_model_id
-                }
-            }
-            Err(err) => {
-                tracing::debug!(error = %err, "pre-agent turn schedule failed; falling back to auto_pick or unpinned target model");
-                if let Some(auto_picked) = try_auto_pick(&input.text) {
-                    auto_picked
-                } else {
-                    self.resolve_unpinned_target_model(None).await
-                }
-            }
-        };
-        Ok(ResolvedSendModel {
-            model_id: requested_model,
-            routing_kind: SendModelRoutingKind::AutoOrUnpinned,
-            direct_reply_shortcut,
-        })
     }
 
     /// Gracefully shuts down the chat application runtime (`L80.I.3`).

@@ -11,7 +11,11 @@ Multi-family text tokenizers, `md-tmpl` chat template rendering, and multimodal 
 - **Four tokenizer engines**: Byte-level `BpeTokenizer` (with precomputed `.flmtok` binary cache), Viterbi `UnigramTokenizer` (`SentencePiece`), zero-allocation `PopcountTrie` `WordPieceTokenizer` (BERT), and `RwkvTrieTokenizer`.
 - **Zero-allocation & untrusted-span encoding**: `encode_into` and `encode_into_sink` reuse `EncodeScratch` without steady-state heap allocations; `encode(text, false)` disables control-token synthesis on untrusted tool and network spans.
 - **`ChatTemplate` over `md-tmpl` (`chat_template.rs`, `chat_template_md_tmpl.rs`, `chat_template_ollama.rs`)**: Translates Hugging Face Jinja and Ollama Go templates to `md-tmpl` with dialect-aware `<think>` reasoning controls (`ThinkingOption`), `ToolSpec` schema sanitization, and `TemplateCaps` validation.
-- **Multimodal `PromptPlan` & audio STFT (`plan/`, `processor/`, `audio.rs`)**: Plans interleaved text and media spans with 3D `M-RoPE` coordinates and extracts Mel-spectrograms via `symphonia`, `hound`, and `rustfft`.
+- **Multimodal `PromptPlan` & audio STFT (`plan/`, `processor/`, `audio.rs`)**: Plans interleaved text and media spans with 3D `M-RoPE` coordinates and extracts Mel-spectrograms via `rustfft` (plus `symphonia` and `hound` when the default `media` feature is enabled).
+
+## Feature Flags
+
+- `media` _(enabled by default)_: Enables `hound` (WAV) and `symphonia` (MP3, FLAC, OGG, M4A/MP4, AAC, Vorbis, ALAC) container decoding. Disabling default features (`default-features = false`) keeps raw PCM16 decoding (`decode_pcm16_le`) and all text tokenizers with zero audio-codec dependencies.
 
 ## Getting Started
 

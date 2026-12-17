@@ -21,10 +21,9 @@ pub mod loader;
 
 use flm_common::{Error, Result};
 use flm_ops::kernels::elementwise::vec_dot_f32_cpu;
-use image::{RgbImage, imageops::FilterType};
 
 use super::{
-    image_gen::decode_rgb8_bounded,
+    image_gen::{ResizeFilter, decode_rgb8_bounded, resize_rgb8_bounded},
     native_ops::{
         apply_rope_neox_slice, bilinear_align_corners_taps, gelu_erf_f32, gelu_pytorch_tanh_f32,
         layernorm_rows_f32, linear_rows_simd, normalize_u8_channel, softmax_inplace_f32,
@@ -384,9 +383,9 @@ impl Qwen3VlVisionEncoder {
         hint_merged_w: usize,
     ) -> Result<Qwen3VlEncodedImage> {
         let img = decode_rgb8_bounded(raw_bytes)?;
-        let src_w = usize::try_from(img.width())
+        let src_w = usize::try_from(img.width)
             .map_err(|err| Error::InvalidShape(format!("Image width overflow: {err}")))?;
-        let src_h = usize::try_from(img.height())
+        let src_h = usize::try_from(img.height)
             .map_err(|err| Error::InvalidShape(format!("Image height overflow: {err}")))?;
         let unit = self.config.pixel_align_factor();
         let (target_h, target_w) = if hint_merged_h > 0 && hint_merged_w > 0 {
@@ -397,16 +396,12 @@ impl Qwen3VlVisionEncoder {
         } else {
             self.smart_resize_dims(src_h, src_w)?
         };
-        let resized: RgbImage = if src_w == target_w && src_h == target_h {
-            img
-        } else {
-            let dst_w = u32::try_from(target_w)
-                .map_err(|err| Error::InvalidShape(format!("Target width overflow: {err}")))?;
-            let dst_h = u32::try_from(target_h)
-                .map_err(|err| Error::InvalidShape(format!("Target height overflow: {err}")))?;
-            image::imageops::resize(&img, dst_w, dst_h, FilterType::CatmullRom)
-        };
-        self.encode_aligned_rgb_u8(resized.as_raw(), target_w, target_h)
+        let dst_w = u32::try_from(target_w)
+            .map_err(|err| Error::InvalidShape(format!("Target width overflow: {err}")))?;
+        let dst_h = u32::try_from(target_h)
+            .map_err(|err| Error::InvalidShape(format!("Target height overflow: {err}")))?;
+        let resized = resize_rgb8_bounded(img, dst_w, dst_h, ResizeFilter::CatmullRom)?;
+        self.encode_aligned_rgb_u8(&resized.data, target_w, target_h)
     }
 
     /// Encode an already-aligned interleaved RGB8 buffer (`width` and `height` divisible by

@@ -802,16 +802,35 @@ pub fn lookup_embedded_spirv_exact(\n\
     Ok(())
 }
 
+fn has_spirv_feature() -> bool {
+    std::env::var_os("CARGO_FEATURE_VULKAN").is_some()
+        || std::env::var_os("CARGO_FEATURE_SPIRV").is_some()
+}
+
+fn has_gpu_backend_feature() -> bool {
+    has_spirv_feature() || std::env::var_os("CARGO_FEATURE_WGPU").is_some()
+}
+
 fn emit_embedded_spirv(
     shaders_dir: &Path,
     out_dir: &Path,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    let mut generated = String::new();
+    write_embedded_spirv_preamble(&mut generated);
+
+    // Embedded SPIR-V is only dispatched when `ComputeDevice::supports_spirv()` is true
+    // (direct Vulkan or external SPIR-V `ComputeDevice`). Skip compiling and embedding SPIR-V
+    // bytes for CPU-only and `wgpu`-only builds (including `wasm32` WebGPU).
+    if !has_spirv_feature() {
+        write_embedded_spirv_table(&mut generated, &[])?;
+        let dest_path = out_dir.join(EMBEDDED_SPIRV_MODULE);
+        fs::write(&dest_path, generated)?;
+        return Ok(());
+    }
+
     let mut all_shaders = Vec::new();
     collect_shaders_recursive(shaders_dir, &mut all_shaders)?;
     all_shaders.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
-
-    let mut generated = String::new();
-    write_embedded_spirv_preamble(&mut generated);
 
     let mut compiled_entries = Vec::new();
     let mut counter = 0usize;
@@ -883,7 +902,9 @@ fn prebake_or_fallback_metallib(
     target_sdk: Option<wgsl_tmpl::build_support::AppleSdk>,
     out_dir: &Path,
 ) -> Result<wgsl_tmpl::build_support::MetallibPrebakeOutcome, Box<dyn std::error::Error>> {
-    if let Some(sdk) = target_sdk {
+    if let Some(sdk) = target_sdk
+        && has_gpu_backend_feature()
+    {
         let config = wgsl_tmpl::build_support::MetallibCompileConfig {
             sdk,
             ..wgsl_tmpl::build_support::MetallibCompileConfig::default()
@@ -897,7 +918,8 @@ fn prebake_or_fallback_metallib(
     } else {
         Ok(
             wgsl_tmpl::build_support::MetallibPrebakeOutcome::FallbackMsl {
-                reason: "offline .metallib pre-bake skipped for non-Apple Cargo target".to_owned(),
+                reason: "offline .metallib pre-bake skipped for CPU-only or non-Apple Cargo target"
+                    .to_owned(),
                 msl_source: msl_source.to_owned(),
                 source_fingerprint: wgsl_tmpl::source_fingerprint(msl_source),
             },

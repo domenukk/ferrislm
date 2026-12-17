@@ -606,12 +606,16 @@ impl DecodeStateMachine<'_> {
         if top_k == 0 {
             return Ok(());
         }
+        #[cfg(feature = "wgpu")]
         let host_mapped = prerouter.are_replace_outputs_host_mapped();
         let mut stack_teacher = [0u32; MAX_STACK_REPLACE_READBACK_WORDS];
         let mut stack_preds = [0u32; MAX_STACK_REPLACE_READBACK_WORDS];
         let mut vec_teacher = Vec::new();
         let mut vec_preds = Vec::new();
+        #[cfg(feature = "wgpu")]
         let mut wgpu_coalesced = false;
+        #[cfg(not(feature = "wgpu"))]
+        let wgpu_coalesced = false;
 
         #[cfg(feature = "wgpu")]
         if !host_mapped

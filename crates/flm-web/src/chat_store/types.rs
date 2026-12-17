@@ -755,6 +755,22 @@ impl WebControlRequest {
     }
 }
 
+/// Wire event discriminator emitted when background scheduled scripts/subagents enqueue turns into OPFS conversations.
+pub const WORKER_EVENT_TRAJECTORY_WAKEUP_ENQUEUED: &str = "trajectory_wakeup_enqueued";
+
+/// Typed response returned by [`super::pump_shared_web_terminal_wakeups`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebTrajectoryWakeupPumpResponse {
+    /// Canonical event discriminator (`"trajectory_wakeup_enqueued"`).
+    #[serde(rename = "type")]
+    pub msg_type: String,
+    /// Whether the shared browser terminal session inbox has queued wakeups.
+    pub has_session_wakeups: bool,
+    /// Newly persisted per-conversation wakeup turns enqueued into [`super::OpfsChatStore`].
+    #[serde(default)]
+    pub enqueued_turns: Vec<WebPersistedQueuedTurn>,
+}
+
 /// Response envelope emitted for [`WebControlRequest`] operations.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]

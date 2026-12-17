@@ -112,11 +112,11 @@ def test_deny_and_cargo_audit_advisory_configs_stay_synchronized() -> None:
     assert sorted(deny_ids) == sorted(audit_ids)
 
 
-def test_all_31_publishable_crates_bundle_mit_and_apache_licenses() -> None:
+def test_all_32_publishable_crates_bundle_mit_and_apache_licenses() -> None:
     root_mit = (REPO_ROOT / "LICENSE-MIT").read_bytes()
     root_apache = (REPO_ROOT / "LICENSE-APACHE").read_bytes()
     _version, _waves, manifest_dirs = release_crates.load_workspace_graph(REPO_ROOT)
-    assert len(manifest_dirs) == 31
+    assert len(manifest_dirs) == 32
     assert "flm-fuzz" not in manifest_dirs
     assert "autarkie-derive" not in manifest_dirs
 

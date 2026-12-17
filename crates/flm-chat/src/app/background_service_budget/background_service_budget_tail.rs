@@ -786,28 +786,32 @@ impl ChatApp {
         timer_id: &str,
         now_ms: u64,
     ) -> Result<Option<flm_agent::durable::DurableTimerRecord>, ChatError> {
-        let _removed_wheel = self
+        let existing = {
+            let orch = match self.inner.runtime_persistence.durable_orchestrator.lock() {
+                Ok(g) => g,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            orch.list_timers()
+                .into_iter()
+                .find(|t| t.timer_id == timer_id)
+        };
+        let removed_wheel = self
             .inner
             .execution_context
             .timer_wheel
             .remove_scheduled_task(timer_id, now_ms);
-        let removed = {
+        {
             let mut orch = match self.inner.runtime_persistence.durable_orchestrator.lock() {
                 Ok(g) => g,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            let existing = orch
-                .list_timers()
-                .into_iter()
-                .find(|t| t.timer_id == timer_id);
             let _cancelled = orch.cancel_task_or_timer(timer_id, now_ms);
             let _deleted = orch.remove_timer(timer_id);
-            existing
-        };
-        if removed.is_some() {
+        }
+        if existing.is_some() || removed_wheel {
             self.persist_durable_orchestrator()?;
         }
-        Ok(removed)
+        Ok(existing)
     }
 
     /// Executes an agent-scheduled orchestrator timer (`tmr_*`) immediately and returns a [`crate::scripts::ScriptRunSummary`].

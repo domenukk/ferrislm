@@ -1,7 +1,7 @@
 {
   "provenance": {
     "commit_sha": "63555355f0fbd9716eaa3f01ce2efa0ad7c84b7e",
-    "host_machine": "dmnk01",
+    "host_machine": "linux-x86_64-dev",
     "cpu_model": "AMD Ryzen Threadripper PRO 7985WX 64-Cores",
     "os_kernel_version": "linux 6.x",
     "vulkan_driver_name": "AMD Radeon Pro W6400 (RADV NAVI24)",
@@ -22,7 +22,7 @@
       "mem_total_bytes": 269299511296,
       "os_kernel": "linux 6.x",
       "target_triple": "x86_64-unknown-linux-gnu",
-      "host_machine": "dmnk01"
+      "host_machine": "linux-x86_64-dev"
     },
     "device": {
       "device_name": "AMD Radeon Pro W6400 (RADV NAVI24)",

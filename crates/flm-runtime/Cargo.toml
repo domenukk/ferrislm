@@ -1,6 +1,6 @@
 [package]
 name = "flm-runtime"
-version = "0.2.3"
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -19,12 +19,20 @@ xxhash-rust.workspace = true
 flm-safetensors.workspace = true
 flm-common.workspace = true
 flm-config.workspace = true
-flm-engine.workspace = true
-flm-model.workspace = true
+flm-engine = { workspace = true, default-features = false, features = [
+  "vulkan",
+  "wgpu",
+] }
+flm-model = { workspace = true, default-features = false, features = [
+  "vulkan",
+  "wgpu",
+] }
 flm-quant.workspace = true
 flm-stream.workspace = true
-flm-tokenizer.workspace = true
-flm-agent = { workspace = true, features = ["desktop-tools"] }
+flm-tokenizer = { workspace = true, default-features = false }
+flm-agent = { workspace = true, default-features = false, features = [
+  "desktop-tools-core",
+] }
 gpu-compute.workspace = true
 tokio = { workspace = true, features = ["sync", "rt", "macros", "time"] }
 half.workspace = true
@@ -68,5 +76,8 @@ tempfile.workspace = true
 workspace = true
 
 [features]
+default = ["media", "js-engine"]
 io_uring = []
 mmap-cache = ["dep:memmap2"]
+media = ["flm-engine/media", "flm-model/media", "flm-tokenizer/media"]
+js-engine = ["flm-agent/tool-webview", "flm-agent/dom-js"]

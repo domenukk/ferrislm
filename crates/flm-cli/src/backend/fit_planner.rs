@@ -45,6 +45,22 @@ const GGUF_Q5K_MAX_BPW: f64 = 5.95;
 const GGUF_Q6K_MAX_BPW: f64 = 6.95;
 const GGUF_Q8_MAX_BPW: f64 = 9.50;
 const GGUF_DEFAULT_AFFINE8_GROUP_SIZE: usize = 64;
+/// Host total RAM ceiling (`<= 8 GiB`) at or below which fit planning defaults to `coexist` sizing.
+pub const LOW_RAM_COEXIST_THRESHOLD_BYTES: u64 = 8 * flm_common::policy::GIB_BYTES;
+/// Numerator (`115 / 100 = 1.15x`) requiring `avail_ram >= predicted_rss * 1.15` before non-coexist sizing.
+const AVAIL_RSS_HEADROOM_NUMERATOR: u64 = 115;
+/// Denominator (`100`) paired with [`AVAIL_RSS_HEADROOM_NUMERATOR`].
+const AVAIL_RSS_HEADROOM_DENOMINATOR: u64 = 100;
+/// Share (`22%`) of currently available physical RAM reserved as safety headroom in coexist mode.
+const COEXIST_SAFETY_RESERVE_PERCENT: u64 = 22;
+/// Minimum default coexist safety reserve (`512 MiB`) when available RAM is at least `2 GiB`.
+const COEXIST_MIN_SAFETY_RESERVE_BYTES: u64 = 512 * flm_common::MIB;
+/// Maximum default coexist safety reserve (`1 GiB`) so low-RAM hosts keep usable inference headroom.
+const COEXIST_MAX_SAFETY_RESERVE_BYTES: u64 = flm_common::policy::GIB_BYTES;
+/// Available-RAM floor (`2 GiB`) above which [`COEXIST_MIN_SAFETY_RESERVE_BYTES`] applies.
+const COEXIST_MIN_RESERVE_AVAIL_FLOOR_BYTES: u64 = 2 * flm_common::policy::GIB_BYTES;
+/// Minimum non-mmap reserve (`256 MiB`) on tiny `< 2 GiB` available-RAM hosts.
+const COEXIST_TINY_SAFETY_RESERVE_BYTES: u64 = 256 * flm_common::MIB;
 
 #[derive(serde::Deserialize)]
 struct DsaIndexHeadDimWire {
@@ -573,7 +589,10 @@ fn infer_gguf_quant_scheme(store: &GgufMappedStore) -> flm_common::spec::QuantSc
 
 /// Builds a text-only [`flm_common::ModelSpec`] directly from a primary `.gguf` file without
 /// counting optional lazy `mmproj-*.gguf` vision projectors toward text-inference RAM budgets.
-fn resolve_primary_gguf_model_spec(
+///
+/// # Errors
+/// Returns [`flm_common::Error::Config`] if the GGUF file cannot be opened or its architecture is unsupported.
+pub(crate) fn resolve_primary_gguf_model_spec(
     gguf_path: &Path,
     arch: Option<&str>,
 ) -> Result<flm_common::ModelSpec> {
@@ -620,6 +639,124 @@ fn resolve_primary_gguf_model_spec(
     )?;
     spec.quant = infer_gguf_quant_scheme(&store);
     Ok(spec)
+}
+
+/// Inputs describing host memory and policy constraints for fit-budget bounding.
+#[derive(Debug, Clone, Copy)]
+pub struct HostFitBudgetInputs {
+    /// Measured or synthetic device capabilities.
+    pub caps: flm_common::HostCapabilities,
+    /// Total physical host RAM in bytes.
+    pub total_ram_bytes: u64,
+    /// Currently available physical host RAM (`MemAvailable` / `ullAvailPhys`) in bytes.
+    pub available_ram_bytes: u64,
+    /// Optional explicit `--max-ram` / `[memory].max_total_bytes` ceiling.
+    pub ceiling_bytes: Option<u64>,
+    /// Optional explicit `--leave-free-ram` / `[memory].host_reserve_bytes` reserve.
+    pub reserve_bytes: Option<u64>,
+    /// Optional explicit `--memory-mode` CLI/env override.
+    pub explicit_mode: Option<MemoryCoexistenceMode>,
+    /// Configured `[memory].mode` from global/workspace `agent.toml`.
+    pub configured_mode: MemoryCoexistenceMode,
+    /// Conservative pre-solve RSS estimate (`resident + min_slots + kv + staging`).
+    pub predicted_rss_bytes: u64,
+}
+
+/// Computes the default live physical-RAM safety reserve for coexist sizing.
+#[must_use]
+pub const fn compute_coexist_safety_reserve_bytes(available_ram_bytes: u64) -> u64 {
+    let pct_reserve = available_ram_bytes
+        .saturating_mul(COEXIST_SAFETY_RESERVE_PERCENT)
+        .div_euclid(AVAIL_RSS_HEADROOM_DENOMINATOR);
+    let min_floor = if available_ram_bytes >= COEXIST_MIN_RESERVE_AVAIL_FLOOR_BYTES {
+        COEXIST_MIN_SAFETY_RESERVE_BYTES
+    } else {
+        COEXIST_TINY_SAFETY_RESERVE_BYTES
+    };
+    let bounded = if pct_reserve < min_floor {
+        min_floor
+    } else {
+        pct_reserve
+    };
+    if bounded > COEXIST_MAX_SAFETY_RESERVE_BYTES {
+        COEXIST_MAX_SAFETY_RESERVE_BYTES
+    } else {
+        bounded
+    }
+}
+
+/// Resolves `(effective_caps, available_mem, coexist_active)` bounded against live available RAM.
+///
+/// Bounding against `available_ram_bytes` prevents private committed allocations (`ExpertCache`,
+/// KV cache, and Vulkan staging buffers) from triggering global-allocator OOM aborts on
+/// constrained hosts.
+#[must_use]
+pub fn resolve_host_bounded_fit_budget(
+    inputs: HostFitBudgetInputs,
+) -> (flm_common::HostCapabilities, u64, bool) {
+    let mut available_mem = match inputs.ceiling_bytes {
+        Some(ceiling) => inputs.caps.device_memory_bytes.min(ceiling),
+        None => inputs.caps.device_memory_bytes,
+    };
+    let tight_avail_vs_rss = inputs
+        .available_ram_bytes
+        .saturating_mul(AVAIL_RSS_HEADROOM_DENOMINATOR)
+        < inputs
+            .predicted_rss_bytes
+            .saturating_mul(AVAIL_RSS_HEADROOM_NUMERATOR);
+    let low_ram_host = inputs.total_ram_bytes <= LOW_RAM_COEXIST_THRESHOLD_BYTES;
+    let coexist_active = match inputs.explicit_mode {
+        Some(MemoryCoexistenceMode::CoexistFriendly) => true,
+        Some(MemoryCoexistenceMode::MaxPerformance) => false,
+        Some(MemoryCoexistenceMode::BalancedAuto) => low_ram_host || tight_avail_vs_rss,
+        None => {
+            inputs.configured_mode == MemoryCoexistenceMode::CoexistFriendly
+                || (inputs.configured_mode != MemoryCoexistenceMode::MaxPerformance
+                    && (low_ram_host || tight_avail_vs_rss))
+        }
+    };
+
+    if let Some(reserve) = inputs.reserve_bytes {
+        available_mem = available_mem.min(inputs.available_ram_bytes.saturating_sub(reserve));
+    } else if coexist_active {
+        let safety_reserve = compute_coexist_safety_reserve_bytes(inputs.available_ram_bytes);
+        available_mem =
+            available_mem.min(inputs.available_ram_bytes.saturating_sub(safety_reserve));
+    } else {
+        // Even in balanced/max modes, never budget more committed host/staging memory than
+        // currently available physical RAM minus minimal headroom.
+        let min_headroom = flm_common::memory_budget::live_headroom_bytes(
+            inputs.available_ram_bytes,
+            inputs.total_ram_bytes,
+        )
+        .min(compute_coexist_safety_reserve_bytes(
+            inputs.available_ram_bytes,
+        ));
+        available_mem = available_mem.min(inputs.available_ram_bytes.saturating_sub(min_headroom));
+    }
+
+    let mut effective_caps = inputs.caps;
+    effective_caps.device_memory_bytes = available_mem;
+    (effective_caps, available_mem, coexist_active)
+}
+
+fn load_effective_flm_config_for_fit(config_dir: &Path) -> FlmConfig {
+    let loader = if config_dir.join(CONFIG_FILE_NAME).is_file() {
+        flm_config::ConfigLoader::new().with_workdir(config_dir)
+    } else {
+        flm_config::ConfigLoader::new()
+    };
+    match loader.load() {
+        Ok(resolved) => resolved.config,
+        Err(err) => {
+            tracing::debug!(
+                error = %err,
+                path = %config_dir.display(),
+                "ConfigLoader failed during fit planning; falling back to default FlmConfig"
+            );
+            FlmConfig::default()
+        }
+    }
 }
 
 /// Solves a [`FitPlan`] for `model_dir` with an optional `remote_layers_override`.
@@ -676,24 +813,7 @@ pub fn compute_fit_plan_for_model_with_caps_and_remote_layers(
             (parsed_spec, dsa_dim, model_dir.to_path_buf())
         };
 
-    let model_agent_toml = config_dir.join(CONFIG_FILE_NAME);
-    let loaded_flm_cfg = if model_agent_toml.is_file() {
-        match std::fs::read_to_string(&model_agent_toml) {
-            Ok(raw_toml) => match FlmConfig::from_toml(&raw_toml) {
-                Ok(parsed) => parsed,
-                Err(err) => {
-                    tracing::debug!(error = %err, path = %model_agent_toml.display(), "Invalid agent.toml in model_dir during fit planning; using default FlmConfig");
-                    FlmConfig::default()
-                }
-            },
-            Err(err) => {
-                tracing::debug!(error = %err, path = %model_agent_toml.display(), "Unreadable agent.toml in model_dir during fit planning; using default FlmConfig");
-                FlmConfig::default()
-            }
-        }
-    } else {
-        FlmConfig::default()
-    };
+    let loaded_flm_cfg = load_effective_flm_config_for_fit(&config_dir);
     let mem_cfg = flm_engine::load_memory_config_from_dir(&config_dir);
     let fit_overrides = active_fit_overrides();
     let effective_overrides = CliFitOverrides {
@@ -718,37 +838,37 @@ pub fn compute_fit_plan_for_model_with_caps_and_remote_layers(
         .max_total_bytes
         .map(ByteSize::as_bytes)
         .or_else(|| mem_cfg.max_total_bytes.map(ByteSize::as_bytes));
-    let mut available_mem = match ceiling_bytes {
-        Some(ceiling) => caps.device_memory_bytes.min(ceiling),
-        None => caps.device_memory_bytes,
-    };
 
-    let total_ram = match flm_stream::read_mem_total_bytes() {
-        Ok(total) => total.max(available_mem),
+    let measured_total_ram = match flm_stream::read_mem_total_bytes() {
+        Ok(total) => total,
         Err(err) => {
             tracing::debug!(error = %err, "Failed reading total host RAM");
-            available_mem.max(16 * flm_common::policy::GIB_BYTES)
+            caps.device_memory_bytes
+                .max(16 * flm_common::policy::GIB_BYTES)
+        }
+    };
+    // Preserve deterministic behavior for unit tests passing synthetic `HostCapabilities` larger
+    // than the CI runner's physical RAM, while enforcing live host RAM bounds on all real hosts.
+    let synthetic_larger_caps = caps.device_memory_bytes > measured_total_ram;
+    let total_ram = measured_total_ram.max(caps.device_memory_bytes);
+    let available_ram = if let Some(sim_avail) = flm_common::sys_mem::simulated_mem_available() {
+        sim_avail
+    } else if synthetic_larger_caps {
+        caps.device_memory_bytes
+    } else {
+        match flm_stream::read_mem_available_bytes() {
+            Ok(avail) if avail > 0 => avail.min(total_ram),
+            Ok(_) => total_ram,
+            Err(err) => {
+                tracing::debug!(error = %err, "Failed reading available host RAM");
+                total_ram
+            }
         }
     };
     let reserve_bytes = canonical
         .host_reserve_bytes
         .map(ByteSize::as_bytes)
         .or_else(|| mem_cfg.host_reserve_bytes.map(ByteSize::as_bytes));
-    let mut effective_caps = *caps;
-    if ceiling_bytes.is_none()
-        && reserve_bytes.is_none()
-        && flm_common::sys_mem::simulated_mem_available().is_none()
-    {
-        let mut min_shape = flm_common::SessionShape::from_memory_config(&mem_cfg);
-        min_shape.max_context_tokens = flm_common::memory_budget::FIT_MIN_CONTEXT_LEN;
-        effective_caps = effective_caps.with_mmap_swap_headroom(&spec, &min_shape);
-        available_mem = effective_caps.device_memory_bytes;
-    }
-    if let Some(reserve) = reserve_bytes {
-        available_mem = available_mem.min(total_ram.saturating_sub(reserve));
-    }
-
-    let profile = build_device_profile(&effective_caps, available_mem, total_ram);
 
     let mut target = FitTarget::for_model(&spec);
     target.remote_layers = remote_layers_override.unwrap_or(fit_overrides.remote_layers);
@@ -765,7 +885,7 @@ pub fn compute_fit_plan_for_model_with_caps_and_remote_layers(
         if let Some(cfg_ctx) = canonical.max_context {
             target.target_context_len = target.target_context_len.min(cfg_ctx);
         }
-        clamp_context_to_gpu_buffer_limits(&spec, &effective_caps, &mut target, dsa_index_head_dim);
+        clamp_context_to_gpu_buffer_limits(&spec, caps, &mut target, dsa_index_head_dim);
     }
     if let Some(batch) = canonical.batch_size {
         target.target_prefill_chunk = batch;
@@ -776,6 +896,21 @@ pub fn compute_fit_plan_for_model_with_caps_and_remote_layers(
         target.extra_models.push(extra);
     }
 
+    let prelim_profile = build_device_profile(caps, caps.device_memory_bytes, total_ram);
+    let prelim_plan = FitPlan::solve(&prelim_profile, &spec, &target);
+    let (effective_caps, available_mem, _coexist_active) =
+        resolve_host_bounded_fit_budget(HostFitBudgetInputs {
+            caps: *caps,
+            total_ram_bytes: total_ram,
+            available_ram_bytes: available_ram,
+            ceiling_bytes,
+            reserve_bytes,
+            explicit_mode: effective_overrides.memory_mode,
+            configured_mode: canonical.mode,
+            predicted_rss_bytes: prelim_plan.total_planned_bytes,
+        });
+
+    let profile = build_device_profile(&effective_caps, available_mem, total_ram);
     let plan = FitPlan::solve(&profile, &spec, &target);
     Ok((plan, spec))
 }

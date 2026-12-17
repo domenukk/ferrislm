@@ -17,8 +17,8 @@ flm-common.workspace = true
 flm-quant.workspace = true
 flm-safetensors.workspace = true
 flm-tokenizer.workspace = true
-flm-ops = { version = "0.2.2", path = "../flm-ops", default-features = false }
-flm-model = { version = "0.2.2", path = "../flm-model", default-features = false }
+flm-ops = { version = "0.2.3", path = "../flm-ops", default-features = false }
+flm-model = { version = "0.2.3", path = "../flm-model", default-features = false }
 gpu-compute = { version = "0.2.2", path = "../gpu-compute", default-features = false, features = [
   "half",
 ] }

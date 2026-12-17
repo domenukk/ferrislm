@@ -557,6 +557,7 @@ impl LayerCursor<'_> {
             termux_bridge_enabled,
             command_patterns,
             deny_patterns,
+            env_passthrough,
         } = value;
         self.leaf(
             s,
@@ -592,6 +593,12 @@ impl LayerCursor<'_> {
             command_patterns,
         );
         self.leaf(s, "deny_patterns", &mut t.deny_patterns, deny_patterns);
+        self.leaf(
+            s,
+            "env_passthrough",
+            &mut t.env_passthrough,
+            env_passthrough,
+        );
     }
 
     fn network(&mut self, section: &Section<'_>, value: NetworkConfig, target: &mut NetworkConfig) {

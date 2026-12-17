@@ -198,7 +198,14 @@ async fn load_model_backend_with_policy(
                     local_spec.path.display()
                 ));
             }
-            load_local_spec_backend(local_spec).await
+            #[cfg(feature = "local-inference")]
+            {
+                load_local_spec_backend(local_spec).await
+            }
+            #[cfg(not(feature = "local-inference"))]
+            {
+                err_local_inference_disabled(local_spec)
+            }
         }
         ModelSpec::Hub(hub_spec) => {
             load_hub_spec_backend_with_policy(hub_spec, extra_models_dirs, download_policy).await
@@ -247,7 +254,7 @@ fn build_chat_remote_backend(
     Arc::new(backend)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
 async fn load_local_spec_backend(
     local_spec: &LocalModelSpec,
 ) -> Result<Arc<dyn flm_agent::InferenceBackend>, String> {
@@ -281,7 +288,17 @@ async fn load_local_spec_backend(
     .map_err(|join_err| format!("local model load worker panicked: {join_err}"))?
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), not(feature = "local-inference")))]
+fn err_local_inference_disabled(
+    local_spec: &LocalModelSpec,
+) -> Result<Arc<dyn flm_agent::InferenceBackend>, String> {
+    Err(format!(
+        "local model '{}' requires flm-chat `local-inference` feature; use ModelSpec::Remote or enable `local-inference`",
+        local_spec.path.display()
+    ))
+}
+
+#[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
 fn load_local_dir_blocking(
     model_dir: &Path,
     resolved_model_id: &str,
@@ -556,6 +573,12 @@ async fn load_hub_spec_backend_with_policy(
     extra_models_dirs: &[PathBuf],
     download_policy: HubNetworkDownloadPolicy,
 ) -> Result<Arc<dyn flm_agent::InferenceBackend>, String> {
+    if !cfg!(feature = "local-inference") {
+        return Err(format!(
+            "Hub model '{}' requires flm-chat `local-inference` feature; use ModelSpec::Remote or enable `local-inference`",
+            hub_spec.repo_or_alias
+        ));
+    }
     let cache_dir = resolve_hub_cache_dir(hub_spec);
     let mut search_roots = Vec::with_capacity(extra_models_dirs.len() + 1);
     for dir in extra_models_dirs {
@@ -670,7 +693,14 @@ async fn load_hub_spec_backend_with_policy(
         max_slots: hub_spec.max_slots,
         generation: hub_spec.generation.clone(),
     };
-    load_local_spec_backend(&local_spec).await
+    #[cfg(feature = "local-inference")]
+    {
+        load_local_spec_backend(&local_spec).await
+    }
+    #[cfg(not(feature = "local-inference"))]
+    {
+        err_local_inference_disabled(&local_spec)
+    }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -733,6 +763,56 @@ mod tests {
             "child test failed: stdout={}\nstderr={}",
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
+        );
+        Ok(())
+    }
+
+    #[cfg(not(feature = "local-inference"))]
+    #[tokio::test]
+    async fn pure_agent_mode_rejects_local_specs_and_runs_custom_backend()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let local_err = load_model_backend(&ModelSpec::local_path("/nonexistent/model.gguf"))
+            .await
+            .err()
+            .ok_or("expected local_path to fail without local-inference")?;
+        assert!(
+            local_err.contains("local-inference"),
+            "expected actionable local-inference hint, got: {local_err}"
+        );
+
+        let hub_err = load_model_backend(&ModelSpec::hub("qwen3.5-4b"))
+            .await
+            .err()
+            .ok_or("expected hub spec to fail without local-inference")?;
+        assert!(
+            hub_err.contains("local-inference"),
+            "expected actionable local-inference hint for Hub spec, got: {hub_err}"
+        );
+
+        let dir = tempfile::tempdir()?;
+        let cfg = ChatConfig::new(dir.path().join("store"));
+        let backend: Arc<dyn flm_agent::InferenceBackend> = Arc::new(crate::MockBackend::new(
+            vec!["pure-agent ok".to_owned()],
+            4_096,
+        ));
+        let app = ChatApp::from_model_spec(cfg, ModelSpec::backend(backend)).await?;
+        let conv_id = app
+            .create_conversation(crate::types::PresetId::assistant())
+            .await?;
+        let mut stream = app
+            .send(conv_id.clone(), crate::types::UserInput::text("ping"))
+            .await?;
+        let mut streamed_text = String::new();
+        let mut observed_events = Vec::new();
+        while let Some(ev) = stream.next().await {
+            if let crate::ChatEvent::Delta { ref text } = ev {
+                streamed_text.push_str(text);
+            }
+            observed_events.push(ev);
+        }
+        assert!(
+            streamed_text.contains("pure-agent ok"),
+            "expected streamed reply in pure-agent mode, got: {streamed_text:?} (events: {observed_events:?})"
         );
         Ok(())
     }

@@ -23,7 +23,7 @@ use flm_common::{
     types::{HeadCount, LayerIdx},
 };
 
-use super::state_cmd::{open_shared_chat_app, resolve_shared_store_dir};
+use super::state_cmd::resolve_shared_store_dir;
 
 /// CLI arguments for `flm doctor [--deep] [--fit]` (`L78.F.2`, `L137.B.2`).
 #[derive(Args, Debug, Clone, Default, PartialEq, Eq)]
@@ -118,7 +118,19 @@ fn default_diagnostic_model_spec() -> ModelSpec {
 fn try_load_model_spec_from_dir(dir: &std::path::Path) -> Option<ModelSpec> {
     let config_path = dir.join("config.json");
     if !config_path.exists() {
-        return None;
+        let gguf_path = crate::backend::gguf::resolve_gguf_entry(dir)?;
+        return match crate::backend::fit_planner::resolve_primary_gguf_model_spec(&gguf_path, None)
+        {
+            Ok(spec) => Some(spec),
+            Err(err) => {
+                tracing::debug!(
+                    path = %gguf_path.display(),
+                    error = %err,
+                    "Failed constructing GGUF ModelSpec in doctor fit check"
+                );
+                None
+            }
+        };
     }
     let bytes = match std::fs::read(&config_path) {
         Ok(b) => b,
@@ -362,7 +374,14 @@ async fn run_doctor_cmd_async(args: &DoctorCliArgs, json_output: bool) -> Result
         Some(dir) => dir,
         None => std::env::current_dir().map_err(Error::Io)?,
     };
-    let (app, hot_reload) = Box::pin(open_shared_chat_app(&store_dir)).await?;
+    let (app, hot_reload) = Box::pin(super::state_cmd::open_shared_chat_app_with_options(
+        &store_dir,
+        super::state_cmd::SharedChatAppOptions {
+            workdir: Some(workdir.clone()),
+            ..Default::default()
+        },
+    ))
+    .await?;
     let conv_id = ConversationId::new("doctor_diagnostic");
     let slash_cmd = if args.deep {
         "/doctor --deep"

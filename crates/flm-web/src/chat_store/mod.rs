@@ -30,6 +30,50 @@ mod tests;
 use layout::{ChatStorePaths, ParsedIndexDocument};
 
 const MSG_CHAT_STORE_LOCK_POISONED: &str = "OPFS chat store lock poisoned";
+const DEFAULT_WEB_TRAJECTORY_MODEL_ID: &str = "web-local";
+const WAKEUP_QUEUE_ID_PREFIX: &str = "wakeup_";
+
+fn sync_conversation_to_shared_web_terminal(conv: &WebPersistedConversation) {
+    let mut models_used = Vec::new();
+    let mut active_model_id = DEFAULT_WEB_TRAJECTORY_MODEL_ID.to_owned();
+    let mut turns = Vec::with_capacity(conv.nodes.len());
+    for (idx, node) in conv.nodes.iter().enumerate() {
+        let model_id = node
+            .model_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|m| !m.is_empty())
+            .map_or_else(|| active_model_id.clone(), str::to_owned);
+        active_model_id.clone_from(&model_id);
+        if !models_used.contains(&model_id) {
+            models_used.push(model_id.clone());
+        }
+        turns.push(flm_agent::mailbox::IntrospectedTurnSlice {
+            turn_index: idx,
+            role: node.role.clone(),
+            model_id,
+            content: node.content.clone(),
+            timestamp_ms: if node.created_at_ms > 0 {
+                node.created_at_ms
+            } else {
+                conv.updated_at_ms
+            },
+        });
+    }
+    if models_used.is_empty() {
+        models_used.push(active_model_id.clone());
+    }
+    flm_agent::terminal::sandboxed_session::sync_shared_web_terminal_trajectory(
+        flm_agent::mailbox::IntrospectedTrajectoryRecord {
+            trajectory_id: conv.id.clone(),
+            parent_trajectory_id: None,
+            title: conv.title.clone(),
+            active_model_id,
+            models_used,
+            turns,
+        },
+    );
+}
 
 /// Durable sharded OPFS-backed conversation and trajectory store for `flm-web`.
 #[derive(Debug, Clone)]
@@ -578,6 +622,9 @@ impl OpfsChatStore {
                 } else {
                     self.reload_from_disk_async().await?
                 };
+                for conv in snapshot.conversations.values() {
+                    sync_conversation_to_shared_web_terminal(conv);
+                }
                 Ok(WebControlResponse::ChatStoreSnapshotReady {
                     request_id,
                     snapshot,
@@ -587,7 +634,34 @@ impl OpfsChatStore {
                 request_id,
                 snapshot,
             } => {
+                let removed_ids: Vec<String> = match self.cache.read() {
+                    Ok(guard) => guard
+                        .conversations
+                        .keys()
+                        .filter(|id| !snapshot.conversations.contains_key(*id))
+                        .cloned()
+                        .collect(),
+                    Err(err) => {
+                        tracing::warn!(%err, "{MSG_CHAT_STORE_LOCK_POISONED}; recovering cache for trajectory cleanup");
+                        err.into_inner()
+                            .conversations
+                            .keys()
+                            .filter(|id| !snapshot.conversations.contains_key(*id))
+                            .cloned()
+                            .collect()
+                    }
+                };
+                let to_sync: Vec<WebPersistedConversation> =
+                    snapshot.conversations.values().cloned().collect();
                 self.save_snapshot_owned(snapshot).await?;
+                for id in removed_ids {
+                    flm_agent::terminal::sandboxed_session::remove_shared_web_terminal_trajectory(
+                        &id,
+                    );
+                }
+                for conv in &to_sync {
+                    sync_conversation_to_shared_web_terminal(conv);
+                }
                 Ok(WebControlResponse::ChatStoreAck { request_id })
             }
             WebControlRequest::UpsertConversation {
@@ -595,8 +669,10 @@ impl OpfsChatStore {
                 conversation,
                 session,
             } => {
+                let synced = conversation.clone();
                 self.upsert_conversation_internal(conversation, session)
                     .await?;
+                sync_conversation_to_shared_web_terminal(&synced);
                 Ok(WebControlResponse::ChatStoreAck { request_id })
             }
             WebControlRequest::DeleteConversation {
@@ -604,6 +680,9 @@ impl OpfsChatStore {
                 conversation_id,
             } => {
                 self.delete_conversation_internal(&conversation_id).await?;
+                flm_agent::terminal::sandboxed_session::remove_shared_web_terminal_trajectory(
+                    &conversation_id,
+                );
                 Ok(WebControlResponse::ChatStoreAck { request_id })
             }
             WebControlRequest::ChatStoreList { request_id } => {
@@ -619,6 +698,9 @@ impl OpfsChatStore {
                 conversation_id,
             } => {
                 let conversation = self.get_conversation_async(&conversation_id).await?;
+                if let Some(ref conv) = conversation {
+                    sync_conversation_to_shared_web_terminal(conv);
+                }
                 Ok(WebControlResponse::ChatStoreConversationReady {
                     request_id,
                     conversation,
@@ -660,6 +742,34 @@ fn shared_chat_store_slot() -> &'static tokio::sync::Mutex<Option<Arc<OpfsChatSt
     SHARED_CHAT_STORE.get_or_init(|| tokio::sync::Mutex::new(None))
 }
 
+#[cfg_attr(
+    target_arch = "wasm32",
+    expect(
+        clippy::future_not_send,
+        reason = "JsFuture is not Send on wasm32 single-threaded runtime"
+    )
+)]
+async fn get_or_open_shared_chat_store(
+    slot: &mut Option<Arc<OpfsChatStore>>,
+) -> Result<Arc<OpfsChatStore>> {
+    if let Some(existing) = slot.as_ref() {
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::opfs_handle::query_opfs_file_size(&existing.paths.index_path)
+            .await?
+            .is_none()
+        {
+            existing.close_index_handle_for_mutation()?;
+            let reopened = Arc::new(OpfsChatStore::open().await?);
+            *slot = Some(Arc::clone(&reopened));
+            return Ok(reopened);
+        }
+        return Ok(Arc::clone(existing));
+    }
+    let opened = Arc::new(OpfsChatStore::open().await?);
+    *slot = Some(Arc::clone(&opened));
+    Ok(opened)
+}
+
 /// Dispatch a `chat_store_*` [`WebControlRequest`] against the Dedicated Worker's shared,
 /// mutex-serialized [`OpfsChatStore`] without mutably borrowing `BrowserWorkerRuntime` (`L181.C`).
 ///
@@ -676,29 +786,72 @@ pub async fn dispatch_shared_chat_store_request(
     request: WebControlRequest,
 ) -> Result<WebControlResponse> {
     let mut slot = shared_chat_store_slot().lock().await;
-    let store = if let Some(existing) = slot.as_ref() {
-        #[cfg(not(target_arch = "wasm32"))]
-        if crate::opfs_handle::query_opfs_file_size(&existing.paths.index_path)
-            .await?
-            .is_none()
-        {
-            existing.close_index_handle_for_mutation()?;
-            let reopened = Arc::new(OpfsChatStore::open().await?);
-            *slot = Some(Arc::clone(&reopened));
-            reopened
-        } else {
-            Arc::clone(existing)
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            Arc::clone(existing)
-        }
-    } else {
-        let opened = Arc::new(OpfsChatStore::open().await?);
-        *slot = Some(Arc::clone(&opened));
-        opened
-    };
+    let store = get_or_open_shared_chat_store(&mut slot).await?;
     let res = store.execute_control_request(request).await;
     drop(slot);
     res
+}
+
+/// Advances the shared browser terminal timer wheel and durably enqueues any pending
+/// cross-trajectory peer messages into [`OpfsChatStore`].
+///
+/// Fast-paths with zero OPFS I/O when no cross-trajectory messages are pending.
+///
+/// # Errors
+/// Returns [`WebError`] if opening [`OpfsChatStore`] or persisting a queued turn fails.
+#[cfg_attr(
+    target_arch = "wasm32",
+    expect(
+        clippy::future_not_send,
+        reason = "JsFuture is not Send on wasm32 single-threaded runtime"
+    )
+)]
+pub async fn pump_shared_web_terminal_wakeups(
+    override_now_ms: Option<u64>,
+) -> Result<WebTrajectoryWakeupPumpResponse> {
+    let has_session_wakeups =
+        flm_agent::terminal::sandboxed_session::advance_shared_web_terminal_timers(override_now_ms);
+    let pending =
+        flm_agent::terminal::sandboxed_session::drain_shared_web_terminal_trajectory_messages();
+    if pending.is_empty() {
+        return Ok(WebTrajectoryWakeupPumpResponse {
+            msg_type: WORKER_EVENT_TRAJECTORY_WAKEUP_ENQUEUED.to_owned(),
+            has_session_wakeups,
+            enqueued_turns: Vec::new(),
+        });
+    }
+
+    let mut slot = shared_chat_store_slot().lock().await;
+    let store = get_or_open_shared_chat_store(&mut slot).await?;
+    let mut enqueued_turns = Vec::with_capacity(pending.len());
+    for msg in pending {
+        if store
+            .get_conversation_async(&msg.trajectory_id)
+            .await?
+            .is_none()
+        {
+            tracing::warn!(
+                trajectory_id = %msg.trajectory_id,
+                message_id = %msg.message_id,
+                "skipping browser trajectory wakeup for unknown/deleted OPFS conversation"
+            );
+            continue;
+        }
+        let item = WebPersistedQueuedTurn {
+            id: format!("{WAKEUP_QUEUE_ID_PREFIX}{}", msg.message_id),
+            conversation_id: msg.trajectory_id.clone(),
+            text: msg.format_peer_agent_prompt(),
+            image_paths: Vec::new(),
+            queued_at_ms: msg.timestamp_ms,
+            is_steering: false,
+        };
+        store.enqueue_turn_internal(item.clone()).await?;
+        enqueued_turns.push(item);
+    }
+    drop(slot);
+    Ok(WebTrajectoryWakeupPumpResponse {
+        msg_type: WORKER_EVENT_TRAJECTORY_WAKEUP_ENQUEUED.to_owned(),
+        has_session_wakeups,
+        enqueued_turns,
+    })
 }

@@ -149,14 +149,17 @@ where
     #[cfg(not(target_arch = "wasm32"))]
     {
         const CPU_DEVICE_NAME: &str = "cpu";
+        #[cfg(feature = "wgpu")]
+        let is_wgpu_device = model
+            .context
+            .as_any()
+            .downcast_ref::<gpu_compute::wgpu::WgpuDevice>()
+            .is_some();
+        #[cfg(not(feature = "wgpu"))]
+        let is_wgpu_device = false;
         let can_use_batched_gpu = !state.force_cpu
             && model.context.name() != CPU_DEVICE_NAME
-            && (model.context.supports_spirv()
-                || model
-                    .context
-                    .as_any()
-                    .downcast_ref::<gpu_compute::wgpu::WgpuDevice>()
-                    .is_some());
+            && (model.context.supports_spirv() || is_wgpu_device);
         let effective_chunk_size = super::derive_effective_prefill_chunk_size(model, chunk_size);
         let chunk_cap = effective_chunk_size
             .get()

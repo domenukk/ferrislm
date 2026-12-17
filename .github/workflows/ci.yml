@@ -39,6 +39,15 @@ jobs:
         run: cargo clippy --all-targets --all-features -- -D warnings
       - name: Cargo clippy (wasm32 14-crate graph)
         run: cargo clippy --target wasm32-unknown-unknown -p gpu-compute -p flm-common -p flm-quant -p flm-safetensors -p flm-tokenizer -p flm-ops -p flm-stream -p flm-model -p flm-engine -p flm-train -p flm-get -p flm-agent -p flm-chat -p flm-web --no-default-features --features wgpu -- -D warnings
+      - name: Cargo clippy (wasm32 flm-web production wgpu+media)
+        run: cargo clippy --target wasm32-unknown-unknown -p flm-web --no-default-features --features wgpu,media -- -D warnings
+      - name: Cargo clippy (feature-isolated pure-agent & media-free builds)
+        run: |
+          cargo clippy -p flm-chat --no-default-features --lib -- -D warnings
+          cargo clippy -p flm-tokenizer --no-default-features --lib -- -D warnings
+          cargo clippy -p flm-ops --no-default-features --lib -- -D warnings
+          cargo clippy -p flm-model --no-default-features --lib -- -D warnings
+          cargo clippy -p flm-engine --no-default-features --lib -- -D warnings
       - name: Shellcheck, 0-complexity shell, justfile, and landing TS sync
         run: python3 scripts/check_shell_and_ts_sync.py
       - name: Cargo doc

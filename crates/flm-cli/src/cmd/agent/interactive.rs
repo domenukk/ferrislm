@@ -222,6 +222,9 @@ async fn open_agent_chat_app(
     let (_resolved_workdir, loaded) = resolve_cli_workdir_and_config(Some(workdir), None)?;
     let mut cfg = loaded.config;
     apply_cli_agent_sandbox_and_mode(&mut cfg, workdir, args.yolo, args.agent_profile);
+    if let Some(rb) = args.reasoning_budget {
+        cfg.sampling.reasoning_budget = Some(rb);
+    }
     cfg.model_tiers.orchestrator_subagent_mode =
         super::resolve_effective_orchestrator_mode(cfg.model_tiers.orchestrator_subagent_mode);
     let chat_cfg = build_cli_chat_config(store_dir, &cfg, workdir, args.max_tokens, false);
@@ -309,6 +312,7 @@ pub(super) async fn run_agent_loop(
         crate::out_println!();
         if outcome == TurnDriveOutcome::ExitRequested {
             crate::cmd::chat::persist_active_cli_session(&app, &conv_id).await;
+            app.subsystems().shutdown_mcp().await;
             return Ok(());
         }
     }
@@ -343,6 +347,7 @@ pub(super) async fn run_agent_loop(
     }
 
     crate::cmd::chat::persist_active_cli_session(&app, &conv_id).await;
+    app.subsystems().shutdown_mcp().await;
     if let Some(dir) = &temp_guard {
         tracing::trace!("closing ephemeral agent store: {}", dir.path().display());
     }

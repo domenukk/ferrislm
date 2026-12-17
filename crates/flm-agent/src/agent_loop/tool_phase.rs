@@ -84,16 +84,22 @@ impl AgentLoop {
             step,
             phase: AgentPhase::Execute,
         });
-        let executed = if executable.is_empty() {
-            Vec::new()
+        let tool_start = flm_common::Instant::now();
+        let executed_res = if executable.is_empty() {
+            Ok(Vec::new())
         } else {
             self.execute_tools(&executable, &approvals, ctx.on_event)
                 .await
-                .map_err(|err| {
-                    tracing::error!(error = %err, "refusing to execute tool calls");
-                    FinishReason::Error(err.to_string())
-                })?
         };
+        ctx.stats.tool_execution_duration = ctx
+            .stats
+            .tool_execution_duration
+            .saturating_add(tool_start.elapsed());
+        ctx.last_activity = flm_common::Instant::now();
+        let executed = executed_res.map_err(|err| {
+            tracing::error!(error = %err, "refusing to execute tool calls");
+            FinishReason::Error(err.to_string())
+        })?;
         ctx.stats.tool_calls = ctx.stats.tool_calls.saturating_add(turn.parsed_calls.len());
         let decisions: Vec<Decision> = approvals.iter().map(|a| a.decision()).collect();
         self.update_taint_from_execution(&executable, &decisions, &executed, ctx.turn_taint);
@@ -204,7 +210,13 @@ impl AgentLoop {
                 continue;
             }
             let tool_name = ToolName::new(&call.name);
-            if call.name.contains(MCP_TOOL_NAME_SEPARATOR) {
+            let is_unregistered = outputs.get(idx).is_some_and(|out| {
+                matches!(
+                    out.provenance,
+                    crate::provenance::Provenance::Unregistered { .. }
+                )
+            });
+            if call.name.contains(MCP_TOOL_NAME_SEPARATOR) && !is_unregistered {
                 turn_taint.record_external_mcp();
             }
             if let Some(out) = outputs.get(idx) {

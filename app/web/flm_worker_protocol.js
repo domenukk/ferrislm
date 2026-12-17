@@ -101,6 +101,7 @@ export const RESP_TYPE_FINISH = "finish";
 export const RESP_TYPE_ERROR = "error";
 export const RESP_TYPE_INIT_RESULT = "init_result";
 export const RESP_TYPE_PROBE_RESULT = "probe_result";
+export const RESP_TYPE_TRAJECTORY_WAKEUP_ENQUEUED = "trajectory_wakeup_enqueued";
 export const FINISH_REASON_ABORT = "abort";
 export const OUT_OF_BAND_REQUEST_TYPES = [
   REQ_TYPE_ABORT,

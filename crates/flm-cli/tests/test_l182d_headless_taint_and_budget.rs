@@ -117,6 +117,8 @@ fn build_headless_args(workdir: &std::path::Path, yolo: bool) -> AgentArgs<'_> {
         greedy: true,
         thinking: false,
         no_thinking: true,
+        reasoning_budget: None,
+        timeout_secs: None,
         ephemeral: true,
         backend: BackendKind::default(),
         no_prerouter: true,

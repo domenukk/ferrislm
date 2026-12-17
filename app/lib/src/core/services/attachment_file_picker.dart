@@ -1,54 +1,54 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'attachment_file_picker_io.dart'
     if (dart.library.js_interop) 'attachment_file_picker_web.dart';
+import 'native_file_dialog_service.dart';
 import 'runtime_permission_service.dart';
 
 /// Media class the attachment sheet asks the platform file picker or camera for.
 enum AttachmentPickKind {
   image(
-    fileType: FileType.image,
+    fileFilter: NativeFileFilter.image,
     requiredPermission: RuntimePermissionKind.photoLibrary,
     browserAcceptMime: 'image/*',
     browserCaptureMode: null,
   ),
   cameraPhoto(
-    fileType: FileType.image,
+    fileFilter: NativeFileFilter.image,
     requiredPermission: RuntimePermissionKind.camera,
     browserAcceptMime: 'image/*',
     browserCaptureMode: 'environment',
   ),
   video(
-    fileType: FileType.video,
+    fileFilter: NativeFileFilter.video,
     requiredPermission: RuntimePermissionKind.videoLibrary,
     browserAcceptMime: 'video/*',
     browserCaptureMode: null,
   ),
   cameraVideo(
-    fileType: FileType.video,
+    fileFilter: NativeFileFilter.video,
     requiredPermission: RuntimePermissionKind.cameraWithMicrophone,
     browserAcceptMime: 'video/*',
     browserCaptureMode: 'environment',
   ),
   audio(
-    fileType: FileType.audio,
+    fileFilter: NativeFileFilter.audio,
     requiredPermission: RuntimePermissionKind.audioLibrary,
     browserAcceptMime: 'audio/*',
     browserCaptureMode: null,
   );
 
   const AttachmentPickKind({
-    required this.fileType,
+    required this.fileFilter,
     required this.requiredPermission,
     required this.browserAcceptMime,
     required this.browserCaptureMode,
   });
 
-  /// `file_picker` filter applied to the native dialog.
-  final FileType fileType;
+  /// Native file dialog filter applied across Desktop, Mobile, and Web.
+  final NativeFileFilter fileFilter;
 
   /// The Just-In-Time OS/Browser permission required before opening this picker/camera.
   final RuntimePermissionKind requiredPermission;
@@ -157,11 +157,16 @@ class PlatformAttachmentFilePicker implements AttachmentFilePicker {
       }
     }
 
-    final PlatformFile? file;
+    final PickedPlatformFile? file;
     try {
-      file = await FilePicker.pickFile(
-        type: kind.fileType,
+      file = await NativeFileDialogService.pickFile(
+        filter: kind.fileFilter,
       );
+    } on MissingPluginException catch (err, stackTrace) {
+      debugPrint(
+        '[AttachmentFilePicker] Native dialog unavailable: $err\n$stackTrace',
+      );
+      return AttachmentPickFailed('File picker unavailable: $err');
     } on PlatformException catch (err, stackTrace) {
       debugPrint(
         '[AttachmentFilePicker] PlatformException picking file (${err.code}): $err\n$stackTrace',

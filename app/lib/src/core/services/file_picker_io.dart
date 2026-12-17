@@ -1,11 +1,11 @@
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../features/composer/models/attachment_item.dart';
 import '../utils/file_ingestion_helper.dart';
 import 'file_picker_service.dart';
+import 'native_file_dialog_service.dart';
 
 class _IoFilePickerService implements FilePickerService {
   @override
@@ -14,12 +14,13 @@ class _IoFilePickerService implements FilePickerService {
       return FilePickerService.debugOverrideFiles!;
     }
     try {
-      final List<PlatformFile> files = await FilePicker.pickFiles();
+      final List<PickedPlatformFile> files =
+          await NativeFileDialogService.pickFiles();
       if (files.isEmpty) {
         return <AttachmentItem>[];
       }
       final List<AttachmentItem> items = <AttachmentItem>[];
-      for (final PlatformFile file in files) {
+      for (final PickedPlatformFile file in files) {
         Uint8List bytes = await file.readAsBytes();
         if (bytes.isEmpty && file.path != null && file.path!.isNotEmpty) {
           final File diskFile = File(file.path!);
@@ -37,9 +38,9 @@ class _IoFilePickerService implements FilePickerService {
         }
       }
       return items;
-    } catch (err, stackTrace) {
+    } on Object catch (err, stackTrace) {
       debugPrint(
-        '[_IoFilePickerService] FilePicker.platform.pickFiles unavailable in environment: $err\n$stackTrace',
+        '[_IoFilePickerService] NativeFileDialogService.pickFiles unavailable in environment: $err\n$stackTrace',
       );
       return <AttachmentItem>[];
     }

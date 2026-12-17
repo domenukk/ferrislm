@@ -1,6 +1,6 @@
 [package]
 name = "flm-get"
-version = "0.2.3"
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -20,7 +20,7 @@ hex.workspace = true
 flm-common.workspace = true
 flm-config.workspace = true
 flm-safetensors.workspace = true
-flm-tokenizer.workspace = true
+flm-tokenizer = { version = "0.2.3", path = "../flm-tokenizer", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

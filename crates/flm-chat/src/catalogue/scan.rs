@@ -11,7 +11,68 @@ use super::{
 use crate::error::ChatError;
 
 const FILE_FIXTURE_MANIFEST: &str = "fixture_manifest.json";
+const FILE_ALIAS_MARKER: &str = ".flm_alias";
+const ENV_FLM_MODELS_DIR: &str = "FLM_MODELS_DIR";
 const MMPROJ_MARKER: &str = "mmproj";
+
+fn resolve_canonical_catalogue_target(path: &Path) -> Option<(std::path::PathBuf, bool)> {
+    let mut is_alias = match path.symlink_metadata() {
+        Ok(m) => m.file_type().is_symlink(),
+        Err(err) => {
+            tracing::trace!(path = %path.display(), error = %err, "symlink_metadata unavailable");
+            false
+        }
+    };
+    let mut target = path.to_path_buf();
+    if path.is_dir() {
+        let alias_marker = path.join(FILE_ALIAS_MARKER);
+        if alias_marker.is_file() {
+            is_alias = true;
+            let raw = match std::fs::read_to_string(&alias_marker) {
+                Ok(s) => s,
+                Err(err) => {
+                    tracing::debug!(path = %alias_marker.display(), error = %err, "Failed reading .flm_alias");
+                    return None;
+                }
+            };
+            let rel = raw.trim();
+            if rel.is_empty() || rel.contains("..") {
+                return None;
+            }
+            let resolved = path.parent().map(|p| p.join(rel))?;
+            if !resolved.exists() {
+                return None;
+            }
+            target = resolved;
+        }
+    }
+    let canon = match std::fs::canonicalize(&target) {
+        Ok(c) => c,
+        Err(err) => {
+            tracing::trace!(path = %target.display(), error = %err, "canonicalize fallback");
+            target
+        }
+    };
+    let matches_canon_name = match (
+        path.file_name().and_then(|s| s.to_str()),
+        canon.file_name().and_then(|s| s.to_str()),
+    ) {
+        (Some(entry_name), Some(canon_name)) => entry_name.eq_ignore_ascii_case(canon_name),
+        _ => true,
+    };
+    if !matches_canon_name {
+        is_alias = true;
+    }
+    Some((canon, is_alias))
+}
+#[cfg(feature = "local-inference")]
+const SESSION_SPILL_DIR_NAME: &str = flm_runtime::SESSION_SPILL_DIR_NAME;
+#[cfg(not(feature = "local-inference"))]
+const SESSION_SPILL_DIR_NAME: &str = "session_spill";
+#[cfg(feature = "local-inference")]
+const DEFAULT_TEMP_SPILL_DIR_NAME: &str = flm_runtime::DEFAULT_TEMP_SPILL_DIR_NAME;
+#[cfg(not(feature = "local-inference"))]
+const DEFAULT_TEMP_SPILL_DIR_NAME: &str = "flm_session_spill";
 
 fn is_non_mmproj_gguf_filename(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
@@ -25,8 +86,8 @@ fn is_non_mmproj_gguf_filename(name: &str) -> bool {
 
 fn is_ignored_catalogue_dir_name(dir_name: &str) -> bool {
     const IGNORED_NAMES: [&str; 4] = [
-        flm_runtime::SESSION_SPILL_DIR_NAME,
-        flm_runtime::DEFAULT_TEMP_SPILL_DIR_NAME,
+        SESSION_SPILL_DIR_NAME,
+        DEFAULT_TEMP_SPILL_DIR_NAME,
         "attachments",
         "tmp",
     ];
@@ -35,8 +96,7 @@ fn is_ignored_catalogue_dir_name(dir_name: &str) -> bool {
 
 async fn cleanup_stale_spill_dir_if_empty(path: &Path) {
     if let Some(name) = path.file_name().and_then(|s| s.to_str())
-        && (name == flm_runtime::SESSION_SPILL_DIR_NAME
-            || name == flm_runtime::DEFAULT_TEMP_SPILL_DIR_NAME)
+        && (name == SESSION_SPILL_DIR_NAME || name == DEFAULT_TEMP_SPILL_DIR_NAME)
         && let Err(err) = tokio::fs::remove_dir(path).await
     {
         tracing::debug!(path = %path.display(), error = %err, "Leaving non-empty spill directory untouched");
@@ -188,37 +248,63 @@ impl ModelCatalogue {
         base_dir: &Path,
         scan_scope: CatalogueScanScope,
     ) -> Result<Vec<ModelEntry>, ChatError> {
-        let mut candidate_roots = vec![base_dir.to_path_buf()];
-        if let Some(parent) = base_dir.parent() {
-            candidate_roots.push(parent.to_path_buf());
-        }
-        if scan_scope == CatalogueScanScope::SharedHostRoots {
-            for shared_root in candidate_model_roots(base_dir) {
-                if !candidate_roots.contains(&shared_root) {
-                    candidate_roots.push(shared_root);
+        let mut candidate_roots = Vec::new();
+        if scan_scope == CatalogueScanScope::SharedHostRoots
+            && let Some(env_dir) = std::env::var_os(ENV_FLM_MODELS_DIR).filter(|v| !v.is_empty())
+        {
+            candidate_roots.push(std::path::PathBuf::from(env_dir));
+            if flm_config::store::cli_store_dir_override().is_some() {
+                let shared_models =
+                    flm_config::resolve_shared_store_dir(None).join(super::DIR_MODELS);
+                if !candidate_roots.contains(&shared_models) {
+                    candidate_roots.push(shared_models);
                 }
             }
-            #[cfg(any(target_os = "android", target_os = "linux"))]
-            {
-                const FALLBACK_ANDROID_TMP_MODELS: &str = "/data/local/tmp/models";
-                const FALLBACK_ANDROID_TMPFS_MODELS: &str = "/data/local/tmp/models_tmpfs";
-                const FALLBACK_ANDROID_EXT_MODELS: &str =
-                    "/sdcard/Android/data/com.ferrislm.app/files/models";
-                for android_root in [
-                    FALLBACK_ANDROID_TMP_MODELS,
-                    FALLBACK_ANDROID_TMPFS_MODELS,
-                    FALLBACK_ANDROID_EXT_MODELS,
-                ] {
-                    let p = std::path::PathBuf::from(android_root);
-                    if !candidate_roots.contains(&p) {
-                        candidate_roots.push(p);
+        } else {
+            candidate_roots.push(base_dir.to_path_buf());
+            if let Some(parent) = base_dir.parent() {
+                candidate_roots.push(parent.to_path_buf());
+            }
+            if scan_scope == CatalogueScanScope::SharedHostRoots {
+                let cwd_models = std::path::PathBuf::from(super::DIR_MODELS);
+                if !candidate_roots.contains(&cwd_models) {
+                    candidate_roots.push(cwd_models);
+                }
+                let shared_models =
+                    flm_config::resolve_shared_store_dir(None).join(super::DIR_MODELS);
+                if !candidate_roots.contains(&shared_models) {
+                    candidate_roots.push(shared_models);
+                }
+                for shared_root in candidate_model_roots(base_dir) {
+                    if !candidate_roots.contains(&shared_root) {
+                        candidate_roots.push(shared_root);
+                    }
+                }
+                #[cfg(any(target_os = "android", target_os = "linux"))]
+                {
+                    const FALLBACK_ANDROID_TMP_MODELS: &str = "/data/local/tmp/models";
+                    const FALLBACK_ANDROID_TMPFS_MODELS: &str = "/data/local/tmp/models_tmpfs";
+                    const FALLBACK_ANDROID_EXT_MODELS: &str =
+                        "/sdcard/Android/data/com.ferrislm.app/files/models";
+                    for android_root in [
+                        FALLBACK_ANDROID_TMP_MODELS,
+                        FALLBACK_ANDROID_TMPFS_MODELS,
+                        FALLBACK_ANDROID_EXT_MODELS,
+                    ] {
+                        let p = std::path::PathBuf::from(android_root);
+                        if !candidate_roots.contains(&p) {
+                            candidate_roots.push(p);
+                        }
                     }
                 }
             }
         }
 
-        let mut scanned_entries = Vec::new();
+        let mut scanned_entries: Vec<ModelEntry> = Vec::new();
         let mut seen_ids = std::collections::HashSet::new();
+        let mut seen_targets: std::collections::HashMap<std::path::PathBuf, (usize, bool)> =
+            std::collections::HashMap::new();
+        let mut seen_roots = std::collections::HashSet::new();
 
         for root in candidate_roots {
             let exists = match tokio::fs::try_exists(&root).await {
@@ -232,6 +318,16 @@ impl ModelCatalogue {
                 }
             };
             if !exists {
+                continue;
+            }
+            let canon_root = match std::fs::canonicalize(&root) {
+                Ok(c) => c,
+                Err(err) => {
+                    tracing::trace!(path = %root.display(), error = %err, "canonicalize root fallback");
+                    root.clone()
+                }
+            };
+            if !seen_roots.insert(canon_root) {
                 continue;
             }
             let mut reader = match tokio::fs::read_dir(&root).await {
@@ -257,30 +353,56 @@ impl ModelCatalogue {
                         }
                         continue;
                     }
+                    let Some((canon_target, is_alias)) = resolve_canonical_catalogue_target(&path)
+                    else {
+                        continue;
+                    };
+                    let inspect_path = if is_alias && canon_target.is_dir() {
+                        canon_target.as_path()
+                    } else {
+                        path.as_path()
+                    };
                     if root != base_dir {
-                        if path.join(FILE_FIXTURE_MANIFEST).is_file() {
+                        if inspect_path.join(FILE_FIXTURE_MANIFEST).is_file() {
                             tracing::debug!(path = %path.display(), "Skipping synthetic test fixture directory in fallback model root");
                             continue;
                         }
                         let is_parent_root = Some(root.as_path()) == base_dir.parent();
-                        let fallback_valid = has_valid_model_config(&path)
-                            || flm_get::is_strata_pack_dir(&path)
+                        let fallback_valid = has_valid_model_config(inspect_path)
+                            || flm_get::is_strata_pack_dir(inspect_path)
                             || (!is_parent_root
-                                && flm_get::CheckpointPackKind::from_local_path(&path)
+                                && flm_get::CheckpointPackKind::from_local_path(inspect_path)
                                     == Some(flm_get::CheckpointPackKind::Gguf));
                         if !fallback_valid {
                             tracing::debug!(path = %path.display(), "Skipping fallback directory without model config or pack markers");
                             continue;
                         }
                     }
-                    if root == base_dir && !has_any_model_artefact_or_marker(&path).await {
+                    if root == base_dir && !has_any_model_artefact_or_marker(inspect_path).await {
                         tracing::debug!(path = %path.display(), "Skipping non-model directory without weights, config, or lifecycle markers");
                         continue;
                     }
-                    match inspect_model_directory(dir_name, &path).await {
-                        Ok(model_entry) => {
+                    match inspect_model_directory(dir_name, inspect_path).await {
+                        Ok(mut model_entry) => {
+                            model_entry.path.clone_from(&path);
+                            if let Some(&(existing_idx, existing_was_alias)) =
+                                seen_targets.get(&canon_target)
+                            {
+                                if existing_was_alias
+                                    && !is_alias
+                                    && let Some(slot) = scanned_entries.get_mut(existing_idx)
+                                {
+                                    seen_ids.remove(&slot.id);
+                                    seen_ids.insert(dir_name.to_owned());
+                                    *slot = model_entry;
+                                    seen_targets.insert(canon_target, (existing_idx, false));
+                                }
+                                continue;
+                            }
                             if seen_ids.insert(dir_name.to_owned()) {
+                                let idx = scanned_entries.len();
                                 scanned_entries.push(model_entry);
+                                seen_targets.insert(canon_target, (idx, is_alias));
                             }
                         }
                         Err(err) => {
@@ -298,10 +420,17 @@ impl ModelCatalogue {
                         .filter(|s| !s.is_empty())
                     && !seen_ids.contains(slug)
                 {
+                    let (canon_target, is_alias) = resolve_canonical_catalogue_target(&path)
+                        .unwrap_or_else(|| (path.clone(), false));
+                    if seen_targets.contains_key(&canon_target) {
+                        continue;
+                    }
                     match inspect_gguf_model_file(slug, &path).await {
                         Ok(model_entry) => {
                             if seen_ids.insert(slug.to_owned()) {
+                                let idx = scanned_entries.len();
                                 scanned_entries.push(model_entry);
+                                seen_targets.insert(canon_target, (idx, is_alias));
                             }
                         }
                         Err(err) => {

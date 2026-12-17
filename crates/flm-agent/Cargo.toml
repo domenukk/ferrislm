@@ -1,6 +1,6 @@
 [package]
 name = "flm-agent"
-version = "0.2.3"
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -21,7 +21,7 @@ flm-common.workspace = true
 flm-config.workspace = true
 flm-box.workspace = true
 flm-vcs.workspace = true
-flm-tokenizer.workspace = true
+flm-tokenizer = { version = "0.2.3", path = "../flm-tokenizer", default-features = false }
 flm-get.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -38,24 +38,20 @@ boa_engine = { workspace = true, optional = true }
 vt100.workspace = true
 regex.workspace = true
 crossbeam-queue.workspace = true
+oxc_allocator = { version = "0.159", optional = true }
+oxc_codegen = { version = "0.159", optional = true }
+oxc_parser = { version = "0.159", optional = true }
+oxc_semantic = { version = "0.159", optional = true }
+oxc_span = { version = "0.159", optional = true }
+oxc_transformer = { version = "0.159", optional = true }
+grass = { version = "0.13", default-features = false, optional = true, features = [
+  "random",
+] }
 
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "ios")))'.dependencies]
 axum.workspace = true
-tower.workspace = true
-web_modules = { version = "0.7.0", default-features = false, features = [
-  "typescript",
-  "scss",
-  "builder",
-  "axum",
-  "dev",
-] }
-
-[target.'cfg(target_os = "ios")'.dependencies]
-web_modules = { version = "0.7.0", default-features = false, features = [
-  "typescript",
-  "scss",
-  "builder",
-] }
+tower-livereload = { version = "0.10", optional = true }
+notify = { version = "8", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tokio = { workspace = true, features = [
@@ -79,18 +75,8 @@ libc.workspace = true
 nix.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-oxc_allocator = "0.159"
-oxc_codegen = "0.159"
-oxc_parser = "0.159"
-oxc_semantic = "0.159"
-oxc_span = "0.159"
-oxc_transformer = "0.159"
-grass = { version = "0.13", default-features = false, features = ["random"] }
 tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
 getrandom = { version = "0.2", features = ["js"] }
-getrandom_03 = { package = "getrandom", version = "0.3", features = [
-  "wasm_js",
-] }
 getrandom_04 = { package = "getrandom", version = "0.4.3", features = [
   "wasm_js",
 ] }
@@ -103,13 +89,24 @@ tempfile.workspace = true
 
 [features]
 default = ["desktop-tools"]
-desktop-tools = ["tool-shell", "tool-http", "tool-webview", "dom-js"]
+desktop-tools-core = ["tool-shell", "tool-http"]
+desktop-tools = ["desktop-tools-core", "tool-webview", "dom-js"]
 mobile-tools = ["tool-http", "tool-webview"]
 dom-js = ["dep:boa_engine"]
 internal-shell = ["flm-config/internal-shell"]
 tool-shell = []
 tool-http = []
-tool-webview = []
+tool-webview = [
+  "dep:tower-livereload",
+  "dep:notify",
+  "dep:oxc_allocator",
+  "dep:oxc_codegen",
+  "dep:oxc_parser",
+  "dep:oxc_semantic",
+  "dep:oxc_span",
+  "dep:oxc_transformer",
+  "dep:grass",
+]
 ios-restricted-features = []
 
 [lints]

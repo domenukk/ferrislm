@@ -955,16 +955,47 @@ impl ChatApp {
         tree: ConversationTree,
         asst_msg_id: MessageId,
     ) -> Result<StartedTurn, ChatError> {
-        self.start_turn_for_run_with_shortcut(spec, tree, asst_msg_id, None)
-            .await
+        #[cfg(feature = "local-inference")]
+        {
+            self.start_turn_for_run_with_shortcut(spec, tree, asst_msg_id, None)
+                .await
+        }
+        #[cfg(not(feature = "local-inference"))]
+        {
+            self.start_turn_for_run_inner(spec, tree, asst_msg_id).await
+        }
     }
 
+    #[cfg(feature = "local-inference")]
     pub(crate) async fn start_turn_for_run_with_shortcut(
         &self,
         spec: RunSpec,
         tree: ConversationTree,
         asst_msg_id: MessageId,
         direct_reply_shortcut: Option<flm_runtime::DirectReplyShortcut>,
+    ) -> Result<StartedTurn, ChatError> {
+        self.start_turn_for_run_impl(spec, tree, asst_msg_id, direct_reply_shortcut)
+            .await
+    }
+
+    #[cfg(not(feature = "local-inference"))]
+    pub(crate) async fn start_turn_for_run_inner(
+        &self,
+        spec: RunSpec,
+        tree: ConversationTree,
+        asst_msg_id: MessageId,
+    ) -> Result<StartedTurn, ChatError> {
+        self.start_turn_for_run_impl(spec, tree, asst_msg_id).await
+    }
+
+    async fn start_turn_for_run_impl(
+        &self,
+        spec: RunSpec,
+        tree: ConversationTree,
+        asst_msg_id: MessageId,
+        #[cfg(feature = "local-inference")] direct_reply_shortcut: Option<
+            flm_runtime::DirectReplyShortcut,
+        >,
     ) -> Result<StartedTurn, ChatError> {
         let _scoped_loop = self.bind_conversation_observation_scope(&spec.conversation);
         let run_id = RunId::generate();
@@ -1038,6 +1069,7 @@ impl ChatApp {
                 run_id: Some(run_id_clone),
                 pre_commit_buffer,
                 resume_checkpoint: None,
+                #[cfg(feature = "local-inference")]
                 direct_reply_shortcut,
             },
             cancel_token,

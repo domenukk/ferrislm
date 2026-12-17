@@ -79,7 +79,7 @@ pub struct TurnNerdStats {
     /// Per-layer execution timing breakdown (`attention_us`, `moe_routing_us`, `moe_dispatch_us`, `repair_io_us`).
     pub layer_timings: Vec<LayerTimingBreakdown>,
     /// Detailed TTFT phase breakdown (`L153.F.1`).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
     pub ttft_breakdown: Option<flm_runtime::TtftBreakdown>,
 }
 
@@ -116,13 +116,13 @@ impl TurnNerdStats {
             top_k,
             expert_activation_heatmap: heatmap,
             layer_timings: Vec::with_capacity(num_layers as usize),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
             ttft_breakdown: None,
         }
     }
 
     /// Record detailed time-to-first-token breakdown telemetry (`L153.F.1`).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
     pub const fn record_ttft_breakdown(&mut self, breakdown: flm_runtime::TtftBreakdown) {
         if self.prompt_tokens == 0 {
             self.prompt_tokens = breakdown.prompt_tokens;
@@ -192,7 +192,7 @@ impl TurnNerdStats {
             disk_mb,
             hit_pct
         );
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
         if let Some(ref b) = self.ttft_breakdown {
             use std::fmt::Write as _;
             if let Err(err) = writeln!(
@@ -272,7 +272,7 @@ mod tests {
         assert!(table.contains("14 experts loaded from disk"));
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
     #[test]
     fn test_record_ttft_breakdown_surfaces_in_cli_table() {
         let mut stats = TurnNerdStats::new(

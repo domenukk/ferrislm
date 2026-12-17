@@ -39,6 +39,30 @@ pub fn flm_tick_shared_terminal_timers() -> bool {
     flm_agent::terminal::sandboxed_session::advance_shared_web_terminal_timers(None)
 }
 
+const OOB_OP_WAKEUP_PUMP: &str = "wakeup_pump";
+
+/// Advances the shared browser terminal timer wheel and durably enqueues any pending
+/// cross-trajectory peer messages into [`crate::OpfsChatStore`].
+///
+/// Returns a JSON-serialized [`crate::WebTrajectoryWakeupPumpResponse`] (or a structured error
+/// envelope on OPFS failure).
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+#[cfg_attr(
+    target_arch = "wasm32",
+    expect(
+        clippy::future_not_send,
+        reason = "JsFuture is not Send on wasm32 single-threaded runtime"
+    )
+)]
+pub async fn flm_pump_shared_terminal_wakeups_json() -> String {
+    match crate::chat_store::pump_shared_web_terminal_wakeups(None).await {
+        Ok(resp) => serde_json::to_string(&resp).unwrap_or_else(|ser_err| {
+            direct_export_error_json(format!("{OOB_OP_WAKEUP_PUMP} encode err: {ser_err}"))
+        }),
+        Err(err) => encode_oob_rpc_error_json(OOB_OP_WAKEUP_PUMP, 0, &err),
+    }
+}
+
 /// Dispatch an out-of-band worker control signal synchronously without borrowing [`BrowserWorkerRuntime`] mutably.
 ///
 /// Supports `pause_turn`, `resume_turn`, `query_turn_paused`, active `abort`, and terminal/VFS RPCs.

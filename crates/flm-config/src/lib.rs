@@ -53,7 +53,10 @@ pub mod tiers;
 pub mod voice;
 pub mod workspace;
 
-pub use defaults::{DEFAULT_BENCH_SLOTS, DEFAULT_SERVER_PORT};
+pub use defaults::{
+    DEFAULT_BENCH_SLOTS, DEFAULT_SERVER_PORT, default_denylist_paths_for_platform,
+    default_shell_command_patterns_for_platform, default_shell_deny_patterns_for_platform,
+};
 pub use error::{ConfigError, REDACTED_SECRET_LITERAL};
 pub use execution::{
     DEFAULT_BACKGROUND_PYTHON_HEAP_LIMIT_MB, DEFAULT_BACKGROUND_SERVICE_RAM_LIMIT_MB,

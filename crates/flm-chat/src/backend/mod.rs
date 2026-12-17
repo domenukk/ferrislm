@@ -194,7 +194,7 @@ pub struct BackendRouter {
     connection_state_history: Arc<Mutex<Vec<RemoteConnectionState>>>,
     quota_exhausted_models: Arc<RwLock<std::collections::BTreeSet<String>>>,
     leaked_caps: Arc<RwLock<&'static BackendCaps>>,
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
     session_registry: Arc<RwLock<Option<Arc<Mutex<flm_runtime::SessionRegistry>>>>>,
 }
 
@@ -224,7 +224,7 @@ impl BackendRouter {
             connection_state_history: Arc::new(Mutex::new(vec![RemoteConnectionState::Connected])),
             quota_exhausted_models: Arc::new(RwLock::new(std::collections::BTreeSet::new())),
             leaked_caps: Arc::new(RwLock::new(intern_backend_caps(caps))),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
             session_registry: Arc::new(RwLock::new(None)),
         }
     }
@@ -484,7 +484,7 @@ impl BackendRouter {
     }
 
     /// Attaches a [`flm_runtime::SessionRegistry`] for prefix-fork tracking (`L83.B.5`).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
     #[must_use]
     pub fn with_session_registry(self, registry: Arc<Mutex<flm_runtime::SessionRegistry>>) -> Self {
         self.set_session_registry(registry);
@@ -492,7 +492,7 @@ impl BackendRouter {
     }
 
     /// Sets the attached [`flm_runtime::SessionRegistry`] (`L83.B.5`).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
     pub fn set_session_registry(&self, registry: Arc<Mutex<flm_runtime::SessionRegistry>>) {
         let mut guard = self
             .session_registry
@@ -624,7 +624,7 @@ impl BackendRouter {
             connection_state_history: Arc::clone(&self.connection_state_history),
             quota_exhausted_models: Arc::clone(&self.quota_exhausted_models),
             leaked_caps: Arc::new(RwLock::new(intern_backend_caps(caps))),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
             session_registry: Arc::clone(&self.session_registry),
         })
     }
@@ -821,7 +821,7 @@ impl BackendRouter {
                 details: format!("Lock poisoned: {e}"),
             })?
             .clone();
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
         let swapped_active = !Arc::ptr_eq(&prev_active, &new_backend);
         if prev_active.caps().max_context_length.get() > new_backend.caps().max_context_length.get()
             && prev_active.model_id() != "unconfigured"
@@ -846,7 +846,7 @@ impl BackendRouter {
         *self.active.write().map_err(|e| ChatError::Internal {
             details: format!("Lock poisoned: {e}"),
         })? = new_backend;
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
         if swapped_active {
             crate::turn::tier_router::global_triage_prefix_cache().clear();
         }
@@ -888,7 +888,7 @@ impl BackendRouter {
         *self.active.write().map_err(|e| ChatError::Internal {
             details: format!("Lock poisoned: {e}"),
         })? = replacement;
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
         crate::turn::tier_router::global_triage_prefix_cache().clear();
         Ok(())
     }

@@ -18,6 +18,7 @@
 		5A0A11DB2F1D000100C0FFEE /* HeadlessWebViewBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0A11DA2F1D000100C0FFEE /* HeadlessWebViewBridge.swift */; };
 		5A0A11DD2F1D000100C0FFEE /* HeadlessWebViewBridge+Scripts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0A11DC2F1D000100C0FFEE /* HeadlessWebViewBridge+Scripts.swift */; };
 		5A0A11DF2F1D000100C0FFEE /* FoldablePosturePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0A11DE2F1D000100C0FFEE /* FoldablePosturePlugin.swift */; };
+		5A0A11E12F1D000100C0FFEE /* PlatformPickerLauncherPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0A11E02F1D000100C0FFEE /* PlatformPickerLauncherPlugin.swift */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
@@ -63,6 +64,7 @@
 		5A0A11DA2F1D000100C0FFEE /* HeadlessWebViewBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadlessWebViewBridge.swift; sourceTree = "<group>"; };
 		5A0A11DC2F1D000100C0FFEE /* HeadlessWebViewBridge+Scripts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "HeadlessWebViewBridge+Scripts.swift"; sourceTree = "<group>"; };
 		5A0A11DE2F1D000100C0FFEE /* FoldablePosturePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoldablePosturePlugin.swift; sourceTree = "<group>"; };
+		5A0A11E02F1D000100C0FFEE /* PlatformPickerLauncherPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformPickerLauncherPlugin.swift; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
@@ -147,6 +149,7 @@
 				5A0A11DA2F1D000100C0FFEE /* HeadlessWebViewBridge.swift */,
 				5A0A11DC2F1D000100C0FFEE /* HeadlessWebViewBridge+Scripts.swift */,
 				5A0A11DE2F1D000100C0FFEE /* FoldablePosturePlugin.swift */,
+				5A0A11E02F1D000100C0FFEE /* PlatformPickerLauncherPlugin.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
@@ -317,6 +320,7 @@
 				5A0A11DB2F1D000100C0FFEE /* HeadlessWebViewBridge.swift in Sources */,
 				5A0A11DD2F1D000100C0FFEE /* HeadlessWebViewBridge+Scripts.swift in Sources */,
 				5A0A11DF2F1D000100C0FFEE /* FoldablePosturePlugin.swift in Sources */,
+				5A0A11E12F1D000100C0FFEE /* PlatformPickerLauncherPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

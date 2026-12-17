@@ -92,7 +92,7 @@ class TurnQueueNotifier extends StateNotifier<TurnQueueState> {
   }
 
   /// Loads queue for [convId] from the backend.
-  Future<void> loadQueue(String convId) async {
+  Future<void> loadQueue(String convId, {bool forceActive = true}) async {
     try {
       final controller = await _backend.getQueue(convId);
       final cached = _queuesByConv[convId];
@@ -101,7 +101,7 @@ class TurnQueueNotifier extends StateNotifier<TurnQueueState> {
         items: controller.items,
         state: controller.state,
       );
-      _saveConvQueueState(convId, next, forceActive: true);
+      _saveConvQueueState(convId, next, forceActive: forceActive);
     } catch (err, stackTrace) {
       debugPrint(
         'Failed to load queue for conversation $convId: $err\n$stackTrace',
@@ -112,7 +112,7 @@ class TurnQueueNotifier extends StateNotifier<TurnQueueState> {
         items: cached?.items ?? const <QueuedMessageItem>[],
         state: cached?.state ?? QueueState.active,
       );
-      _saveConvQueueState(convId, next, forceActive: true);
+      _saveConvQueueState(convId, next, forceActive: forceActive);
     }
   }
 

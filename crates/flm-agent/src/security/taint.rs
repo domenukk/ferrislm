@@ -169,9 +169,12 @@ impl TurnTaint {
     pub const fn from_provenance(provenance: &crate::provenance::Provenance) -> Self {
         match provenance {
             crate::provenance::Provenance::Local
-            | crate::provenance::Provenance::ModelGenerated => Self::Trusted,
-            crate::provenance::Provenance::UntrustedMcp { .. } => Self::ExternalMcp,
-            crate::provenance::Provenance::Network { .. } => Self::UntrustedNetwork,
+            | crate::provenance::Provenance::ModelGenerated
+            | crate::provenance::Provenance::Unregistered { .. } => Self::Trusted,
+            crate::provenance::Provenance::UntrustedMcp { .. }
+            | crate::provenance::Provenance::McpStdio { .. } => Self::ExternalMcp,
+            crate::provenance::Provenance::Network { .. }
+            | crate::provenance::Provenance::McpHttp { .. } => Self::UntrustedNetwork,
         }
     }
 

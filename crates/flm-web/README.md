@@ -14,6 +14,11 @@ Runs inside a Dedicated Web Worker ([`app/web/flm_worker.ts`](../../app/web/flm_
 
 See [`docs/web.md`](../../docs/web.md) for details.
 
+## Feature Flags
+
+- `wgpu` _(enabled by default)_: Browser WebGPU backend via `flm-engine/wgpu` and `gpu-compute/wgpu`.
+- `media` _(enabled by default)_: Image, video, and audio container decoders (`flm-engine/media`, `flm-model/media`, `flm-ops/media`, `flm-tokenizer/media`). `scripts/build_web_worker.py` builds with `--features wgpu,media`.
+
 ## Build & Test
 
 ```sh

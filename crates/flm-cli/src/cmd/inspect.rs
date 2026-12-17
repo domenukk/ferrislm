@@ -14,6 +14,7 @@ use gpu_compute::{CommandStream, ComputeDevice, TypedBuffer};
 use crate::backend::BackendKind;
 
 const FILE_CONFIG_JSON: &str = "config.json";
+const EXT_GGUF: &str = "gguf";
 const HEADER_INSPECT_DIVIDER: &str = "============================================================";
 const ERR_CONFIG_NOT_FOUND: &str = "config.json not found at ";
 const ERR_TRACE_NOT_RECORDED: &str =
@@ -65,7 +66,7 @@ fn print_arch_explanation(config_json: &serde_json::Value) {
 
 fn print_model_header(
     model_dir: &Path,
-    resolved_arch: &dyn Architecture,
+    arch_id: ArchId,
     claim_info: &str,
     spec: &flm_common::ModelSpec,
     size_gb: f64,
@@ -89,11 +90,7 @@ fn print_model_header(
     crate::out_println!("{HEADER_INSPECT_DIVIDER}");
     crate::out_println!("Flm Model Inspection: {}", model_dir.display());
     crate::out_println!("{HEADER_INSPECT_DIVIDER}");
-    crate::out_println!(
-        "{:<14} {:<16} ({claim_info})",
-        "architecture",
-        resolved_arch.id()
-    );
+    crate::out_println!("{:<14} {:<16} ({claim_info})", "architecture", arch_id);
     crate::out_println!("{:<14} {regime_str}", "regime");
     crate::out_println!("{:<14} {predicted_rss}", "predicted RSS");
     crate::out_println!("{HEADER_INSPECT_DIVIDER}");
@@ -274,7 +271,11 @@ fn derive_execution_policy_plan(
             architecture,
             reclaimable_breakdown: None,
         },
-        storage: flm_common::probe_storage_profile(model_dir),
+        storage: flm_common::probe_storage_profile(if model_dir.is_file() {
+            model_dir.parent().unwrap_or(model_dir)
+        } else {
+            model_dir
+        }),
         compute: flm_common::policy::ComputeProfile::default(),
         limits: flm_common::policy::DeviceLimits::default(),
         thermal: flm_common::policy::ThermalProfile::default(),
@@ -643,35 +644,59 @@ struct InspectReportJson<'a> {
     execution_policy: Option<InspectExecutionPolicyJson>,
 }
 
+fn print_gguf_and_budget(
+    gguf_path: &Path,
+    tensor_count: usize,
+    spec: &flm_common::ModelSpec,
+    size_gb: f64,
+) {
+    let file_label = gguf_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("model.gguf");
+    crate::out_println!("\nGGUF Inventory:");
+    crate::out_println!("  Primary:    {file_label}");
+    crate::out_println!("  Tensors:    {tensor_count}");
+    crate::out_println!("  File Size:  {}", format_gb_with_human(size_gb));
+    print_memory_budget(spec, size_gb);
+}
+
 fn emit_inspect_json(
     args: &InspectArgs<'_>,
     model_dir: &Path,
-    arch_and_claim: (&dyn Architecture, &str),
+    arch_and_claim: (ArchId, &str),
     spec: &flm_common::ModelSpec,
-    config_json: &serde_json::Value,
+    config_json: Option<&serde_json::Value>,
     has_weights: bool,
     size_gb: f64,
 ) {
-    let (resolved_arch, claim_info) = arch_and_claim;
+    let (arch_id, claim_info) = arch_and_claim;
     let (resident_gb, expert_cache_gb, kv_arena_gb, total_weights_gb, slot_count) =
         compute_dynamic_budget_gb(spec, size_gb);
     let mut adapters = Vec::new();
     if args.explain_arch {
-        for &arch in ArchRegistry::builtin() {
-            match arch.detect(config_json) {
-                Detection::Claim(conf) => {
-                    adapters.push(ArchDetectionEntryJson::Claimed {
-                        id: arch.id(),
-                        confidence: format!("{conf:?}"),
-                    });
-                }
-                Detection::Reject(reason) => {
-                    adapters.push(ArchDetectionEntryJson::Rejected {
-                        id: arch.id(),
-                        reason: format!("{reason:?}"),
-                    });
+        if let Some(cfg_json) = config_json {
+            for &arch in ArchRegistry::builtin() {
+                match arch.detect(cfg_json) {
+                    Detection::Claim(conf) => {
+                        adapters.push(ArchDetectionEntryJson::Claimed {
+                            id: arch.id(),
+                            confidence: format!("{conf:?}"),
+                        });
+                    }
+                    Detection::Reject(reason) => {
+                        adapters.push(ArchDetectionEntryJson::Rejected {
+                            id: arch.id(),
+                            reason: format!("{reason:?}"),
+                        });
+                    }
                 }
             }
+        } else {
+            adapters.push(ArchDetectionEntryJson::Claimed {
+                id: arch_id,
+                confidence: "GgufMetadata".to_owned(),
+            });
         }
     }
     let execution_policy = if args.plan {
@@ -698,7 +723,7 @@ fn emit_inspect_json(
     };
     crate::out_json!(&InspectReportJson {
         model_dir,
-        architecture: resolved_arch.id(),
+        architecture: arch_id,
         claim_info,
         topology: InspectModelTopologyJson {
             is_dense: spec.is_dense(),
@@ -744,6 +769,9 @@ pub fn run_inspect_with_synthetic_zeros(
     }
     let config_path = model_dir.join(FILE_CONFIG_JSON);
     if !config_path.exists() {
+        if let Some(gguf_path) = crate::backend::gguf::resolve_gguf_entry(model_dir) {
+            return run_gguf_inspect(args, model_dir, &gguf_path);
+        }
         return Err(flm_common::Error::Config(format!(
             "{ERR_CONFIG_NOT_FOUND}{}",
             config_path.display()
@@ -772,11 +800,16 @@ pub fn run_inspect_with_synthetic_zeros(
     };
 
     let has_weights = flm_safetensors::SafeTensors::has_weights_in_dir(model_dir);
-    if !has_weights && !allow_synthetic_zeros {
-        return Err(flm_common::Error::Config(format!(
-            "model weights (model.safetensors / model.safetensors.index.json) not found in {}; pass --allow-synthetic-zeros to inspect with synthetic zero weights",
-            model_dir.display()
-        )));
+    if !has_weights {
+        if let Some(gguf_path) = crate::backend::gguf::resolve_gguf_entry(model_dir) {
+            return run_gguf_inspect(args, model_dir, &gguf_path);
+        }
+        if !allow_synthetic_zeros {
+            return Err(flm_common::Error::Config(format!(
+                "model weights (model.safetensors / model.safetensors.index.json) not found in {}; pass --allow-synthetic-zeros to inspect with synthetic zero weights",
+                model_dir.display()
+            )));
+        }
     }
     let size_gb = if has_weights {
         flm_safetensors::SafeTensors::open(model_dir)
@@ -803,9 +836,9 @@ pub fn run_inspect_with_synthetic_zeros(
         emit_inspect_json(
             args,
             model_dir,
-            (resolved_arch, &claim_info),
+            (resolved_arch.id(), &claim_info),
             &spec,
-            &config_json,
+            Some(&config_json),
             has_weights,
             size_gb,
         );
@@ -816,7 +849,7 @@ pub fn run_inspect_with_synthetic_zeros(
         print_arch_explanation(&config_json);
     }
 
-    print_model_header(model_dir, resolved_arch, &claim_info, &spec, size_gb);
+    print_model_header(model_dir, resolved_arch.id(), &claim_info, &spec, size_gb);
     print_topology(&spec);
     print_safetensors_and_budget(model_dir, has_weights, &spec, size_gb)?;
 
@@ -834,6 +867,123 @@ pub fn run_inspect_with_synthetic_zeros(
             args.backend,
             allow_synthetic_zeros,
         )?;
+    }
+
+    Ok(())
+}
+
+fn total_gguf_bytes(model_dir: &Path, primary_gguf: &Path) -> u64 {
+    if model_dir.is_file() {
+        return match std::fs::metadata(model_dir) {
+            Ok(m) => m.len(),
+            Err(err) => {
+                tracing::debug!(path = %model_dir.display(), error = %err, "Failed reading GGUF file metadata");
+                0
+            }
+        };
+    }
+    let mut sum = 0u64;
+    match std::fs::read_dir(model_dir) {
+        Ok(rd) => {
+            for entry_res in rd {
+                let entry = match entry_res {
+                    Ok(e) => e,
+                    Err(err) => {
+                        tracing::debug!(error = %err, "Skipping unreadable GGUF directory entry");
+                        continue;
+                    }
+                };
+                let p = entry.path();
+                if p.is_file()
+                    && p.extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case(EXT_GGUF))
+                    && !p
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(flm_get::hub::is_mmproj_file)
+                {
+                    match entry.metadata() {
+                        Ok(meta) => sum = sum.saturating_add(meta.len()),
+                        Err(err) => {
+                            tracing::debug!(path = %p.display(), error = %err, "Failed reading GGUF shard metadata");
+                        }
+                    }
+                }
+            }
+        }
+        Err(err) => {
+            tracing::debug!(path = %model_dir.display(), error = %err, "Failed reading GGUF directory");
+        }
+    }
+    if sum > 0 {
+        sum
+    } else {
+        match std::fs::metadata(primary_gguf) {
+            Ok(m) => m.len(),
+            Err(err) => {
+                tracing::debug!(path = %primary_gguf.display(), error = %err, "Failed reading primary GGUF metadata");
+                0
+            }
+        }
+    }
+}
+
+fn run_gguf_inspect(args: &InspectArgs<'_>, model_dir: &Path, gguf_path: &Path) -> Result<()> {
+    let spec = crate::backend::fit_planner::resolve_primary_gguf_model_spec(
+        gguf_path,
+        args.arch_override,
+    )?;
+    let store = flm_safetensors::gguf::GgufMappedStore::open(gguf_path).map_err(|err| {
+        flm_common::Error::Config(format!(
+            "failed opening GGUF checkpoint '{}': {err}",
+            gguf_path.display()
+        ))
+    })?;
+    let tensor_count = store.tensors().len();
+    let size_gb = bytes_to_gb(total_gguf_bytes(model_dir, gguf_path));
+    let file_label = gguf_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("model.gguf");
+    let claim_info = if args.arch_override.is_some() {
+        format!("GGUF metadata ({file_label}, explicit override via --arch)")
+    } else {
+        format!("GGUF metadata ({file_label})")
+    };
+
+    if crate::output::is_json() {
+        emit_inspect_json(
+            args,
+            model_dir,
+            (spec.arch, &claim_info),
+            &spec,
+            None,
+            true,
+            size_gb,
+        );
+        return Ok(());
+    }
+
+    if args.explain_arch {
+        crate::out_println!("{HEADER_INSPECT_DIVIDER}");
+        crate::out_println!("Architecture Detection Explanation (GGUF general.architecture):");
+        crate::out_println!("{HEADER_INSPECT_DIVIDER}");
+        crate::out_println!("  [Claimed]  {:<16} ({claim_info})", spec.arch);
+    }
+
+    print_model_header(model_dir, spec.arch, &claim_info, &spec, size_gb);
+    print_topology(&spec);
+    print_gguf_and_budget(gguf_path, tensor_count, &spec, size_gb);
+
+    if args.plan {
+        print_execution_policy_plan(model_dir, &spec);
+    }
+
+    if args.trace {
+        return Err(flm_common::Error::Config(
+            "GPU dispatch tracing (--trace) requires a SafeTensors directory; GGUF inspection completed offline"
+                .to_owned(),
+        ));
     }
 
     Ok(())

@@ -417,11 +417,8 @@ impl super::WebViewSessionRegistry {
                 false
             }
         };
-        if has_explicit_port {
-            return true;
-        }
         #[cfg(feature = "tool-shell")]
-        {
+        if !has_explicit_port {
             let active_daemon_port = match self.daemon_loopback_ports.read() {
                 Ok(map) => map
                     .get(&port)
@@ -433,14 +430,10 @@ impl super::WebViewSessionRegistry {
                     false
                 }
             };
-            if active_daemon_port {
-                return true;
-            }
-            if crate::tools::ShellTool::has_active_daemon_listening_on_loopback_port(port) {
-                return true;
-            }
+            return active_daemon_port
+                || crate::tools::ShellTool::has_active_daemon_listening_on_loopback_port(port);
         }
-        false
+        has_explicit_port
     }
 }
 

@@ -16,32 +16,34 @@ categories.workspace = true
 flm-audio.workspace = true
 flm-common.workspace = true
 flm-simd.workspace = true
-flm-ops = { version = "0.2.2", path = "../flm-ops", default-features = false }
+flm-ops = { version = "0.2.3", path = "../flm-ops", default-features = false }
 flm-quant.workspace = true
 flm-safetensors.workspace = true
-flm-stream = { version = "0.2.2", path = "../flm-stream", default-features = false }
-flm-tokenizer.workspace = true
+flm-stream = { version = "0.2.3", path = "../flm-stream", default-features = false }
+flm-tokenizer = { version = "0.2.3", path = "../flm-tokenizer", default-features = false }
 bytemuck.workspace = true
 fast_rands.workspace = true
 gpu-compute = { version = "0.2.2", path = "../gpu-compute", default-features = false, features = [
   "half",
 ] }
 half.workspace = true
-image.workspace = true
+image = { workspace = true, optional = true }
 wide.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-symphonia.workspace = true
+symphonia = { workspace = true, optional = true }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true, features = ["fs"] }
 
 [features]
-default = ["vulkan", "wgpu"]
+default = ["vulkan", "wgpu", "media"]
 vulkan = ["gpu-compute/vulkan", "flm-ops/vulkan", "flm-stream/vulkan"]
 wgpu = ["gpu-compute/wgpu", "flm-ops/wgpu", "flm-stream/wgpu"]
+spirv = ["gpu-compute/wgsl", "gpu-compute/spirv-compile", "flm-ops/spirv"]
+media = ["dep:image", "dep:symphonia", "flm-ops/media", "flm-tokenizer/media"]
 
 [dev-dependencies]
 fast_rands.workspace = true

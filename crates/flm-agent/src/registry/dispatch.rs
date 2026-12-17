@@ -9,6 +9,7 @@ tokio::task_local! {
 
 /// Returns the active [`ConversationId`] string scoped to the current [`ToolRegistry::dispatch`] call, if any.
 #[must_use]
+#[cfg(feature = "tool-webview")]
 pub(crate) fn current_dispatch_conversation_id() -> Option<String> {
     match DISPATCH_CONVERSATION_ID.try_with(Clone::clone) {
         Ok(cid) if !cid.is_empty() => Some(cid),

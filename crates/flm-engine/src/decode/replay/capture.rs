@@ -110,25 +110,16 @@ pub(super) enum PendingReplayWait {
     Stream(Box<CommandStream>),
 }
 
+#[cfg(all(feature = "wgpu", not(target_arch = "wasm32")))]
 impl PendingReplayWait {
-    #[cfg(not(all(feature = "wgpu", not(target_arch = "wasm32"))))]
-    pub(super) fn wait(self, _model: &Model) -> Result<()> {
-        match self {
-            Self::None => Ok(()),
-        }
-    }
-
-    #[cfg(all(feature = "wgpu", not(target_arch = "wasm32")))]
     pub(super) fn wait(self, model: &Model) -> Result<()> {
         match self {
             #[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
             Self::None => Ok(()),
-            #[cfg(all(feature = "wgpu", not(target_arch = "wasm32")))]
             Self::Submission(mut sub) => crate::decode::stage_profile::timed(
                 crate::decode::stage_profile::DecodeStage::AwaitTokenReadback,
                 || sub.wait().map_err(|err| map_compute_error(model, &err)),
             ),
-            #[cfg(all(feature = "wgpu", not(target_arch = "wasm32")))]
             Self::Stream(mut stream) => crate::decode::stage_profile::timed(
                 crate::decode::stage_profile::DecodeStage::AwaitTokenReadback,
                 || stream.wait().map_err(|err| map_compute_error(model, &err)),

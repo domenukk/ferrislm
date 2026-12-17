@@ -71,6 +71,26 @@ class CheckNoAbsPathsTest(unittest.TestCase):
         self.assertEqual(len(secrets), 1)
         self.assertEqual(prov, [])
 
+    def test_rejects_internal_corp_fqdn_even_in_dart_tests_while_allowing_example(self) -> None:
+        leaked = "Uri.parse('https://box01.dc1.corp.acme.com:8443/')"
+        paths, secrets, prov = check_no_abs_paths.scan_text_violations(
+            "app/test/sample_test.dart", leaked, check_paths_and_secrets=False
+        )
+        self.assertEqual((paths, secrets), ([], []))
+        self.assertEqual(len(prov), 1)
+
+        safe = (
+            "Uri.parse('https://devbox.example.com:8443/')\n"
+            "Uri.parse('https://mirror.corp.example/v1')\n"
+            "Uri.parse('https://mirror.corp.internal/v1')\n"
+        )
+        self.assertEqual(
+            check_no_abs_paths.scan_text_violations(
+                "app/test/sample_test.dart", safe, check_paths_and_secrets=False
+            ),
+            ([], [], []),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

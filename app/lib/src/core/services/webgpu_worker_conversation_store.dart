@@ -72,6 +72,8 @@ class WebGpuWorkerConversationStore {
   final BrowserConfigStorage? _browserStorage;
   final String _browserStorageKey;
   final void Function(String warning)? _onMigrationWarning;
+  final void Function(String convId, List<QueuedMessageItem> items)?
+      _onHydratedQueuedTurns;
 
   final List<ConversationSummary> _conversations = <ConversationSummary>[];
   final Map<String, List<Map<String, String>>> _history =
@@ -105,14 +107,17 @@ class WebGpuWorkerConversationStore {
       this.streamingPersistDebounce = defaultStreamingPersistDebounce,
       BrowserConfigStorage? browserStorage,
       String browserStorageKey = WebGpuWorkerStoreCodec.webGpuStoreStorageKey,
-      void Function(String warning)? onMigrationWarning})
+      void Function(String warning)? onMigrationWarning,
+      void Function(String convId, List<QueuedMessageItem> items)?
+          onHydratedQueuedTurns})
       : _storage = storage,
         _workerTransport = workerTransport,
         _allocateRequestId = allocateRequestId,
         _browserStorage =
             browserStorage ?? (kIsWeb ? const BrowserConfigStorage() : null),
         _browserStorageKey = browserStorageKey,
-        _onMigrationWarning = onMigrationWarning {
+        _onMigrationWarning = onMigrationWarning,
+        _onHydratedQueuedTurns = onHydratedQueuedTurns {
     _hydrateFromInitialStorage();
   }
 
@@ -243,6 +248,9 @@ class WebGpuWorkerConversationStore {
       _history.clear();
       _trajectoryByConversation.clear();
       snapshot.trajectories.forEach(_populateTrajectoryAndHistory);
+      if (_onHydratedQueuedTurns case final callback?) {
+        snapshot.queuedTurns.forEach(callback);
+      }
       if (snapshot.sessionState != null) {
         _cachedSessionState = snapshot.sessionState;
       }
@@ -302,6 +310,10 @@ class WebGpuWorkerConversationStore {
       final nodes = hydrated.trajectories[id];
       if (nodes != null && !_trajectoryByConversation.containsKey(id)) {
         _populateTrajectoryAndHistory(id, nodes);
+      }
+      final queued = hydrated.queuedTurns[id];
+      if (queued != null && queued.isNotEmpty) {
+        _onHydratedQueuedTurns?.call(id, queued);
       }
     }
     _cachedSessionState ??= hydrated.sessionState;
@@ -540,6 +552,14 @@ class WebGpuWorkerConversationStore {
         _sortConversationsDescending();
       }
       _populateTrajectoryAndHistory(decoded.$1.id.field0, decoded.$2);
+      if (_onHydratedQueuedTurns case final callback?) {
+        final List<QueuedMessageItem> hydratedQueue =
+            WebGpuWorkerStoreCodec.decodeOpfsQueuedTurns(
+                resp[WebGpuWorkerStoreCodec.wireKeyConversation]);
+        if (hydratedQueue.isNotEmpty) {
+          callback(decoded.$1.id.field0, hydratedQueue);
+        }
+      }
       _syncInMemoryStorage();
       return decoded.$1;
     } on Object catch (err, st) {

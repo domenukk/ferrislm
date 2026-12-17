@@ -80,6 +80,7 @@ pub struct ShellTool {
     execution_mode: SessionExecutionMode,
     execution_control: crate::execution_control::ExecutionControlHandle,
     env_policy: ShellEnvPolicy,
+    custom_env_policy: bool,
     workspace_root: Option<PathBuf>,
     workspace_context: Option<crate::sandbox::SharedWorkspaceContext>,
     containment_sandbox: Option<flm_vcs::WorkspaceContainmentSandbox>,
@@ -146,6 +147,19 @@ fn generate_unique_shell_turn_id() -> String {
     out
 }
 
+fn build_env_policy_for_shell(shell: &flm_config::ShellConfig) -> ShellEnvPolicy {
+    let base = if shell.full_shell {
+        ShellEnvPolicy::full_desktop()
+    } else {
+        ShellEnvPolicy::default()
+    };
+    if shell.env_passthrough.is_empty() {
+        base
+    } else {
+        base.with_passthrough_vars(shell.env_passthrough.iter().map(String::as_str))
+    }
+}
+
 impl ShellTool {
     /// Creates a new `ShellTool` with the required security configuration.
     #[must_use]
@@ -169,11 +183,7 @@ impl ShellTool {
         #[cfg(target_arch = "wasm32")]
         let resolved_default_cwd = initial_root;
         let full_shell = config.shell.full_shell;
-        let env_policy = if full_shell {
-            ShellEnvPolicy::full_desktop()
-        } else {
-            ShellEnvPolicy::default()
-        };
+        let env_policy = build_env_policy_for_shell(&config.shell);
         let initial_execution_mode = config.execution.default_mode;
         Self {
             spec,
@@ -184,6 +194,7 @@ impl ShellTool {
             execution_mode: initial_execution_mode,
             execution_control: crate::execution_control::ExecutionControlHandle::default(),
             env_policy,
+            custom_env_policy: false,
             workspace_root: None,
             workspace_context: None,
             containment_sandbox: None,
@@ -257,6 +268,7 @@ impl ShellTool {
     #[must_use]
     pub fn with_env_policy(mut self, policy: ShellEnvPolicy) -> Self {
         self.env_policy = policy;
+        self.custom_env_policy = true;
         self
     }
     /// Environment policy applied to every spawned child process.
@@ -267,8 +279,12 @@ impl ShellTool {
     /// Configures the security policy configuration.
     #[must_use]
     pub fn with_config(mut self, config: AgentConfig) -> Self {
-        if config.shell.full_shell {
+        if !self.custom_env_policy {
+            self.env_policy = build_env_policy_for_shell(&config.shell);
+        } else if config.shell.full_shell {
             self.env_policy = ShellEnvPolicy::full_desktop();
+        }
+        if config.shell.full_shell {
             self.workspace_containment_enabled = false;
         }
         self.config = Arc::new(std::sync::RwLock::new(config));
@@ -717,7 +733,12 @@ impl ShellTool {
                 .as_deref()
                 .or(self.default_cwd.as_deref()),
         );
-        self.env_policy.apply_to_with_workspace(&mut cmd, venv_root);
+        if self.custom_env_policy {
+            self.env_policy.apply_to_with_workspace(&mut cmd, venv_root);
+        } else {
+            let live_policy = build_env_policy_for_shell(&self.current_config().shell);
+            live_policy.apply_to_with_workspace(&mut cmd, venv_root);
+        }
 
         if std::env::var_os(crate::rust_diagnostics::ENV_CARGO_BUILD_JOBS).is_none() {
             cmd.env(

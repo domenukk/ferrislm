@@ -1,11 +1,14 @@
 //! Pure-Rust Audio Decoder (`WAV`/`FLAC`/`MP3`/`OGG`/`AAC`/`PCM` + 16 kHz Resampler +
 //! `rustfft` $O(N \log N)$ 80-Bin Log-Mel Spectrogram) and `PromptPlan` `<|audio_pad|>` lowering (`L93.A.1`).
 
-use std::{borrow::Cow, io::Cursor};
+use std::borrow::Cow;
+#[cfg(feature = "media")]
+use std::io::Cursor;
 
 use flm_common::{Error, Result};
 use rustfft::{FftPlanner, num_complex::Complex};
 use sha2::{Digest, Sha256};
+#[cfg(feature = "media")]
 use symphonia::core::{
     codecs::{CodecParameters, audio::AudioDecoderOptions},
     errors::Error as SymphoniaError,
@@ -111,6 +114,7 @@ impl Default for LogMelConfig {
     }
 }
 
+#[cfg(feature = "media")]
 fn downmix_interleaved_to_mono(interleaved: &[f32], channels: usize) -> Vec<f32> {
     if channels <= 1 {
         return interleaved.to_vec();
@@ -128,6 +132,7 @@ fn downmix_interleaved_to_mono(interleaved: &[f32], channels: usize) -> Vec<f32>
     mono
 }
 
+#[cfg(feature = "media")]
 fn decode_wav_hound(bytes: &[u8]) -> Result<DecodedAudio> {
     let mut reader = hound::WavReader::new(Cursor::new(bytes))
         .map_err(|e| Error::Config(format!("WAV header decode failed: {e}")))?;
@@ -180,6 +185,7 @@ fn decode_wav_hound(bytes: &[u8]) -> Result<DecodedAudio> {
     })
 }
 
+#[cfg(feature = "media")]
 fn decode_symphonia_container(bytes: &[u8]) -> Result<DecodedAudio> {
     let mss = MediaSourceStream::new(
         Box::new(Cursor::new(bytes.to_vec())),
@@ -269,6 +275,20 @@ fn decode_symphonia_container(bytes: &[u8]) -> Result<DecodedAudio> {
         samples: downmix_interleaved_to_mono(&interleaved, channels),
         sample_rate,
     })
+}
+
+#[cfg(not(feature = "media"))]
+const ERR_AUDIO_MEDIA_FEATURE_REQUIRED: &str =
+    "audio container decoding requires flm-tokenizer `media` feature";
+
+#[cfg(not(feature = "media"))]
+fn decode_wav_hound(_bytes: &[u8]) -> Result<DecodedAudio> {
+    Err(Error::Config(ERR_AUDIO_MEDIA_FEATURE_REQUIRED.to_owned()))
+}
+
+#[cfg(not(feature = "media"))]
+fn decode_symphonia_container(_bytes: &[u8]) -> Result<DecodedAudio> {
+    Err(Error::Config(ERR_AUDIO_MEDIA_FEATURE_REQUIRED.to_owned()))
 }
 
 fn looks_like_audio_container(bytes: &[u8]) -> bool {
@@ -578,6 +598,7 @@ pub fn decode_and_inject_audio_into_prompt_plan(
 mod tests {
     use super::*;
 
+    #[cfg(feature = "media")]
     #[test]
     fn test_hound_wav_int16_int24_float32_and_stereo_downmix() {
         // 1. 24-bit stereo WAV encoded via `hound::WavWriter`

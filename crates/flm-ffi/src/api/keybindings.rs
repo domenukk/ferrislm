@@ -177,6 +177,11 @@ fn dispatch_legacy_domain_prefix(action_ref: &str) -> Option<Result<String, Stri
     if let Some(rpc_payload) = action_ref.strip_prefix("__embedded_server__:") {
         return Some(crate::api::embedded_server::handle_embedded_server_rpc_json(rpc_payload));
     }
+    if let Some(rpc_payload) = action_ref.strip_prefix("__host_platform__:") {
+        return Some(crate::domain_ffi::handle_host_platform_rpc_json(
+            rpc_payload,
+        ));
+    }
     None
 }
 

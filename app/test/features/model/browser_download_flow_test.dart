@@ -571,13 +571,13 @@ void main() {
       () {
         expect(
           BrowserVerdictBanner.isNonLoopbackPlainHttpOrigin(
-            Uri.parse('http://dmnk01.zrh.corp.google.com:8086/'),
+            Uri.parse('http://devbox.example.com:8086/'),
           ),
           isTrue,
         );
         expect(
           BrowserVerdictBanner.isNonLoopbackPlainHttpOrigin(
-            Uri.parse('https://dmnk01.zrh.corp.google.com:8443/'),
+            Uri.parse('https://devbox.example.com:8443/'),
           ),
           isFalse,
         );
@@ -684,7 +684,7 @@ void main() {
               body: BrowserVerdictBanner(
                 state: state,
                 debugOriginOverride:
-                    Uri.parse('http://dmnk01.zrh.corp.google.com:8086/'),
+                    Uri.parse('http://devbox.example.com:8086/'),
               ),
             ),
           ),
@@ -698,7 +698,7 @@ void main() {
         expect(find.text('No WebGPU Adapter Available'), findsNothing);
 
         for (final String secureUrl in <String>[
-          'https://dmnk01.zrh.corp.google.com:8443/',
+          'https://devbox.example.com:8443/',
           'http://localhost:8086/',
         ]) {
           await tester.pumpWidget(

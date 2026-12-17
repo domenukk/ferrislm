@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:file_picker/file_picker.dart' show FilePicker, PlatformFile;
 import 'package:flutter/foundation.dart' show Uint8List, debugPrint, immutable;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +9,7 @@ import '../../../core/constants/layout_constants.dart';
 import '../../../core/constants/workspace_browser_constants.dart';
 import '../../../core/notifications/notification_coordinator.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/services/native_file_dialog_service.dart';
 import '../../../core/services/workspace_service.dart' show WorkspaceRootKind;
 import '../../../core/utils/file_ingestion_helper.dart';
 import '../../composer/models/composer_drop_payload.dart';
@@ -58,14 +58,15 @@ final class PlatformWorkspaceSystemFilePicker
 
   @override
   Future<List<PickedWorkspaceFile>> pickFiles() async {
-    final List<PlatformFile> picked = await FilePicker.pickFiles(
+    final List<PickedPlatformFile> picked =
+        await NativeFileDialogService.pickFiles(
       dialogTitle: WorkspaceBrowserConstants.importFilesDialogTitle,
     );
     if (picked.isEmpty) {
       return const <PickedWorkspaceFile>[];
     }
     final List<PickedWorkspaceFile> results = <PickedWorkspaceFile>[];
-    for (final PlatformFile file in picked) {
+    for (final PickedPlatformFile file in picked) {
       final Uint8List bytes = await file.readAsBytes();
       results.add(
         PickedWorkspaceFile(

@@ -761,6 +761,7 @@ async fn spawn_continued_in_flight_turn(
             run_id: Some(run_id_clone),
             pre_commit_buffer: None,
             resume_checkpoint: Some(checkpoint),
+            #[cfg(feature = "local-inference")]
             direct_reply_shortcut: None,
         },
         cancel_token,

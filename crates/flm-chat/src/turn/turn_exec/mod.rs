@@ -10,6 +10,8 @@ pub use flm_config::DEFAULT_MAX_TURN_STEPS;
 const STREAM_IDLE_WATCHDOG_SECS: u64 = flm_agent::agent_loop::DEFAULT_STREAM_IDLE_TIMEOUT.as_secs();
 use tokio::sync::mpsc;
 
+#[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
+use crate::error::ChatError;
 pub(crate) use crate::turn_finish::{
     finalize_and_save_turn, handle_backend_generation_error, record_only,
 };
@@ -17,7 +19,6 @@ pub use crate::turn_finish::{finish_turn, send_and_record};
 use crate::{
     app::ChatAppInner,
     durable_deltas::GroupCommitBuffer,
-    error::ChatError,
     events::{ChatEvent, ChatEventRecord},
     run::{RunId, RunStatus},
     tree::ConversationTree,
@@ -78,7 +79,7 @@ impl TurnTerminationPoint {
     }
 }
 
-/// Measured pre-agent triage latency and throughput for a [`flm_runtime::DirectReplyShortcut`] turn (`L178.C.2`).
+/// Measured pre-agent triage latency and throughput for a `DirectReplyShortcut` turn (`L178.C.2`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DirectReplyTimings {
     /// Time to first token in milliseconds.
@@ -126,7 +127,7 @@ pub struct TurnGenState {
     pub interrupted_tool_call_repetition: Option<flm_agent::parser::MalformedToolCall>,
     /// Whether the reply text came from the pre-agent triage `direct_reply` (no decode in this turn).
     pub served_by_direct_reply: bool,
-    /// Measured pre-agent triage timings when served via [`flm_runtime::DirectReplyShortcut`] (`L178.C.2`).
+    /// Measured pre-agent triage timings when served via `DirectReplyShortcut` (`L178.C.2`).
     pub direct_reply_timings: Option<DirectReplyTimings>,
     /// Whether this turn already reported its prefix-cache restore (`RestoringPrefix`).
     pub prefix_restore_reported: bool,
@@ -159,7 +160,7 @@ impl TurnGenState {
 
     /// Attach the local backend's TTFT breakdown for this turn's session (the conversation the
     /// agent loop runs requests under) to the turn's nerd stats.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
     fn maybe_capture_backend_ttft_breakdown(&mut self, session_id: &str, active_model_id: &str) {
         if let Some(breakdown) = flm_runtime::backend::take_ttft_breakdown_for_session(session_id) {
             let stats = self.nerd_stats.get_or_insert_with(|| {
@@ -270,6 +271,7 @@ pub struct RunTurnArgs {
     pub resume_checkpoint: Option<DurableGenerationCheckpoint>,
     /// Optional pre-agent triage direct reply with the triage call's token usage
     /// (`TriageDecision::DirectReply`).
+    #[cfg(feature = "local-inference")]
     pub direct_reply_shortcut: Option<flm_runtime::DirectReplyShortcut>,
 }
 
@@ -298,11 +300,15 @@ pub async fn run_turn_generator(args: RunTurnArgs) {
         stream_tx,
         run_id,
         pre_commit_buffer,
+        #[cfg(feature = "local-inference")]
         mut resume_checkpoint,
+        #[cfg(not(feature = "local-inference"))]
+        resume_checkpoint,
+        #[cfg(feature = "local-inference")]
         direct_reply_shortcut,
     } = args;
 
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
     if resume_checkpoint.is_none() && direct_reply_shortcut.is_none() {
         resume_checkpoint =
             maybe_recover_rolling_ring_checkpoint(&app, &conv_id, &tree, &turn_id, run_id.as_ref());
@@ -372,20 +378,20 @@ pub async fn run_turn_generator(args: RunTurnArgs) {
             .await;
     tracing::trace!(?session_start_outcome, "Dispatched SessionStart hook");
     let keep_finalizing = flm_agent::with_advisor_turn_scope(advisor_scope_key, async {
+        #[cfg(feature = "local-inference")]
         if let Some(shortcut) = direct_reply_shortcut {
             apply_direct_reply_shortcut(&ctx, &mut state, shortcut).await;
-            true
-        } else {
-            run_turn_steps_loop(
-                &ctx,
-                &mut state,
-                max_steps,
-                resume_checkpoint,
-                &cancel_token,
-                control_rx,
-            )
-            .await
+            return true;
         }
+        run_turn_steps_loop(
+            &ctx,
+            &mut state,
+            max_steps,
+            resume_checkpoint,
+            &cancel_token,
+            control_rx,
+        )
+        .await
     })
     .await;
     drop(advisor_turn_guard);
@@ -410,7 +416,7 @@ pub async fn run_turn_generator(args: RunTurnArgs) {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
 fn maybe_recover_rolling_ring_checkpoint(
     app: &ChatAppInner,
     conv_id: &ConversationId,
@@ -518,6 +524,7 @@ async fn emit_turn_initial_events(
     }
 }
 
+#[cfg(feature = "local-inference")]
 async fn apply_direct_reply_shortcut(
     ctx: &TurnContext<'_>,
     state: &mut TurnRuntimeState,
@@ -1138,6 +1145,7 @@ mod token_stream;
 use token_stream::{StreamStepConfig, stream_token_loop};
 
 mod turn_exec_tail;
+#[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
 pub use turn_exec_tail::{
     InFlightPrefillRecoveryArgs, resume_in_flight_prefill_recovery,
     resume_in_flight_turn_from_rolling_ring,

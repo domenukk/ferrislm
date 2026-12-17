@@ -21,7 +21,7 @@ pub use app::app_device;
 pub use app::app_mount;
 #[cfg(not(target_arch = "wasm32"))]
 pub use app::app_overview;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
 pub use app::app_quantize;
 #[cfg(not(target_arch = "wasm32"))]
 pub use app::app_queue;
@@ -172,7 +172,7 @@ pub use storage_analyzer::{
 pub use turn::speculative_prefill;
 #[cfg(not(target_arch = "wasm32"))]
 pub use turn::step_scheduler;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
 pub use turn::tier_router;
 #[cfg(not(target_arch = "wasm32"))]
 pub use turn::title_gen;

@@ -533,23 +533,41 @@ impl AgentLoop {
     where
         F: FnMut(AgentLoopEvent) + Send,
     {
+        let gen_start = flm_common::Instant::now();
         let req = self.build_generate_request(ctx.backend, ctx.messages, ctx.stats);
         let handoff_key = crate::types::next_step_handoff_key();
-        let handle = crate::types::with_step_handoff_key(&handoff_key, ctx.backend.generate(req))
-            .await
-            .map_err(FinishReason::Error)?;
+        let handle = match crate::types::with_step_handoff_key(
+            &handoff_key,
+            ctx.backend.generate(req),
+        )
+        .await
+        {
+            Ok(h) => h,
+            Err(err) => {
+                ctx.stats.generation_duration = ctx
+                    .stats
+                    .generation_duration
+                    .saturating_add(gen_start.elapsed());
+                return Err(FinishReason::Error(err));
+            }
+        };
         let mut stream = GenerationStream::new(ctx.backend, handle);
         let lattice_taint = ctx.turn_taint.to_lattice_taint();
-        match self
+        let stream_res = self
             .drive_generation_stream(
                 &mut stream,
                 &ctx.start_time,
+                &mut ctx.last_activity,
                 ctx.stats,
                 lattice_taint,
                 ctx.on_event,
             )
-            .await
-        {
+            .await;
+        ctx.stats.generation_duration = ctx
+            .stats
+            .generation_duration
+            .saturating_add(gen_start.elapsed());
+        match stream_res {
             Ok(()) => {
                 if let Some(meta) = crate::types::take_step_provider_meta(&handoff_key) {
                     crate::types::record_message_provider_meta(
@@ -623,12 +641,16 @@ impl AgentLoop {
             .with_idempotent(spec.idempotent);
         }
         let governed_max_tokens = if self.enable_thinking == Some(true) {
-            let thinking_cap = self.effective_thinking_budget(backend);
-            let base = self
-                .max_tokens
-                .map_or(DEFAULT_GOVERNOR_REMAINING_TOKENS, |t| t.get() as usize);
-            let clamped =
-                base.min(thinking_cap.saturating_add(THINKING_BUDGET_TOOL_HEADROOM_TOKENS));
+            let thinking_cap = self
+                .reasoning_budget
+                .unwrap_or_else(|| self.effective_thinking_budget(backend));
+            let target_with_headroom =
+                thinking_cap.saturating_add(THINKING_BUDGET_TOOL_HEADROOM_TOKENS);
+            let base = self.max_tokens.map_or_else(
+                || DEFAULT_GOVERNOR_REMAINING_TOKENS.max(target_with_headroom),
+                |t| t.get() as usize,
+            );
+            let clamped = base.min(target_with_headroom);
             let bounded_u32 = u32::try_from(clamped).unwrap_or_else(|err| {
                 tracing::debug!(error = %err, "clamped token budget overflowed u32");
                 u32::MAX
@@ -663,7 +685,7 @@ impl AgentLoop {
             priority: self.priority,
             mode: self.mode,
             enable_thinking: self.enable_thinking,
-            reasoning_budget: None,
+            reasoning_budget: self.reasoning_budget,
             seed: None,
             partial_token_ids: None,
             tools: sanitized_tools,

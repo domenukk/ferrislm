@@ -6,13 +6,12 @@
 use flm_common::{Error, Result};
 use flm_ops::kernels::elementwise::vec_dot_f32_cpu;
 use flm_safetensors::{GgufMappedStore, GgufMetadataValue};
-use image::{RgbImage, imageops::FilterType};
 
 use super::Lfm3SwiGluMlp;
 use crate::{
     modules::Linear,
     vision::{
-        image_gen::decode_rgb8_bounded,
+        image_gen::{ResizeFilter, decode_rgb8_bounded, resize_rgb8_bounded},
         native_ops::{
             apply_rope_neox_slice, gelu_erf_f32, layernorm_rows_f32, linear_rows_simd,
             load_gguf_linear, load_gguf_optional_f32, load_gguf_tensor_f32_exact,
@@ -222,23 +221,18 @@ impl Lfm3VlVisionEncoder {
                 hint_merged_w.saturating_mul(unit),
             )
         } else {
-            let src_h = usize::try_from(img.height()).unwrap_or(DEFAULT_DYNAMIC_SIDE_PX);
-            let src_w = usize::try_from(img.width()).unwrap_or(DEFAULT_DYNAMIC_SIDE_PX);
+            let src_h = usize::try_from(img.height).unwrap_or(DEFAULT_DYNAMIC_SIDE_PX);
+            let src_w = usize::try_from(img.width).unwrap_or(DEFAULT_DYNAMIC_SIDE_PX);
             let th = src_h.clamp(unit, 512).div_ceil(unit).saturating_mul(unit);
             let tw = src_w.clamp(unit, 512).div_ceil(unit).saturating_mul(unit);
             (th, tw)
         };
-        let resized: RgbImage =
-            if img.width() as usize == target_w && img.height() as usize == target_h {
-                img
-            } else {
-                let dst_w = u32::try_from(target_w)
-                    .map_err(|err| Error::InvalidShape(format!("Lfm3Vl width overflow: {err}")))?;
-                let dst_h = u32::try_from(target_h)
-                    .map_err(|err| Error::InvalidShape(format!("Lfm3Vl height overflow: {err}")))?;
-                image::imageops::resize(&img, dst_w, dst_h, FilterType::CatmullRom)
-            };
-        self.encode_aligned_rgb_u8(resized.as_raw(), target_w, target_h)
+        let dst_w = u32::try_from(target_w)
+            .map_err(|err| Error::InvalidShape(format!("Lfm3Vl width overflow: {err}")))?;
+        let dst_h = u32::try_from(target_h)
+            .map_err(|err| Error::InvalidShape(format!("Lfm3Vl height overflow: {err}")))?;
+        let resized = resize_rgb8_bounded(img, dst_w, dst_h, ResizeFilter::CatmullRom)?;
+        self.encode_aligned_rgb_u8(&resized.data, target_w, target_h)
     }
 
     /// Encode an aligned RGB8 buffer (`width` and `height` divisible by `patch_size * spatial_merge_size`).

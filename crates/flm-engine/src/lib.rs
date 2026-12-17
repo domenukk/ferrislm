@@ -139,10 +139,11 @@ pub use reasoning_governor::{
     FORCED_THINK_CLOSE_PREFIX, FORCED_THINK_CLOSE_SUFFIX, ForceCloseReason, GovernorAction,
     ModelParamShape, PROMPT_TAIL_PROBE_TOKENS, REASONING_ANSWER_RESERVE_TOKENS, ReasoningGovernor,
     STREAMING_REASONING_CAP_CHAT, STREAMING_REASONING_CAP_HUGE_CPU, STREAMING_REASONING_CAP_TOOLS,
-    SUPPRESS_EOS_LOGIT, THINK_MARKER_PAIRS, ThinkMarkerPair, collect_eos_token_ids,
+    SUPPRESS_EOS_LOGIT, THINK_MARKER_PAIRS, ThinkMarkerPair, TokenGeneratorGovernor,
+    build_reasoning_governor_for_prompt, collect_eos_token_ids,
     default_reasoning_budget_for_params, forced_close_text_for_marker, forced_think_close_text,
-    is_visible_answer_text, resolve_reasoning_budget, streaming_reasoning_cap, suppress_eos_logits,
-    think_pair_opened_by_prompt_tail,
+    is_visible_answer_text, resolve_explicit_reasoning_budget, resolve_reasoning_budget,
+    streaming_reasoning_cap, suppress_eos_logits, think_pair_opened_by_prompt_tail,
 };
 pub use sampling::{
     FnLogitsProcessor, LogitSamplerPipeline, LogitsProcessor, SampleOutput, SamplingOptions,
@@ -213,145 +214,18 @@ pub struct Engine {
 /// Streaming token generator iterator yielding tokens one at a time.
 #[derive(Debug)]
 pub struct TokenGenerator<'a> {
-    engine: &'a Engine,
-    session: SessionState,
-    logits: Vec<f32>,
-    remaining_tokens: usize,
+    pub(crate) engine: &'a Engine,
+    pub(crate) session: SessionState,
+    pub(crate) logits: Vec<f32>,
+    pub(crate) remaining_tokens: usize,
     /// Request sampling options with the base seed already resolved.
-    options: SamplingOptions,
-    eos_id: u32,
-    is_first: bool,
-    finished: bool,
-    schema_constraint: Option<SchemaConstraint>,
-    logits_processor: Option<Arc<std::sync::Mutex<dyn LogitsProcessor>>>,
-}
-
-impl TokenGenerator<'_> {
-    /// Borrow the current session state.
-    #[must_use]
-    pub const fn session(&self) -> &SessionState {
-        &self.session
-    }
-    /// Mutably borrow the current session state.
-    pub const fn session_mut(&mut self) -> &mut SessionState {
-        &mut self.session
-    }
-    /// Number of tokens remaining in budget.
-    #[must_use]
-    pub const fn remaining_tokens(&self) -> usize {
-        self.remaining_tokens
-    }
-    /// Current token history.
-    #[must_use]
-    pub fn token_history(&self) -> &[u32] {
-        &self.session.token_history
-    }
-    /// Attach a schema constraint to this token generator.
-    #[must_use]
-    pub fn with_schema_constraint(mut self, constraint: SchemaConstraint) -> Self {
-        self.session.set_cpu_logits_required(true);
-        self.schema_constraint = Some(constraint);
-        self
-    }
-    /// Attach a custom logits processor to this token generator.
-    #[must_use]
-    pub fn with_logits_processor(
-        mut self,
-        processor: Arc<std::sync::Mutex<dyn LogitsProcessor>>,
-    ) -> Self {
-        self.session.set_cpu_logits_required(true);
-        self.logits_processor = Some(processor);
-        self
-    }
-}
-
-impl Iterator for TokenGenerator<'_> {
-    type Item = Result<u32>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if self.finished || self.remaining_tokens == 0 {
-            return None;
-        }
-
-        let options = self
-            .options
-            .for_step(self.is_first, self.engine.first_token_greedy());
-        let needs_cpu_logits = self.schema_constraint.is_some()
-            || self.logits_processor.is_some()
-            || sampling::InlineSamplingPlan::requires_host_logits(&options);
-        if needs_cpu_logits && let Some(gpu) = &self.session.gpu_state {
-            gpu.cpu_logits_required.store(true, Ordering::Relaxed);
-            if gpu.last_fast_logits_ptr.load(Ordering::Relaxed) != 0 {
-                if let Err(err) = gpu.out_logits_buf.read_into(&mut self.logits) {
-                    self.finished = true;
-                    return Some(Err(flm_common::Error::Compute(format!(
-                        "Failed to read logits for CPU constraint: {err}"
-                    ))));
-                }
-                gpu.last_fast_logits_ptr.store(0, Ordering::Relaxed);
-            }
-        }
-        let token = match self.session.sample_token_step_with_workspace(
-            &mut self.logits,
-            &self.session.token_history,
-            &options,
-            self.schema_constraint.as_ref(),
-            self.logits_processor.as_deref(),
-        ) {
-            Ok(t) => {
-                tracing::debug!(
-                    token_id = t,
-                    remaining = self.remaining_tokens,
-                    is_first = self.is_first,
-                    "Sampled next token"
-                );
-                t
-            }
-            Err(e) => {
-                self.finished = true;
-                self.session.handle_nan_poisoning();
-                return Some(Err(e));
-            }
-        };
-
-        self.is_first = false;
-        self.remaining_tokens -= 1;
-
-        if token == self.eos_id || self.engine.tokenizer.is_eos(token) {
-            self.finished = true;
-            return None;
-        }
-
-        let next_options = self
-            .options
-            .for_step(false, self.engine.first_token_greedy());
-        let next_needs_cpu = self.schema_constraint.is_some()
-            || self.logits_processor.is_some()
-            || sampling::InlineSamplingPlan::requires_host_logits(&next_options);
-        self.session.set_cpu_logits_required(next_needs_cpu);
-        self.session.set_sampling_options(next_options);
-        if let Err(e) = decode_step(
-            &self.engine.model,
-            token,
-            &mut self.session,
-            &mut self.logits,
-        ) {
-            self.finished = true;
-            if matches!(e, flm_common::Error::NanPoisoning(_)) {
-                self.session.handle_nan_poisoning();
-            }
-            return Some(Err(e));
-        }
-        if !self.session.prerouter_staged_for_current_step() {
-            self.session.stage_prerouter(&self.engine.model);
-        }
-        Some(Ok(token))
-    }
-}
-impl Drop for TokenGenerator<'_> {
-    fn drop(&mut self) {
-        self.engine.update_live_residency(&self.session);
-    }
+    pub(crate) options: SamplingOptions,
+    pub(crate) eos_id: u32,
+    pub(crate) is_first: bool,
+    pub(crate) finished: bool,
+    pub(crate) schema_constraint: Option<SchemaConstraint>,
+    pub(crate) logits_processor: Option<Arc<std::sync::Mutex<dyn LogitsProcessor>>>,
+    pub(crate) governor: Option<TokenGeneratorGovernor>,
 }
 
 impl Engine {
@@ -1115,6 +989,7 @@ impl Engine {
             finished: false,
             schema_constraint: None,
             logits_processor: None,
+            governor: None,
         })
     }
 

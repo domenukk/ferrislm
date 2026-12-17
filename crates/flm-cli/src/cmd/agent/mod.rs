@@ -17,8 +17,9 @@ use flm_common::Result;
 use flm_runtime::backend::LocalBackend;
 use flm_tokenizer::chat_template::ChatMessage;
 pub use headless::{
-    DEFAULT_HEADLESS_MAX_TURNS, FULL_AGENT_TOOLSET_MIN_CONTEXT_TOKENS, HeadlessAgentReport,
-    run_headless_agent_with_backend, run_headless_agent_with_backend_and_resume,
+    DEFAULT_HEADLESS_MAX_TURNS, DEFAULT_LOCAL_AGENT_INACTIVITY_TIMEOUT_SECS,
+    FULL_AGENT_TOOLSET_MIN_CONTEXT_TOKENS, HeadlessAgentReport, run_headless_agent_with_backend,
+    run_headless_agent_with_backend_and_resume,
 };
 pub use interactive::handle_chat_approval;
 use interactive::run_agent_loop;
@@ -120,6 +121,10 @@ pub struct AgentArgs<'a> {
     pub thinking: bool,
     /// Force reasoning/thinking mode off.
     pub no_thinking: bool,
+    /// Optional explicit reasoning token budget per turn (`--reasoning-budget`).
+    pub reasoning_budget: Option<usize>,
+    /// Optional headless inactivity / wall-clock timeout in seconds (`--timeout <SECS>`).
+    pub timeout_secs: Option<u64>,
     /// Whether to run session in ephemeral anonymous mode.
     pub ephemeral: bool,
     /// Execution compute backend.

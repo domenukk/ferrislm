@@ -409,9 +409,16 @@ impl<'a> PythonLlmBridge<'a> {
 
         #[cfg(not(target_arch = "wasm32"))]
         let exec_res = {
-            let is_multi_thread = tokio::runtime::Handle::try_current()
-                .is_ok_and(|h| h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread);
-            if is_multi_thread {
+            let can_run_inline = match tokio::runtime::Handle::try_current() {
+                Ok(h) => {
+                    h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread || !wait_flag
+                }
+                Err(err) => {
+                    tracing::trace!(%err, "no active tokio runtime for spawn_agent; using helper thread");
+                    false
+                }
+            };
+            if can_run_inline {
                 spawn_tool.execute(&spawn_args).await
             } else {
                 let spawn_tool_cloned = Arc::clone(&spawn_tool);

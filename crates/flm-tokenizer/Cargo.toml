@@ -21,11 +21,15 @@ schemars.workspace = true
 tracing.workspace = true
 sha2.workspace = true
 bytemuck = { workspace = true, features = ["extern_crate_alloc"] }
-hound.workspace = true
-symphonia.workspace = true
+hound = { workspace = true, optional = true }
+symphonia = { workspace = true, optional = true }
 rustfft.workspace = true
 hex.workspace = true
 md-tmpl-core.workspace = true
+
+[features]
+default = ["media"]
+media = ["dep:hound", "dep:symphonia"]
 
 [dev-dependencies]
 criterion.workspace = true

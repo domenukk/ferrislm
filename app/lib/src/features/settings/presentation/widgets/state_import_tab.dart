@@ -1,10 +1,10 @@
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/layout_constants.dart';
 import '../../../../core/constants/theme_constants.dart';
 import '../../../../core/services/backend_service_provider.dart';
+import '../../../../core/services/native_file_dialog_service.dart';
 import '../../../../core/services/workspace_service.dart';
 import '../../../../rust/api/state_bundle.dart';
 import '../../../project/presentation/workspace_browser.dart'
@@ -44,7 +44,7 @@ class _StateImportTabState extends State<StateImportTab>
 
   Future<void> _handlePickArchiveFile() async {
     try {
-      final PlatformFile? picked = await FilePicker.pickFile(
+      final PickedPlatformFile? picked = await NativeFileDialogService.pickFile(
         dialogTitle: StateExportImportConstants.pickArchiveDialogTitle,
       );
       if (picked == null) {

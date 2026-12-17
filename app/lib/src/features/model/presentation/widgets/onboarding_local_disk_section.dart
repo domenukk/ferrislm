@@ -1,7 +1,5 @@
 import 'dart:async' show unawaited;
 
-import 'package:file_picker/file_picker.dart'
-    show FilePicker, FileType, PlatformFile;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
@@ -9,6 +7,7 @@ import 'package:flutter/services.dart'
 
 import '../../../../core/constants/layout_constants.dart';
 import '../../../../core/constants/string_constants.dart';
+import '../../../../core/services/native_file_dialog_service.dart';
 
 /// Optional callback picking a local model file or directory path from host storage.
 typedef OnboardingPickLocalPathCallback = Future<String?> Function();
@@ -94,10 +93,11 @@ class _OnboardingLocalDiskSectionState
 
   static Future<String?> _defaultPickModelFile() async {
     if (kIsWeb) return null;
-    final PlatformFile? picked = await FilePicker.pickFile(
+    final PickedPlatformFile? picked = await NativeFileDialogService.pickFile(
       dialogTitle: _dialogTitleFile,
-      type: FileType.custom,
+      filter: NativeFileFilter.custom,
       allowedExtensions: OnboardingLocalDiskSection.allowedWeightExtensions,
+      withData: false,
     );
     final String? path = picked?.path?.trim();
     return (path != null && path.isNotEmpty) ? path : null;
@@ -105,15 +105,11 @@ class _OnboardingLocalDiskSectionState
 
   static Future<String?> _defaultPickModelFolder() async {
     if (kIsWeb) return null;
-    final Uri? pickedUri = await FilePicker.pickDirectory(
+    final String? pickedPath = await NativeFileDialogService.pickDirectory(
       dialogTitle: _dialogTitleFolder,
     );
-    if (pickedUri == null) return null;
-    final String path = pickedUri.scheme == 'file'
-        ? pickedUri.toFilePath()
-        : pickedUri.toString();
-    final String trimmed = path.trim();
-    return trimmed.isNotEmpty ? trimmed : null;
+    final String? trimmed = pickedPath?.trim();
+    return (trimmed != null && trimmed.isNotEmpty) ? trimmed : null;
   }
 
   Future<void> _runPicker(OnboardingPickLocalPathCallback picker) async {

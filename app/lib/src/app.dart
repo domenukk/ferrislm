@@ -20,6 +20,7 @@ import 'features/nerd_stats/state/nerd_stats_providers.dart';
 import 'features/project/providers/project_provider.dart';
 import 'features/settings/providers/settings_load_state.dart';
 import 'features/settings/providers/settings_provider.dart';
+import 'features/tasks/providers/scheduled_wakeups_provider.dart';
 import 'rust/api/app.dart';
 import 'rust/frb_generated.dart';
 import 'services/deeplink_service.dart';
@@ -76,6 +77,7 @@ class _FerrisLmAppState extends ConsumerState<FlmApp> {
         );
         unawaited(ref.read(modelManagerProvider.notifier).refreshCatalogue());
         unawaited(ref.read(projectProvider.notifier).refreshRoots());
+        ref.invalidate(wakeupStatusProvider);
       }
     });
     if (!startupState.phase.isReady) {
@@ -97,6 +99,9 @@ class _FerrisLmAppState extends ConsumerState<FlmApp> {
     // handler is registered immediately on app launch even when Nerd Stats HUD is hidden.
     ref.watch(nerdStatsNotifierProvider.notifier);
     ref.watch(modelSelectionProvider.notifier);
+    // Eagerly synchronize ScheduledScriptWakeups so Android/iOS live fireDue callbacks
+    // are always handled and persisted timers arm AlarmManager/WorkManager on launch.
+    ref.watch(wakeupStatusProvider);
     final DeepLinkService deepLinkService = ref.watch(
       deepLinkServiceProvider.notifier,
     );

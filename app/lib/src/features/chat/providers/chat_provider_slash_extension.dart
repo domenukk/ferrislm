@@ -1,5 +1,8 @@
 part of 'chat_provider.dart';
 
+const String _kSlashScheduleCommand = '/schedule';
+const String _kSlashSchedulePrefix = '/schedule ';
+
 /// Slash command execution, interactive approval/question responses, queued turn draining,
 /// and session lifecycle extension for [ChatNotifier].
 extension ChatProviderSlashAndSessionExtension on ChatNotifier {
@@ -81,6 +84,10 @@ extension ChatProviderSlashAndSessionExtension on ChatNotifier {
         normalized.startsWith('/mcp reload') ||
         normalized.startsWith('/skills reload')) {
       await refreshRuntimeCatalog();
+    }
+    if (normalized == _kSlashScheduleCommand ||
+        normalized.startsWith(_kSlashSchedulePrefix)) {
+      ChatTurnHelpers.syncScheduledTasksAndWakeups(_ref);
     }
     return outcome;
   }

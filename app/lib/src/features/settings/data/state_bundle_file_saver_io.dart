@@ -1,14 +1,14 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart' show FilePicker;
+import '../../../core/services/native_file_dialog_service.dart';
 
 Future<bool> savePlatformStateArchive({
   required Uint8List bytes,
   required String dialogTitle,
   required String fileName,
 }) async {
-  final Uri? savedUri = await FilePicker.saveFile(
+  final Uri? savedUri = await NativeFileDialogService.saveFile(
     dialogTitle: dialogTitle,
     fileName: fileName,
     bytes: bytes,

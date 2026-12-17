@@ -49,6 +49,11 @@ JSON_VENDOR_KERNEL_RE: Final[re.Pattern[str]] = re.compile(
 DEVICE_ID_RE: Final[re.Pattern[str]] = re.compile(
     r"(\b0000[0-9]{4}-[0-9A-F]{16}\b|\b[0-9]{4}[0-9A-Z]FD[A-Z0-9]{7}\b)"
 )
+# 4. Internal corporate multi-label FQDNs (`<host>[.<site>].corp.<org>.<tld>`), excluding RFC/test suffixes.
+CORP_FQDN_RE: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:[a-z0-9-]+\.)+corp\.(?!example\b|internal\b|invalid\b|test\b|local\b)[a-z0-9-]+\.[a-z]{2,}\b",
+    re.IGNORECASE,
+)
 
 SCANNED_EXTENSIONS: Final[frozenset[str]] = frozenset(
     {
@@ -99,6 +104,7 @@ def scan_text_violations(
     is_json = suffix == ".json"
     is_test_path = rel_str.startswith("tests/") or "/tests/" in rel_str
     may_have_device_id = "0000" in text or "FD" in text
+    may_have_corp_fqdn = ".corp." in text.lower()
     may_have_json_prov = is_json and ("host_machine" in text or "os_kernel" in text)
 
     path_hits: list[str] = []
@@ -115,7 +121,9 @@ def scan_text_violations(
                 JSON_FQDN_HOST_RE.search(line) or JSON_VENDOR_KERNEL_RE.search(line)
             ):
                 provenance_hits.append(f"{idx}:{line}")
-        if may_have_device_id and DEVICE_ID_RE.search(line):
+        if (may_have_device_id and DEVICE_ID_RE.search(line)) or (
+            may_have_corp_fqdn and CORP_FQDN_RE.search(line)
+        ):
             provenance_hits.append(f"{idx}:{line}")
 
     return path_hits, secret_hits, provenance_hits

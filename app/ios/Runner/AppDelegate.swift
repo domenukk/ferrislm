@@ -21,6 +21,7 @@ private enum PluginRegistrarName {
   static let clusterWorkerKeepAwake = "ClusterWorkerKeepAwakeBridge"
   static let deepLinkBridge = "DeepLinkBridge"
   static let foldablePosture = "FoldablePosturePlugin"
+  static let platformPickerLauncher = "PlatformPickerLauncherPlugin"
 }
 
 private enum DeepLinkChannelConfig {
@@ -364,6 +365,11 @@ private enum MemoryTrimSource: String {
       forPlugin: PluginRegistrarName.foldablePosture
     ) {
       FoldablePosturePlugin.register(with: foldableRegistrar)
+    }
+    if let pickerLauncherRegistrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: PluginRegistrarName.platformPickerLauncher
+    ) {
+      PlatformPickerLauncherPlugin.register(with: pickerLauncherRegistrar)
     }
     if let wakeupRegistrar = engineBridge.pluginRegistry.registrar(
       forPlugin: PluginRegistrarName.scheduledScriptBackgroundTask

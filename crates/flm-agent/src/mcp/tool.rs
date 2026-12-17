@@ -13,7 +13,9 @@ use super::{
         compute_mcp_tool_sha256, strip_server_prefix, verify_consent,
     },
     error::McpError,
-    transport::{McpServerTransport, jsonrpc::ToolsCallResult, restart_with_backoff},
+    transport::{
+        McpServerTransport, TransportDescription, jsonrpc::ToolsCallResult, restart_with_backoff,
+    },
 };
 use crate::{
     permission::Permission,
@@ -95,6 +97,12 @@ impl McpRegisteredTool {
     #[must_use]
     pub fn expected_sha256_hex(&self) -> &str {
         &self.expected_sha256_hex
+    }
+
+    /// Description of the live transport backing this MCP tool, if connected.
+    #[must_use]
+    pub fn transport_description(&self) -> Option<TransportDescription> {
+        self.transport.as_deref().map(McpServerTransport::describe)
     }
 
     /// Verifies the write-capable consent against the server's *live* schema.
@@ -236,6 +244,10 @@ impl Tool for McpRegisteredTool {
 
     fn tool_provenance(&self) -> llm_tool::ToolProvenance {
         llm_tool::ToolProvenance::ExternalMcp
+    }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
     }
 
     fn execute<'a>(&'a self, args: &'a serde_json::Value) -> ToolFuture<'a> {

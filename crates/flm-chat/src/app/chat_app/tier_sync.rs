@@ -17,8 +17,6 @@ use crate::{
     remote_transport::{RemoteHttpBackend, ReqwestTransport},
 };
 
-/// Estimated in-flight prompt prefill tokens reserved per concurrent agent in the coalesced batch window (`L194.B`).
-const ESTIMATED_IN_FLIGHT_PREFILL_TOKENS_PER_AGENT: usize = 256;
 const MODEL_SELECTOR_DEFAULT: &str = "default";
 const MODEL_PREFIX_CLOUD: &str = "cloud:";
 
@@ -256,6 +254,7 @@ impl ChatAppInner {
     }
 
     /// Removes any matching programmatic remote model override when `remove_remote_catalogue_model` is invoked.
+    #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
     pub(crate) fn remove_caller_remote_model(&self, id_or_slug: &str) -> bool {
         let trimmed = id_or_slug.trim();
         if trimmed.is_empty() {
@@ -568,6 +567,7 @@ impl ChatAppInner {
         self.execution_context
             .subagent_supervisor
             .sync_co_resident_backends(co_resident_backends, fallback_alias_keys);
+        #[cfg(feature = "local-inference")]
         self.install_live_orchestrator_state_provider();
 
         if let Some(active_adv) = self.execution_context.advisor_tracker.advisor_model()
@@ -580,101 +580,6 @@ impl ChatAppInner {
                 .advisor_tracker
                 .set_advisor_model(None);
         }
-    }
-
-    fn install_live_orchestrator_state_provider(&self) {
-        let backend_router = Arc::clone(&self.backend_router);
-        let config_service = Arc::clone(&self.config_service);
-        let caller_default_mode = self
-            .caller_model_tiers
-            .read()
-            .unwrap_or_else(crate::db_recovery::recover_poisoned_lock)
-            .orchestrator_subagent_mode;
-        let caller_override_mode = *self
-            .caller_orchestrator_mode_override
-            .read()
-            .unwrap_or_else(crate::db_recovery::recover_poisoned_lock);
-        let startup_cfg = self.config.agent_config.clone();
-        let active_turns = Arc::clone(&self.active_turns);
-        let step_scheduler = Arc::clone(&self.step_scheduler);
-        let session_registry = Arc::clone(&self.session_registry);
-        let weak_exec_ctx = Arc::downgrade(&self.execution_context);
-
-        let provider: flm_agent::subagent::LiveOrchestratorStateFn = Arc::new(move || {
-            let cfg_snap = match config_service.snapshot() {
-                Ok(snap) => snap.config,
-                Err(err) => {
-                    tracing::trace!(
-                        error = %err,
-                        "config_service snapshot unavailable in live orchestrator state provider; using startup config"
-                    );
-                    startup_cfg.clone()
-                }
-            };
-            let active_b = backend_router.active_backend();
-            let raw_mid = active_b.model_id().trim();
-            let active_mid_opt =
-                if !raw_mid.is_empty() && raw_mid != crate::names::MODEL_ID_UNCONFIGURED {
-                    Some(raw_mid.to_owned())
-                } else {
-                    backend_router.mounted_local_model_id()
-                };
-            let (measured_pp_tok_s, measured_tg_tok_s) = match active_b.measured_throughput() {
-                Some((pp, tg)) => (
-                    (pp.is_finite() && pp > 0.0).then_some(pp),
-                    (tg.is_finite() && tg > 0.0).then_some(tg),
-                ),
-                None => (None, None),
-            };
-            let default_mode = if let Some(explicit_mode) = caller_override_mode {
-                explicit_mode
-            } else if cfg_snap.model_tiers.orchestrator_subagent_mode
-                == flm_config::OrchestratorSubagentMode::Auto
-            {
-                caller_default_mode
-            } else {
-                cfg_snap.model_tiers.orchestrator_subagent_mode
-            };
-            let peer_turns = match active_turns.try_lock() {
-                Ok(guard) => guard.len().saturating_sub(1),
-                Err(err) => {
-                    tracing::trace!(error = %err, "active_turns mutex busy during orchestrator snapshot");
-                    1
-                }
-            };
-            let running_subs = weak_exec_ctx
-                .upgrade()
-                .map_or(0, |ctx| ctx.subagent_supervisor.running_subagent_count());
-            let waiting_steps = step_scheduler.waiting_count();
-            let in_flight = peer_turns.saturating_add(running_subs).max(waiting_steps);
-            let parent_cached = match session_registry.lock() {
-                Ok(mut reg) => {
-                    flm_runtime::tier_scheduler::max_cached_prefix_tokens_in_registry(&mut reg)
-                }
-                Err(poisoned) => {
-                    let mut reg = poisoned.into_inner();
-                    flm_runtime::tier_scheduler::max_cached_prefix_tokens_in_registry(&mut reg)
-                }
-            };
-            flm_runtime::tier_scheduler::build_live_orchestrator_runtime_state(
-                flm_runtime::tier_scheduler::LiveOrchestratorSnapshotParams {
-                    roster: &cfg_snap.model_tiers.active,
-                    active_model_id: active_mid_opt.as_deref(),
-                    coalesce_in_flight_prefill: cfg_snap.model_tiers.coalesce_in_flight_prefill,
-                    in_flight_agent_count: in_flight,
-                    in_flight_prefill_tokens: in_flight
-                        .saturating_mul(ESTIMATED_IN_FLIGHT_PREFILL_TOKENS_PER_AGENT),
-                    prefill_chunk_capacity: flm_runtime::DEFAULT_PREFILL_COALESCE_CAPACITY_TOKENS,
-                    parent_cached_prefix_tokens: parent_cached,
-                    measured_pp_tok_s,
-                    measured_tg_tok_s,
-                    default_mode,
-                },
-            )
-        });
-        self.execution_context
-            .subagent_supervisor
-            .set_live_orchestrator_state_fn(Some(provider));
     }
 
     /// Strictly resolves an `/advisor <model_or_tier>` target to `(resolved_model_id, Arc<dyn InferenceBackend>)`,

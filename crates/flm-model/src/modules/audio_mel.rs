@@ -38,6 +38,9 @@ pub enum AudioError {
     /// GPU compute kernel dispatch or device buffer transfer failure.
     #[error("Audio GPU compute error: {0}")]
     Compute(String),
+    /// A required audio codec Cargo feature (such as `media`) was disabled at compile time.
+    #[error("Audio feature disabled: {0}")]
+    FeatureDisabled(&'static str),
 }
 
 /// Converts a `usize` count or index to `f32` losslessly via `u16`.

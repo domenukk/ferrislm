@@ -19,7 +19,6 @@ flm-quant.workspace = true
 flm-simd.workspace = true
 gpu-compute = { version = "0.2.2", path = "../gpu-compute", default-features = false, features = [
   "half",
-  "wgsl",
 ] }
 graph-device = { workspace = true }
 thiserror.workspace = true
@@ -28,15 +27,14 @@ wide.workspace = true
 half.workspace = true
 tracing.workspace = true
 wgsl-tmpl.workspace = true
-miniz_oxide.workspace = true
-image.workspace = true
-zune-jpeg.workspace = true
-png.workspace = true
-gif.workspace = true
-image-webp.workspace = true
-y4m.workspace = true
-mp4.workspace = true
-matroska-demuxer.workspace = true
+image = { workspace = true, optional = true }
+zune-jpeg = { workspace = true, optional = true }
+png = { workspace = true, optional = true }
+gif = { workspace = true, optional = true }
+image-webp = { workspace = true, optional = true }
+y4m = { workspace = true, optional = true }
+mp4 = { workspace = true, optional = true }
+matroska-demuxer = { workspace = true, optional = true }
 
 # The build script validates every shader in `shaders/` and generates the macro that
 # embeds them, so a malformed directive fails `cargo build`.
@@ -64,9 +62,20 @@ name = "mla_decode"
 harness = false
 
 [features]
-default = ["vulkan", "wgpu"]
-vulkan = ["gpu-compute/vulkan", "gpu-compute/wgsl"]
+default = ["vulkan", "wgpu", "media"]
+vulkan = ["gpu-compute/vulkan", "spirv"]
 wgpu = ["gpu-compute/wgpu", "gpu-compute/wgsl"]
+spirv = ["gpu-compute/wgsl", "gpu-compute/spirv-compile"]
+media = [
+  "dep:image",
+  "dep:zune-jpeg",
+  "dep:png",
+  "dep:gif",
+  "dep:image-webp",
+  "dep:y4m",
+  "dep:mp4",
+  "dep:matroska-demuxer",
+]
 f16 = []
 
 [lints]

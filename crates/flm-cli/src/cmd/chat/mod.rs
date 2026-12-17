@@ -58,6 +58,8 @@ pub struct ChatArgs<'a> {
     pub thinking: bool,
     /// Force reasoning/thinking mode off.
     pub no_thinking: bool,
+    /// Optional explicit reasoning token budget per turn (`--reasoning-budget`).
+    pub reasoning_budget: Option<usize>,
     /// Whether to run session in ephemeral anonymous mode without saving history.
     pub ephemeral: bool,
     /// Execution backend to use for compute.
@@ -519,7 +521,11 @@ async fn run_chat_loop(
     let (store_dir, temp_guard) = resolve_store_dir(args.ephemeral);
     let history_path = store_dir.join("chat_history.txt");
     let mut repl = crate::repl_editor::ReplEditor::new(args.ephemeral, history_path);
-    let chat_cfg = build_cli_chat_config(store_dir, config, workdir, args.max_tokens, true);
+    let mut effective_cfg = config.clone();
+    if let Some(rb) = args.reasoning_budget {
+        effective_cfg.sampling.reasoning_budget = Some(rb);
+    }
+    let chat_cfg = build_cli_chat_config(store_dir, &effective_cfg, workdir, args.max_tokens, true);
 
     let app = ChatApp::open(chat_cfg, backend)
         .await

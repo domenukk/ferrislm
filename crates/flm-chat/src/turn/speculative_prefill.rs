@@ -2,7 +2,7 @@
 //!
 //! Prefills the stable prefix (history + system prompt) in the background while the composer
 //! is focused. When the user eventually submits their turn, all history tokens are already
-//! device-resident / cached in [`flm_runtime::SessionRegistry`], eliminating TTFT overhead for
+//! device-resident / cached in `flm_runtime::SessionRegistry`, eliminating TTFT overhead for
 //! conversational context.
 //!
 //! If the user edits a prior message, switches branch, or un-focuses the composer, the

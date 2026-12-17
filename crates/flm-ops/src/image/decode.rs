@@ -33,55 +33,7 @@ const VP8L_SIGNATURE_BYTE: u8 = 0x2F;
 const DEFAULT_FRAME_INTERVAL_MS: u64 = 500;
 const MAX_VIDEO_FRAMES: usize = 64;
 
-/// Decoded RGB8 image descriptor and dimensions.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DecodedImageRgb8 {
-    /// Image width in pixels.
-    pub width: u32,
-    /// Image height in pixels.
-    pub height: u32,
-    /// Linear RGB8 bytes (`width * height * 3` bytes).
-    pub data: Vec<u8>,
-}
-
-/// A decoded video frame in RGB8 format with its presentation timestamp (`L115.B.4`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DecodedVideoFrameRgb8 {
-    /// Frame width in pixels.
-    pub width: u32,
-    /// Frame height in pixels.
-    pub height: u32,
-    /// Presentation timestamp in milliseconds.
-    pub timestamp_ms: u64,
-    /// Packed RGB8 pixel bytes (`width * height * 3`).
-    pub data: Vec<u8>,
-}
-
-#[inline]
-#[must_use]
-fn f32_to_u8_clamped(val: f32) -> u8 {
-    let v = val.round().clamp(0.0, 255.0);
-    let bits = v.to_bits();
-    let exp = (bits >> 23) & 0xFF;
-    if exp < 127 || (bits >> 31) != 0 {
-        return 0;
-    }
-    let mant = (bits & 0x7F_FFFF) | 0x80_0000;
-    let shift = 150u32.saturating_sub(exp);
-    u8::try_from((mant >> shift).min(255)).unwrap_or(255)
-}
-
-/// Converts a BT.601 full-range `(Y, Cb, Cr)` pixel into clamped `[R, G, B]`.
-#[inline]
-#[must_use]
-pub fn ycbcr_to_rgb8(y: f32, cb: f32, cr: f32) -> [u8; 3] {
-    let blue_chroma = cb - 128.0;
-    let red_chroma = cr - 128.0;
-    let r = f32_to_u8_clamped(y + 1.402 * red_chroma);
-    let g = f32_to_u8_clamped(y - 0.344_136 * blue_chroma - 0.714_136 * red_chroma);
-    let b = f32_to_u8_clamped(y + 1.772 * blue_chroma);
-    [r, g, b]
-}
+pub use super::{DecodedImageRgb8, DecodedVideoFrameRgb8, RawGifFrameRgb8, ycbcr_to_rgb8};
 
 fn decode_with_image_format(
     bytes: &[u8],
@@ -183,9 +135,6 @@ fn decode_raw_webp_chunk_into(
     }
     decode_webp_into(&webp, out_rgb8)
 }
-
-/// Decoded GIF frame tuple `(width, height, timestamp_ms, rgb_bytes)`.
-pub type RawGifFrameRgb8 = (u32, u32, u64, Vec<u8>);
 
 /// Decodes all frames of a `GIF87a`/`GIF89a` stream into `(width, height, timestamp_ms, rgb_bytes)` via [`gif`].
 ///

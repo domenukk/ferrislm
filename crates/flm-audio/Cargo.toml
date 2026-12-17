@@ -29,7 +29,7 @@ bytemuck = { workspace = true, optional = true }
 flm-common.workspace = true
 flm-cpu-kernels.workspace = true
 flm-safetensors.workspace = true
-flm-tokenizer.workspace = true
+flm-tokenizer = { version = "0.2.3", path = "../flm-tokenizer", default-features = false }
 gpu-compute = { version = "0.2.2", path = "../gpu-compute", default-features = false, optional = true }
 half.workspace = true
 rustfft.workspace = true

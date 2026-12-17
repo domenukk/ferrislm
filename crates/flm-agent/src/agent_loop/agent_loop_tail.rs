@@ -22,8 +22,16 @@ impl AgentLoop {
             }
         }
     }
-    pub(super) fn check_wall_clock(&self, start: &Instant) -> Option<FinishReason> {
-        if start.elapsed() >= self.budgets.wall_clock_timeout {
+    pub(super) fn check_wall_clock(
+        &self,
+        start: &Instant,
+        last_activity: &Instant,
+    ) -> Option<FinishReason> {
+        let elapsed = match self.timeout_mode {
+            AgentTimeoutMode::WallClock => start.elapsed(),
+            AgentTimeoutMode::Inactivity => last_activity.elapsed(),
+        };
+        if elapsed >= self.budgets.wall_clock_timeout {
             Some(FinishReason::Timeout)
         } else {
             None
@@ -32,6 +40,7 @@ impl AgentLoop {
     pub(super) async fn try_await_reactive_inbox_wakeup(
         &self,
         start: &Instant,
+        last_activity: &Instant,
         ids: &RunIdScope,
         messages: &mut Vec<Message>,
         turn_taint: &mut TurnTaint,
@@ -54,10 +63,14 @@ impl AgentLoop {
         if !has_queued && !has_active_tasks {
             return false;
         }
+        let elapsed = match self.timeout_mode {
+            AgentTimeoutMode::WallClock => start.elapsed(),
+            AgentTimeoutMode::Inactivity => last_activity.elapsed(),
+        };
         let max_wait = self
             .budgets
             .wall_clock_timeout
-            .saturating_sub(start.elapsed())
+            .saturating_sub(elapsed)
             .min(std::time::Duration::from_secs(3));
         let wait_start = Instant::now();
         while wait_start.elapsed() < max_wait {

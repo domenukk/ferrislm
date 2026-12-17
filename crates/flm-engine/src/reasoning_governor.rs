@@ -153,6 +153,47 @@ pub fn resolve_reasoning_budget(requested: Option<usize>, params: u64, max_token
         });
     budget.min(max_tokens.saturating_sub(REASONING_ANSWER_RESERVE_TOKENS.min(half_max)))
 }
+
+/// Resolve an explicit user-supplied `--reasoning-budget` against `max_tokens` while reserving
+/// visible-answer headroom so the model still has tokens to emit an answer after `</think>`.
+#[must_use]
+pub fn resolve_explicit_reasoning_budget(requested: usize, max_tokens: usize) -> usize {
+    let half_max = max_tokens
+        .checked_div(REASONING_ANSWER_RESERVE_MAX_FRACTION_DIVISOR)
+        .unwrap_or_else(|| {
+            tracing::debug!("REASONING_ANSWER_RESERVE_MAX_FRACTION_DIVISOR is zero");
+            0
+        });
+    requested.min(max_tokens.saturating_sub(REASONING_ANSWER_RESERVE_TOKENS.min(half_max)))
+}
+
+/// Build a [`ReasoningGovernor`] for a prompt token sequence using `budget` reasoning tokens,
+/// starting inside the opened think pair when the prompt tail already opened one.
+#[must_use]
+pub fn build_reasoning_governor_for_prompt(
+    tokenizer: &dyn Tokenizer,
+    prompt_tokens: &[u32],
+    budget: usize,
+) -> ReasoningGovernor {
+    let tail_start = prompt_tokens.len().saturating_sub(PROMPT_TAIL_PROBE_TOKENS);
+    let tail = prompt_tokens.get(tail_start..).unwrap_or(prompt_tokens);
+    let mut tail_bytes = Vec::new();
+    let opened_pair = match tokenizer.decode_into(
+        tail,
+        DecodeOptions::KEEP_SPECIAL,
+        &mut tail_bytes,
+    ) {
+        Ok(()) => think_pair_opened_by_prompt_tail(&String::from_utf8_lossy(&tail_bytes)),
+        Err(err) => {
+            tracing::debug!(error = %err, "Prompt tail decode failed; awaiting model think open");
+            None
+        }
+    };
+    opened_pair.map_or_else(
+        || ReasoningGovernor::awaiting_open(budget),
+        |pair| ReasoningGovernor::inside_think(pair, budget),
+    )
+}
 /// Reasoning token cap for a request without an explicit budget on a non-resident or CPU model.
 #[must_use]
 pub const fn streaming_reasoning_cap(force_cpu: bool, params: u64, has_tools: bool) -> usize {
@@ -752,6 +793,80 @@ impl DecodeStream {
                 .governor
                 .as_ref()
                 .is_some_and(ReasoningGovernor::awaits_answer_content)
+    }
+}
+
+const MAX_GENERATOR_SUPPRESSED_EOS_ATTEMPTS: usize = 2;
+const GENERATOR_DECODE_SCRATCH_BYTES: usize = 32;
+
+/// Self-contained decode governor state attached to [`crate::TokenGenerator`].
+#[derive(Debug)]
+pub struct TokenGeneratorGovernor {
+    stream: DecodeStream,
+    eos_ids: Vec<u32>,
+    bytes_scratch: Vec<u8>,
+    text_scratch: String,
+    suppressed_eos_attempts: usize,
+}
+
+impl TokenGeneratorGovernor {
+    /// Creates a new generator governor tracking `governor` and suppressing `eos_ids` until a
+    /// visible answer token is emitted after a think-close marker.
+    #[must_use]
+    pub fn new(governor: ReasoningGovernor, primary_eos: u32, tokenizer: &dyn Tokenizer) -> Self {
+        Self {
+            stream: DecodeStream::with_governor(governor),
+            eos_ids: collect_eos_token_ids(primary_eos, tokenizer),
+            bytes_scratch: Vec::with_capacity(GENERATOR_DECODE_SCRATCH_BYTES),
+            text_scratch: String::with_capacity(GENERATOR_DECODE_SCRATCH_BYTES),
+            suppressed_eos_attempts: 0,
+        }
+    }
+
+    /// Pops the next queued forced think-close token, if any.
+    pub fn next_forced_token(&mut self) -> Option<u32> {
+        let tok = self.stream.next_forced_token()?;
+        self.suppressed_eos_attempts = 0;
+        Some(tok)
+    }
+
+    /// Whether EOS logits must be suppressed on the next sampling step.
+    #[must_use]
+    pub fn needs_post_think_eos_suppression(&self) -> bool {
+        self.stream.needs_post_think_eos_suppression()
+    }
+
+    /// Masks EOS logits in-place when post-think EOS suppression is active.
+    pub fn suppress_eos_if_needed(&self, logits: &mut [f32]) -> bool {
+        if self.stream.needs_post_think_eos_suppression() {
+            suppress_eos_logits(logits, &self.eos_ids);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Handles a sampled EOS token when post-think suppression is active; returns `true` if the
+    /// generator should retry sampling instead of terminating.
+    pub fn should_retry_suppressed_eos(&mut self) -> bool {
+        if !self.stream.needs_post_think_eos_suppression() {
+            return false;
+        }
+        self.suppressed_eos_attempts = self.suppressed_eos_attempts.saturating_add(1);
+        self.suppressed_eos_attempts < MAX_GENERATOR_SUPPRESSED_EOS_ATTEMPTS
+    }
+
+    /// Observes a sampled non-EOS token and queues forced think-close tokens on budget/loop trip.
+    pub fn observe_sampled_token(&mut self, token: u32, tokenizer: &dyn Tokenizer) {
+        self.suppressed_eos_attempts = 0;
+        if let Some(reason) = self.stream.observe_token_with_tokenizer(
+            tokenizer,
+            token,
+            &mut self.bytes_scratch,
+            &mut self.text_scratch,
+        ) {
+            tracing::trace!(?reason, token, "TokenGenerator governor force-closed");
+        }
     }
 }
 

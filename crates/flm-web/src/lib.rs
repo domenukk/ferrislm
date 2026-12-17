@@ -38,12 +38,14 @@ pub use chat_store::{
     CHAT_STORE_SHARD_EXTENSION, CHAT_STORE_TEMP_SUFFIX, DEFAULT_WEB_CHAT_CONVS_DIR,
     DEFAULT_WEB_CHAT_STORE_LOCATION, DEFAULT_WEB_CHAT_STORE_PATH, LEGACY_WEB_CHAT_STORE_PATH,
     MAX_CONVERSATION_ID_LEN, OpfsChatStore, ValidatedConversationId, WEB_CHAT_STORE_SCHEMA_VERSION,
-    WEB_CHAT_STORE_SHARDED_SCHEMA_VERSION, WebChatConversationShard, WebChatStoreIndex,
-    WebChatStoreSnapshot, WebControlRequest, WebControlResponse, WebEngineDiagnostics,
-    WebPersistedAttachmentRef, WebPersistedConversation, WebPersistedConversationSummary,
-    WebPersistedInFlightTurn, WebPersistedNodeStatus, WebPersistedQueuedTurn,
-    WebPersistedSessionState, WebPersistedToolCall, WebPersistedToolResult, WebPersistedToolTiming,
-    WebPersistedTrajectoryNode, WebPersistedTurnStats, dispatch_shared_chat_store_request,
+    WEB_CHAT_STORE_SHARDED_SCHEMA_VERSION, WORKER_EVENT_TRAJECTORY_WAKEUP_ENQUEUED,
+    WebChatConversationShard, WebChatStoreIndex, WebChatStoreSnapshot, WebControlRequest,
+    WebControlResponse, WebEngineDiagnostics, WebPersistedAttachmentRef, WebPersistedConversation,
+    WebPersistedConversationSummary, WebPersistedInFlightTurn, WebPersistedNodeStatus,
+    WebPersistedQueuedTurn, WebPersistedSessionState, WebPersistedToolCall, WebPersistedToolResult,
+    WebPersistedToolTiming, WebPersistedTrajectoryNode, WebPersistedTurnStats,
+    WebTrajectoryWakeupPumpResponse, dispatch_shared_chat_store_request,
+    pump_shared_web_terminal_wakeups,
 };
 pub use config_store::{
     CONFIG_TEMP_SUFFIX, DEFAULT_CONFIG_LOCATION, DEFAULT_CONFIG_PATH, OpfsConfigStore,
@@ -128,7 +130,8 @@ pub use wasm_worker_entry::{
     flm_dispose_markdown_stream, flm_expand_inline_math_json, flm_extract_reader_markdown_json,
     flm_highlight_file_json, flm_hub_search_dispatch_json, flm_parse_latex_json,
     flm_parse_markdown_json, flm_parse_markdown_streaming_delta_json,
-    flm_parse_markdown_streaming_json, flm_ssh_vault_dispatch_json, flm_terminal_dispatch_json,
+    flm_parse_markdown_streaming_json, flm_pump_shared_terminal_wakeups_json,
+    flm_ssh_vault_dispatch_json, flm_terminal_dispatch_json, flm_tick_shared_terminal_timers,
     flm_worker_control_signal_json,
 };
 pub use worker::{WorkerHost, try_dispatch_worker_control_signal_json};

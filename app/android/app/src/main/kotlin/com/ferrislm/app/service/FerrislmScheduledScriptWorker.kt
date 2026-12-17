@@ -105,6 +105,7 @@ internal object ScheduledScriptWakeupContract {
 internal sealed class WakeupOutcome {
     data class Done(val firedTaskIds: List<String>, val nextDueAtMs: Long?) : WakeupOutcome()
     data class Failed(val message: String) : WakeupOutcome()
+    data object BridgeNotReady : WakeupOutcome()
 }
 
 /** Parses the `{firedTaskIds, nextDueAtMs?}` reply produced by the Dart bridge. */
@@ -235,15 +236,68 @@ internal object ScheduledScriptWakeupScheduler {
         }, context.mainExecutor)
     }
 
-    fun cancel(context: Context, onDone: (Throwable?) -> Unit) {
+    fun clearPersistedAndCancelExactAlarm(context: Context) {
         context.getSharedPreferences(ScheduledScriptWakeupContract.PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .clear()
             .apply()
         cancelExactAlarm(context)
-        val operation = WorkManager.getInstance(context)
-            .cancelUniqueWork(ScheduledScriptWakeupContract.UNIQUE_WORK_NAME)
-        awaitOperation(context, operation.result, onDone)
+    }
+
+    suspend fun armSuspend(context: Context, storeDir: String, dueAtMs: Long): Throwable? =
+        suspendCancellableCoroutine { continuation ->
+            arm(context, storeDir, dueAtMs) { err ->
+                if (continuation.isActive) {
+                    continuation.resume(err)
+                }
+            }
+        }
+
+    fun cancel(context: Context, onDone: (Throwable?) -> Unit) {
+        clearPersistedAndCancelExactAlarm(context)
+        val workManager = WorkManager.getInstance(context)
+        val infosFuture = workManager.getWorkInfosForUniqueWork(ScheduledScriptWakeupContract.UNIQUE_WORK_NAME)
+        infosFuture.addListener({
+            val infos = try {
+                infosFuture.get()
+            } catch (err: ExecutionException) {
+                onDone(err.cause ?: err)
+                return@addListener
+            } catch (err: InterruptedException) {
+                Thread.currentThread().interrupt()
+                onDone(err)
+                return@addListener
+            }
+            val hasRunning = infos.any { it.state == WorkInfo.State.RUNNING }
+            if (!hasRunning) {
+                val operation = workManager.cancelUniqueWork(ScheduledScriptWakeupContract.UNIQUE_WORK_NAME)
+                awaitOperation(context, operation.result, onDone)
+                return@addListener
+            }
+            // A FerrislmScheduledScriptWorker is currently executing (e.g. live fireDue clearing
+            // the last task). Cancel only pending queued work items so the active worker finishes
+            // cleanly instead of being interrupted with WorkerStoppedException.
+            val pending = infos.filter {
+                it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED
+            }
+            if (pending.isEmpty()) {
+                onDone(null)
+                return@addListener
+            }
+            var remaining = pending.size
+            var firstErr: Throwable? = null
+            for (info in pending) {
+                awaitOperation(context, workManager.cancelWorkById(info.id).result) { err ->
+                    if (err != null && firstErr == null) {
+                        firstErr = err
+                    }
+                    remaining -= 1
+                    if (remaining == 0) {
+                        onDone(firstErr)
+                    }
+                }
+            }
+        }, context.mainExecutor)
     }
 
     private fun buildAlarmPendingIntent(context: Context, storeDir: String?, dueAtMs: Long?): PendingIntent {
@@ -558,10 +612,26 @@ class FerrislmScheduledScriptWorker(
             acquire(RUN_TIMEOUT_MS)
         }
         val inForeground = enterForegroundIfAllowed()
+        var ranHeadless = false
         val outcome = try {
             withTimeout(RUN_TIMEOUT_MS) {
                 val live = ScheduledScriptWakeupPlugin.liveChannel
-                if (live != null) fireOnLiveEngine(live) else fireHeadless(storeDir)
+                if (live != null) {
+                    when (val liveOutcome = fireOnLiveEngine(live)) {
+                        is WakeupOutcome.BridgeNotReady -> {
+                            Log.w(
+                                LOG_TAG,
+                                "live Dart wake-up bridge not yet mounted; running direct headless JNI wake-up"
+                            )
+                            ranHeadless = true
+                            fireHeadless(storeDir)
+                        }
+                        else -> liveOutcome
+                    }
+                } else {
+                    ranHeadless = true
+                    fireHeadless(storeDir)
+                }
             }
         } catch (err: TimeoutCancellationException) {
             return Result.failure(failureData("wake-up exceeded ${RUN_TIMEOUT_MS}ms: ${err.message}"))
@@ -576,6 +646,10 @@ class FerrislmScheduledScriptWorker(
             ScheduledScriptWakeupScheduler.releaseForegroundOwner(applicationContext, fgsOwnerKey)
         }
         return when (outcome) {
+            is WakeupOutcome.BridgeNotReady -> {
+                Log.e(LOG_TAG, "scheduled script wake-up bridge remained unready")
+                Result.failure(failureData("fireDue not implemented by the Dart bridge"))
+            }
             is WakeupOutcome.Failed -> {
                 Log.e(LOG_TAG, "scheduled script wake-up failed: ${outcome.message}")
                 Result.failure(failureData(outcome.message))
@@ -583,15 +657,20 @@ class FerrislmScheduledScriptWorker(
             is WakeupOutcome.Done -> {
                 val next = outcome.nextDueAtMs
                 // The live engine re-arms or cancels itself through the plugin; headless runs must do it here.
-                if (ScheduledScriptWakeupPlugin.liveChannel == null) {
+                if (ranHeadless || ScheduledScriptWakeupPlugin.liveChannel == null) {
                     if (next != null) {
-                        ScheduledScriptWakeupScheduler.arm(applicationContext, storeDir, next) { err ->
-                            if (err != null) Log.e(LOG_TAG, "re-arm after headless run failed", err)
+                        val armErr = ScheduledScriptWakeupScheduler.armSuspend(
+                            applicationContext,
+                            storeDir,
+                            next
+                        )
+                        if (armErr != null) {
+                            Log.e(LOG_TAG, "re-arm after headless run failed", armErr)
                         }
                     } else {
-                        ScheduledScriptWakeupScheduler.cancel(applicationContext) { err ->
-                            if (err != null) Log.e(LOG_TAG, "cancel after headless completion failed", err)
-                        }
+                        // Clear persisted prefs and exact alarm without calling cancelUniqueWork on this
+                        // currently-finishing worker (which would mark this completed job CANCELLED).
+                        ScheduledScriptWakeupScheduler.clearPersistedAndCancelExactAlarm(applicationContext)
                     }
                 }
                 val data = Data.Builder()
@@ -661,7 +740,7 @@ class FerrislmScheduledScriptWorker(
 
                         override fun notImplemented() {
                             if (continuation.isActive) {
-                                continuation.resume(WakeupOutcome.Failed("fireDue not implemented by the Dart bridge"))
+                                continuation.resume(WakeupOutcome.BridgeNotReady)
                             }
                         }
                     }

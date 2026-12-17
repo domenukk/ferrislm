@@ -703,6 +703,19 @@ impl AgentMailboxHub {
             .map_or_else(Vec::new, Vec::from)
     }
 
+    /// Drains all pending peer messages across every trajectory queue in deterministic ID order.
+    #[must_use]
+    pub fn drain_all_trajectory_queues(&self) -> Vec<(String, AgentQueuedMessage)> {
+        let drained = std::mem::take(&mut self.lock_inner().trajectory_queues);
+        let mut out = Vec::new();
+        for (trajectory_id, queue) in drained {
+            for msg in queue {
+                out.push((trajectory_id.clone(), msg));
+            }
+        }
+        out
+    }
+
     /// Introspects all registered trajectories (`#[llm_tool] list_trajectories`), returning their
     /// IDs, handles, titles, active model, historical `models_used`, and turn counts, capped by [`ToolOutputBudgetGuard`].
     #[must_use]

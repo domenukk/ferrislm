@@ -127,8 +127,12 @@ pub use quantize::{
 };
 pub use quantize_eval::{
     AdapterSubcommand, DistilCliArgs, EvalCliArgs, FinetuneCliArgs, PretrainCliArgs,
-    TrainHeadCliArgs, run_adapter_cmd, run_adapter_convert_cmd, run_adapter_merge_cmd,
-    run_distil_cmd, run_eval_cmd, run_finetune_cmd, run_pretrain_cmd, run_train_head_cmd,
+    TrainHeadCliArgs, run_adapter_cmd,
+};
+#[cfg(feature = "train")]
+pub use quantize_eval::{
+    run_adapter_convert_cmd, run_adapter_merge_cmd, run_distil_cmd, run_eval_cmd, run_finetune_cmd,
+    run_pretrain_cmd, run_train_head_cmd,
 };
 pub use repack::{RepackArgs, run_repack};
 pub use replay::{

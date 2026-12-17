@@ -776,3 +776,77 @@ fn test_web_terminal_taint_escalation_laundering_defense_and_biba_gate() {
     assert_eq!(count_resp["status"], "ok");
     assert_eq!(count_resp["tokens"], 7);
 }
+
+#[test]
+fn test_web_terminal_scheduled_python_reads_and_messages_previous_trajectory() {
+    #[derive(serde::Serialize)]
+    struct WebSchedulePythonArgs {
+        delay_seconds: u64,
+        prompt: &'static str,
+        python_code: &'static str,
+    }
+
+    const WEB_AUDIT_PYTHON: &str = r#"import re
+
+listed = tools.list_trajectories()
+grepped = tools.grep_trajectories(pattern="WEB-ALPHA-7731")
+m = re.search(r"\[([^:\]]+):turn#", grepped["output"])
+assert m is not None, f"expected match in {grepped}"
+tid = m.group(1)
+slice_out = tools.read_trajectory_slice(trajectory_id=tid, start_byte_offset=0)
+sent = tools.send_message(to=tid, content="WEB_SCHEDULED_INJECTED_OK")
+line_count = len([ln for ln in listed["output"].splitlines() if ln.strip()])
+print(f"{line_count}|{'WEB-ALPHA-7731' in slice_out['content']}|{sent['delivered']}")
+"#;
+
+    let mut session = WebTerminalSession::new();
+    session.execution_context().mailbox_hub.register_trajectory(
+        crate::mailbox::IntrospectedTrajectoryRecord {
+            trajectory_id: "conv_web_prev_1".to_owned(),
+            parent_trajectory_id: None,
+            title: "Web Helios Audit".to_owned(),
+            active_model_id: "webgpu-qwen".to_owned(),
+            models_used: vec!["webgpu-qwen".to_owned()],
+            turns: vec![crate::mailbox::IntrospectedTurnSlice {
+                turn_index: 0,
+                role: "user".to_owned(),
+                model_id: "webgpu-qwen".to_owned(),
+                content: "Check web checksum WEB-ALPHA-7731".to_owned(),
+                timestamp_ms: 1_700_000_000_000,
+            }],
+        },
+    );
+
+    let params = serde_json::to_value(WebSchedulePythonArgs {
+        delay_seconds: 1,
+        prompt: "Web scheduled trajectory audit",
+        python_code: WEB_AUDIT_PYTHON,
+    })
+    .expect("serialize schedule args");
+    let scheduled = session.execute_tool_call("schedule", &params);
+    assert_eq!(
+        scheduled["status"], "ok",
+        "schedule tool should succeed: {scheduled}"
+    );
+    let fire_at = scheduled["fire_at_unix_ms"]
+        .as_u64()
+        .expect("fire_at_unix_ms present");
+
+    let batch = session.tick_timers_bounded(Some(fire_at.saturating_add(500)));
+    assert!(
+        !batch.items.is_empty(),
+        "scheduled python timer must deliver completion to inbox"
+    );
+    assert!(
+        batch.formatted_prompt_block.contains("1|True|True"),
+        "scheduled python output must confirm list/grep/read/send_message: {}",
+        batch.formatted_prompt_block
+    );
+
+    let queued = session
+        .execution_context()
+        .mailbox_hub
+        .drain_trajectory_queue("conv_web_prev_1");
+    assert_eq!(queued.len(), 1);
+    assert_eq!(queued[0].content, "WEB_SCHEDULED_INJECTED_OK");
+}

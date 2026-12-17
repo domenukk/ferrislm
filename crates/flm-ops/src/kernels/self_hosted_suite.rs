@@ -109,16 +109,19 @@ pub fn compile_gather_qmm_swiglu_kernel(
             id: gpu_compute::KernelId::new(ID_GATHER_QMM_SWIGLU),
             reason: err.to_string(),
         })?;
-    let reflection = gpu_compute::validate_wgsl_host(&wgsl)?;
-    if !reflection
-        .entry_points
-        .iter()
-        .any(|ep| ep == GATHER_QMM_SWIGLU_MAIN_ENTRY)
+    #[cfg(any(feature = "vulkan", feature = "wgpu", feature = "spirv"))]
     {
-        return Err(gpu_compute::DeviceError::CompilationFailed {
-            id: gpu_compute::KernelId::new(ID_GATHER_QMM_SWIGLU),
-            reason: format!("missing entry point {GATHER_QMM_SWIGLU_MAIN_ENTRY}"),
-        });
+        let reflection = gpu_compute::validate_wgsl_host(&wgsl)?;
+        if !reflection
+            .entry_points
+            .iter()
+            .any(|ep| ep == GATHER_QMM_SWIGLU_MAIN_ENTRY)
+        {
+            return Err(gpu_compute::DeviceError::CompilationFailed {
+                id: gpu_compute::KernelId::new(ID_GATHER_QMM_SWIGLU),
+                reason: format!("missing entry point {GATHER_QMM_SWIGLU_MAIN_ENTRY}"),
+            });
+        }
     }
     let spec = gpu_compute::KernelSpec {
         id: gpu_compute::KernelId::new(ID_GATHER_QMM_SWIGLU),

@@ -23,6 +23,8 @@ use crate::cmd::chat::composer::resolve_composer_submission_with_global_mcp;
 
 /// Slash command prefix for MCP server prompt invocations (`/mcp:<server>:<prompt>`).
 pub const MCP_SLASH_COMMAND_PREFIX: &str = "/mcp:";
+const MOCK_BACKEND_DEFAULT_MODEL_ID: &str = "mock-model";
+const MOCK_ISOLATED_MODELS_SUBDIR: &str = "models";
 
 /// Output format for non-interactive headless / piped turns (`--format json|ndjson|markdown|text`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
@@ -732,10 +734,22 @@ async fn execute_chat_app_turn_in_workdir_with_target(
         Some(b) => b,
         None => resolve_in_process_inference_backend(model_hint, workdir, &loaded.config)?,
     };
-    let backend_model_id = backend.model_id().to_owned();
-    let (store_dir, _temp_guard) = resolve_headless_store_dir(backend.as_ref());
+    let is_mock_backend = backend.caps().execution_path == flm_agent::ExecutionPath::Mock;
+    let raw_model_id = backend.model_id().trim();
+    let backend_model_id = if raw_model_id.is_empty() && is_mock_backend {
+        MOCK_BACKEND_DEFAULT_MODEL_ID.to_owned()
+    } else {
+        raw_model_id.to_owned()
+    };
+    let (store_dir, temp_guard) = resolve_headless_store_dir(backend.as_ref());
+    let isolated_models_dir = temp_guard
+        .is_some()
+        .then(|| store_dir.join(MOCK_ISOLATED_MODELS_SUBDIR));
     let mut chat_cfg =
         crate::cmd::chat::build_cli_chat_config(store_dir, &loaded.config, workdir, None, false);
+    if let Some(mock_models_dir) = isolated_models_dir {
+        chat_cfg.models_dir = Some(mock_models_dir);
+    }
     chat_cfg.auto_title = false;
     let app = flm_chat::ChatApp::open(chat_cfg, backend)
         .await

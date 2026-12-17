@@ -481,6 +481,11 @@ pub struct ShellConfig {
     /// Hard-blocked destructive shell patterns rejected even in `YOLO/full_shell` mode.
     #[serde(default = "default_shell_deny_patterns")]
     pub deny_patterns: Vec<String>,
+    /// Parent environment variable names explicitly passed through to sandboxed shell child
+    /// processes (e.g. trusted local daemon socket addresses; secret-shaped names like `*_API_KEY`
+    /// and `*_TOKEN` remain unconditionally blocked).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub env_passthrough: Vec<String>,
 }
 
 impl ShellConfig {
@@ -527,6 +532,7 @@ impl Default for ShellConfig {
             termux_bridge_enabled: false,
             command_patterns: default_shell_command_patterns(),
             deny_patterns: default_shell_deny_patterns(),
+            env_passthrough: Vec::new(),
         }
     }
 }

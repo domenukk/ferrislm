@@ -7,6 +7,7 @@ import init, {
   BrowserWorkerRuntime,
   flm_chat_store_dispatch_json,
   flm_hub_search_dispatch_json,
+  flm_pump_shared_terminal_wakeups_json,
   flm_tick_shared_terminal_timers,
   flm_worker_control_signal_json,
 } from "./pkg/flm_web.js";
@@ -28,6 +29,7 @@ import {
   REQ_TYPE_ABORT,
   RESP_TYPE_FINISH,
   RESP_TYPE_INIT_RESULT,
+  RESP_TYPE_TRAJECTORY_WAKEUP_ENQUEUED,
   UI_BRIDGE_READY_TIMEOUT_MS,
   WASM_BINARY_PATH,
   WORKER_LOG_PREFIX,
@@ -521,14 +523,63 @@ bus.onmessage = (event) => {
       console.error(`${WORKER_LOG_PREFIX} BroadcastChannel dispatch failure:`, err);
     });
 };
+function broadcastTrajectoryWakeup(enqueuedTurns) {
+  const leaderPayload = coordinator.attachEventSeq({
+    type: RESP_TYPE_TRAJECTORY_WAKEUP_ENQUEUED,
+    is_leader: true,
+    enqueued_turns: enqueuedTurns,
+  });
+  directMainThreadSink(leaderPayload);
+  const followerPayload = coordinator.attachEventSeq({
+    type: RESP_TYPE_TRAJECTORY_WAKEUP_ENQUEUED,
+    is_leader: false,
+    enqueued_turns: enqueuedTurns,
+  });
+  const relayMsg = {
+    kind: COORD_KIND_FORWARD_RESPONSE,
+    leader_id: WORKER_ID,
+    target_worker_id: INIT_BROADCAST.ALL_FOLLOWERS,
+    raw_response_json: followerPayload,
+  };
+  coordBus.postMessage(relayMsg);
+}
 const IDLE_TIMER_POLL_INTERVAL_MS = 1000;
+let idleWakeupPumpInFlight = false;
 globalThis.setInterval(() => {
   if (
     runtime === null ||
     !coordinator.isLeader ||
     activeInternalRequestId !== DIAGNOSTIC_REQUEST_ID ||
-    !isFunction(flm_tick_shared_terminal_timers)
+    idleWakeupPumpInFlight
   ) {
+    return;
+  }
+  if (isFunction(flm_pump_shared_terminal_wakeups_json)) {
+    idleWakeupPumpInFlight = true;
+    flm_pump_shared_terminal_wakeups_json()
+      .then((rawJson) => {
+        const parsed = tryParseJsonObject(
+          rawJson,
+          "Failed to decode trajectory wakeup pump response",
+        );
+        if (
+          parsed !== null &&
+          parsed.type === RESP_TYPE_TRAJECTORY_WAKEUP_ENQUEUED &&
+          Array.isArray(parsed.enqueued_turns) &&
+          parsed.enqueued_turns.length > 0
+        ) {
+          broadcastTrajectoryWakeup(parsed.enqueued_turns);
+        }
+      })
+      .catch((err) => {
+        console.warn(`${WORKER_LOG_PREFIX} Idle trajectory wakeup pump failed:`, err);
+      })
+      .finally(() => {
+        idleWakeupPumpInFlight = false;
+      });
+    return;
+  }
+  if (!isFunction(flm_tick_shared_terminal_timers)) {
     return;
   }
   try {

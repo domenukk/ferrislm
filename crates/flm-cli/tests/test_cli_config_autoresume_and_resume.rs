@@ -83,6 +83,7 @@ fn test_cli_chat_args_with_resume_flag() {
         ephemeral: true,
         thinking: false,
         no_thinking: false,
+        reasoning_budget: None,
         backend: BackendKind::default(),
         no_prerouter: false,
         slots: None,

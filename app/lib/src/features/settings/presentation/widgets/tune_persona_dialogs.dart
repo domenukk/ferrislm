@@ -1,12 +1,12 @@
 import 'dart:convert';
 
-import 'package:file_picker/file_picker.dart' show FilePicker, PlatformFile;
 import 'package:flutter/foundation.dart' show Uint8List, debugPrint;
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/assistant_settings_constants.dart';
 import '../../../../core/constants/layout_constants.dart';
 import '../../../../core/constants/string_constants.dart';
+import '../../../../core/services/native_file_dialog_service.dart';
 import '../../../model/presentation/widgets/onboarding_svg_icons.dart';
 import '../../data/tune_assistant_toml_codec.dart';
 import '../../models/preset_persona_info.dart';
@@ -382,7 +382,8 @@ class _ImportPersonasDialogState extends State<_ImportPersonasDialog> {
       if (widget.onPickFileText != null) {
         pickedText = await widget.onPickFileText!();
       } else {
-        final PlatformFile? picked = await FilePicker.pickFile(
+        final PickedPlatformFile? picked =
+            await NativeFileDialogService.pickFile(
           dialogTitle: AssistantSettingsConstants.importPersonasDialogTitle,
         );
         if (picked == null) return;

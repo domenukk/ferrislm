@@ -11,14 +11,11 @@ use super::{Duration, handle_workspace_http_connection_with_handler};
 use super::{
     HEADER_SEC_FETCH_DEST, HEADER_USER_AGENT, HEADER_X_FLM_OBSERVER_SHIM,
     dynamic_handler::{AxumDynamicDispatch, try_dispatch_axum_dynamic_request},
-    eval_flm_rpc_forbidden_json, inject_custom_js_bootstrap, inject_observer_shim,
-    is_allowed_loopback_origin, is_loopback_host_header, resolve_and_compile_workspace_http_asset,
-    should_inject_observer_shim,
+    eval_flm_rpc_forbidden_json, is_allowed_loopback_origin, is_loopback_host_header,
+    resolve_and_compile_workspace_http_asset, should_inject_observer_shim,
 };
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
-use crate::tools::{
-    transpile_inline_ts_and_scss_in_html, webview_server_security::is_forbidden_webview_asset_path,
-};
+use crate::tools::webview_server_security::is_forbidden_webview_asset_path;
 
 #[derive(Debug, Clone, serde::Deserialize)]
 struct FlmRpcRequest {
@@ -149,8 +146,8 @@ struct AxumWorkspaceState {
     root: PathBuf,
     js_hooks: WebSandboxJsHookRegistry,
     allow_custom_host_apis: bool,
-    web_modules_router: axum::Router,
     dynamic_handler: Option<Arc<dyn DynamicHttpHandler>>,
+    _watcher: Arc<Option<notify::RecommendedWatcher>>,
 }
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
@@ -254,11 +251,9 @@ async fn handle_axum_asset(
     mut req: axum::http::Request<axum::body::Body>,
 ) -> axum::response::Response {
     use axum::{
-        body::to_bytes,
         http::{HeaderValue, StatusCode, header},
         response::IntoResponse,
     };
-    use tower::ServiceExt as _;
     let inject_shim = should_inject_observer_shim(
         axum_header_str(req.headers(), HEADER_USER_AGENT),
         axum_header_str(req.headers(), HEADER_SEC_FETCH_DEST),
@@ -304,48 +299,6 @@ async fn handle_axum_asset(
         )
             .into_response();
     }
-    match axum::http::Uri::try_from(format!("/{rel}")) {
-        Ok(sanitized_uri) => *req.uri_mut() = sanitized_uri,
-        Err(err) => {
-            tracing::debug!(error = %err, rel = %rel, "failed constructing sanitized webview URI");
-        }
-    }
-    let is_html = Path::new(rel)
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"));
-
-    if !is_html || inject_shim {
-        match state.web_modules_router.clone().oneshot(req).await {
-            Ok(dev_resp) if dev_resp.status() != StatusCode::NOT_FOUND => {
-                if is_html && dev_resp.status() == StatusCode::OK {
-                    match to_bytes(dev_resp.into_body(), 16 * 1024 * 1024).await {
-                        Ok(raw_bytes) => {
-                            let raw_html = String::from_utf8_lossy(&raw_bytes);
-                            let transpiled =
-                                transpile_inline_ts_and_scss_in_html(&raw_html, Some(&state.root));
-                            let with_shim = inject_observer_shim(&transpiled);
-                            let body = inject_custom_js_bootstrap(
-                                &with_shim,
-                                &state.js_hooks.render_bootstrap_js(),
-                                &[],
-                            )
-                            .into_bytes();
-                            return build_axum_asset_response("text/html; charset=utf-8", body);
-                        }
-                        Err(err) => {
-                            tracing::debug!(error = %err, "failed reading HTML body from web_modules::Dev");
-                        }
-                    }
-                } else {
-                    return dev_resp.into_response();
-                }
-            }
-            Ok(_not_found) => {}
-            Err(infallible) => match infallible {},
-        }
-    }
-
     match resolve_and_compile_workspace_http_asset(&state.root, rel, &state.js_hooks, inject_shim) {
         Ok((content_type, bytes)) => build_axum_asset_response(content_type, bytes),
         Err(err) => (
@@ -360,10 +313,46 @@ async fn handle_axum_asset(
     }
 }
 
-/// Builds an [`axum::Router`] backed by `web_modules::Dev`.
+#[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
+fn start_workspace_reload_watcher(
+    workspace_root: &Path,
+    reloader: tower_livereload::Reloader,
+) -> Option<notify::RecommendedWatcher> {
+    use notify::{RecursiveMode, Watcher as _};
+    let mut watcher = match notify::recommended_watcher(
+        move |res: notify::Result<notify::Event>| match res {
+            Ok(event)
+                if event.kind.is_modify() || event.kind.is_create() || event.kind.is_remove() =>
+            {
+                reloader.reload();
+            }
+            Ok(_other) => {}
+            Err(err) => {
+                tracing::debug!(error = %err, "webview workspace live-reload watcher event error");
+            }
+        },
+    ) {
+        Ok(w) => w,
+        Err(err) => {
+            tracing::debug!(error = %err, "failed creating webview workspace live-reload watcher");
+            return None;
+        }
+    };
+    if let Err(err) = watcher.watch(workspace_root, RecursiveMode::Recursive) {
+        tracing::debug!(
+            error = %err,
+            root = %workspace_root.display(),
+            "failed watching webview workspace root for live reload"
+        );
+        return None;
+    }
+    Some(watcher)
+}
+
+/// Builds an [`axum::Router`] serving workspace assets with live TypeScript/SCSS compilation.
 ///
-/// Includes live TypeScript/SCSS compilation, mtime caching, `tower-livereload`, `POST /__flm_rpc`
-/// custom host API dispatch, and inline `<script lang="ts">` / `<style lang="scss">` transformation.
+/// Includes `tower-livereload`, `POST /__flm_rpc` custom host API dispatch, and inline
+/// `<script lang="ts">` / `<style lang="scss">` transformation.
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
 pub fn build_workspace_axum_router(
     workspace_root: PathBuf,
@@ -373,7 +362,7 @@ pub fn build_workspace_axum_router(
     build_workspace_axum_router_with_handler(workspace_root, js_hooks, allow_custom_host_apis, None)
 }
 
-/// Builds an [`axum::Router`] backed by `web_modules::Dev` and an optional [`DynamicHttpHandler`].
+/// Builds an [`axum::Router`] serving workspace assets with an optional [`DynamicHttpHandler`].
 ///
 /// Dispatches dynamic HTTP verbs before falling through to static workspace asset serving.
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
@@ -383,22 +372,21 @@ pub fn build_workspace_axum_router_with_handler(
     allow_custom_host_apis: bool,
     dynamic_handler: Option<Arc<dyn DynamicHttpHandler>>,
 ) -> axum::Router {
-    let web_modules_router = web_modules::Dev::new()
-        .root(&workspace_root)
-        .skip_duplicates(true)
-        .router();
+    let livereload = tower_livereload::LiveReloadLayer::new();
+    let watcher = start_workspace_reload_watcher(&workspace_root, livereload.reloader());
 
     let state = AxumWorkspaceState {
         root: workspace_root,
         js_hooks,
         allow_custom_host_apis,
-        web_modules_router,
         dynamic_handler,
+        _watcher: Arc::new(watcher),
     };
 
     axum::Router::new()
         .route("/__flm_rpc", axum::routing::post(handle_axum_rpc))
         .fallback(handle_axum_asset)
+        .layer(livereload)
         .with_state(state)
 }
 

@@ -163,6 +163,14 @@ impl CliApprovalPolicy {
     }
 }
 
+const DEFAULT_RUN_REASONING_ANSWER_HEADROOM: usize = 128;
+const FLAG_MAX_TOKENS: &str = "--max-tokens";
+const FLAG_MAX_TOKENS_EQ: &str = "--max-tokens=";
+
+fn raw_cli_specified_max_tokens() -> bool {
+    std::env::args().any(|a| a == FLAG_MAX_TOKENS || a.starts_with(FLAG_MAX_TOKENS_EQ))
+}
+
 #[derive(Debug)]
 pub(crate) struct GenerationDispatchArgs {
     pub(crate) model_dir: PathBuf,
@@ -178,6 +186,7 @@ pub(crate) struct GenerationDispatchArgs {
     pub(crate) seed: Option<u64>,
     pub(crate) sampling: CliSamplingStrategy,
     pub(crate) thinking: CliThinkingOverride,
+    pub(crate) reasoning_budget: Option<usize>,
     pub(crate) backend: BackendKind,
     pub(crate) prerouter: CliPrerouterPolicy,
     pub(crate) slots: Option<usize>,
@@ -218,6 +227,7 @@ pub(crate) struct ChatDispatchArgs {
     pub(crate) remote_model: Option<String>,
     pub(crate) agent_profile: Option<String>,
     pub(crate) slash_command: Option<String>,
+    pub(crate) reasoning_budget: Option<usize>,
 }
 
 #[derive(Debug)]
@@ -234,6 +244,8 @@ pub(crate) struct AgentDispatchArgs {
     pub(crate) sampling: CliSamplingStrategy,
     pub(crate) persistence: CliSessionPersistence,
     pub(crate) thinking: CliThinkingOverride,
+    pub(crate) reasoning_budget: Option<usize>,
+    pub(crate) timeout_secs: Option<u64>,
     pub(crate) backend: BackendKind,
     pub(crate) prerouter: CliPrerouterPolicy,
     pub(crate) approval: CliApprovalPolicy,
@@ -274,6 +286,7 @@ pub(crate) fn dispatch_run(args: &GenerationDispatchArgs) -> Result<()> {
             greedy: args.sampling.is_greedy(),
             thinking: args.thinking.is_enabled(),
             no_thinking: args.thinking.is_disabled(),
+            reasoning_budget: args.reasoning_budget,
             backend: args.backend,
             no_prerouter: args.prerouter.is_disabled(),
             slots: args.slots,
@@ -316,6 +329,8 @@ pub(crate) fn dispatch_chat(args: &ChatDispatchArgs) -> Result<()> {
                 ephemeral: args.persistence.is_ephemeral(),
                 thinking: args.thinking.is_enabled(),
                 no_thinking: args.thinking.is_disabled(),
+                reasoning_budget: args.reasoning_budget,
+                timeout_secs: None,
                 backend: args.backend,
                 no_prerouter: args.prerouter.is_disabled(),
                 yolo: false,
@@ -341,6 +356,7 @@ pub(crate) fn dispatch_chat(args: &ChatDispatchArgs) -> Result<()> {
             ephemeral: args.persistence.is_ephemeral(),
             thinking: args.thinking.is_enabled(),
             no_thinking: args.thinking.is_disabled(),
+            reasoning_budget: args.reasoning_budget,
             backend: args.backend,
             no_prerouter: args.prerouter.is_disabled(),
             slots: args.slots,
@@ -383,6 +399,8 @@ pub(crate) fn dispatch_agent(args: &AgentDispatchArgs) -> Result<()> {
             ephemeral: args.persistence.is_ephemeral(),
             thinking: args.thinking.is_enabled(),
             no_thinking: args.thinking.is_disabled(),
+            reasoning_budget: args.reasoning_budget,
+            timeout_secs: args.timeout_secs,
             backend: args.backend,
             no_prerouter: args.prerouter.is_disabled(),
             yolo: args.approval.is_yolo(),
@@ -592,15 +610,20 @@ fn dispatch_chat_command(cmd: Commands, ctx: &InteractiveDispatchContext<'_>) ->
             "Expected Commands::Chat in dispatch_chat_command".to_owned(),
         ));
     };
-    if let Some(budget) = reasoning_budget {
-        if budget == 0 {
+    let forwarded_chat_reasoning_budget = match reasoning_budget {
+        Some(0) => {
             (no_thinking, thinking) = (true, false);
-        } else {
-            thinking = true;
-            no_thinking = false;
-            max_tokens = Some(max_tokens.map_or(budget, |m| m.max(budget)));
+            None
         }
-    }
+        Some(budget) => {
+            (thinking, no_thinking) = (true, false);
+            if let Some(m) = max_tokens {
+                max_tokens = Some(m.max(budget));
+            }
+            Some(budget)
+        }
+        None => None,
+    };
     if let Some(cmd::chat::ChatSubcommand::Fork(fork_args)) = subcommand {
         let (store_dir, _guard) = cmd::chat::resolve_store_dir(ephemeral);
         let workdir = std::env::current_dir().unwrap_or_else(|_err| PathBuf::from("."));
@@ -648,6 +671,7 @@ fn dispatch_chat_command(cmd: Commands, ctx: &InteractiveDispatchContext<'_>) ->
         remote_model,
         agent_profile: ctx.agent_profile.map(str::to_owned),
         slash_command: ctx.slash_command.map(str::to_owned),
+        reasoning_budget: forwarded_chat_reasoning_budget,
     })
 }
 
@@ -818,6 +842,7 @@ fn dispatch_agent_command(cmd: Commands, ctx: &InteractiveDispatchContext<'_>) -
         tier,
         cloud_policy,
         reasoning_budget,
+        timeout_secs,
     } = cmd
     else {
         return Err(flm_common::Error::Config(
@@ -827,15 +852,20 @@ fn dispatch_agent_command(cmd: Commands, ctx: &InteractiveDispatchContext<'_>) -
     let max_turns = cmd::chat::active_cli_headless_ci_options()
         .and_then(|o| o.max_turns)
         .map(|n| n as usize);
-    if let Some(budget) = reasoning_budget {
-        if budget == 0 {
+    let forwarded_agent_reasoning_budget = match reasoning_budget {
+        Some(0) => {
             (no_thinking, thinking) = (true, false);
-        } else {
-            thinking = true;
-            no_thinking = false;
-            max_tokens = Some(max_tokens.map_or(budget, |m| m.max(budget)));
+            None
         }
-    }
+        Some(budget) => {
+            (thinking, no_thinking) = (true, false);
+            if let Some(m) = max_tokens {
+                max_tokens = Some(m.max(budget));
+            }
+            Some(budget)
+        }
+        None => None,
+    };
     let directive = cmd::parse_cli_turn_routing_directive(
         tier.as_deref(),
         cloud_policy.as_deref(),
@@ -909,6 +939,8 @@ fn dispatch_agent_command(cmd: Commands, ctx: &InteractiveDispatchContext<'_>) -
         sampling: CliSamplingStrategy::from_greedy(greedy),
         persistence: CliSessionPersistence::from_ephemeral(ephemeral),
         thinking: CliThinkingOverride::from_flags(thinking, no_thinking),
+        reasoning_budget: forwarded_agent_reasoning_budget,
+        timeout_secs,
         backend: ctx.backend,
         prerouter: CliPrerouterPolicy::from_no_prerouter(ctx.no_prerouter),
         approval: CliApprovalPolicy::from_yolo(yolo),
@@ -958,13 +990,22 @@ pub(crate) fn dispatch_text_or_agent_command(
             loop_adapter,
             loop_depth,
         } => {
-            if let Some(budget) = reasoning_budget {
-                if budget == 0 {
+            let forwarded_run_reasoning_budget = match reasoning_budget {
+                Some(0) => {
                     (no_thinking, thinking) = (true, false);
-                } else {
-                    (thinking, no_thinking, max_tokens) = (true, false, max_tokens.max(budget));
+                    None
                 }
-            }
+                Some(budget) => {
+                    (thinking, no_thinking) = (true, false);
+                    if max_tokens <= budget && !raw_cli_specified_max_tokens() {
+                        max_tokens = budget.saturating_add(DEFAULT_RUN_REASONING_ANSWER_HEADROOM);
+                    } else {
+                        max_tokens = max_tokens.max(budget);
+                    }
+                    Some(budget)
+                }
+                None => None,
+            };
             dispatch_run(&GenerationDispatchArgs {
                 model_dir,
                 arch,
@@ -979,6 +1020,7 @@ pub(crate) fn dispatch_text_or_agent_command(
                 seed,
                 sampling: CliSamplingStrategy::from_greedy(greedy),
                 thinking: CliThinkingOverride::from_flags(thinking, no_thinking),
+                reasoning_budget: forwarded_run_reasoning_budget,
                 backend: ctx.backend,
                 prerouter: CliPrerouterPolicy::from_no_prerouter(ctx.no_prerouter),
                 slots,

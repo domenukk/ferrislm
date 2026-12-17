@@ -63,7 +63,6 @@ def main() -> int:
         "LOOP.md",
         "README.md",
         "README_zh.md",
-        "CHANGELOG.md",
         "CONTRIBUTING.md",
         "SECURITY.md",
         "deps.md",

@@ -6,15 +6,15 @@
 use fast_rands::RomuDuoJrRand;
 use flm_common::{Error, Result};
 use flm_ops::kernels::elementwise::silu_cpu;
-use image::imageops::FilterType;
 
 use super::{
-    GeneratedImage, ImageEditRequest, ImageGenRequest, ImageGeneratorBackend,
+    GeneratedImage, ImageEditRequest, ImageGenRequest, ImageGeneratorBackend, ResizeFilter,
     encode_rgb_f32_to_png,
     flow_match::{
         DEFAULT_SINUSOIDAL_FREQ_DIM, OdeSolverKind, ScalarEmbedderMlp, TimeShiftConfig,
         make_seeded_linear, rectified_flow_integrate, sample_gaussian_noise,
     },
+    resize_rgb8_bounded,
 };
 use crate::modules::Linear;
 
@@ -643,13 +643,9 @@ impl ImageGeneratorBackend for MotFlowMatchingImageGenerator {
             .map_err(|err| Error::InvalidShape(format!("Edit width overflow: {err}")))?;
         let target_h = u32::try_from(height)
             .map_err(|err| Error::InvalidShape(format!("Edit height overflow: {err}")))?;
-        let resized = if rgb_img.width() == target_w && rgb_img.height() == target_h {
-            rgb_img
-        } else {
-            image::imageops::resize(&rgb_img, target_w, target_h, FilterType::Triangle)
-        };
+        let resized = resize_rgb8_bounded(rgb_img, target_w, target_h, ResizeFilter::Triangle)?;
         let source_f32: Vec<f32> = resized
-            .as_raw()
+            .data
             .iter()
             .map(|&b| ((f32::from(b) / U8_MAX_F32) - PIXEL_HALF_OFFSET) * 2.0)
             .collect();

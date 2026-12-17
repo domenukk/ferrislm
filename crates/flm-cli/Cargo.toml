@@ -29,23 +29,38 @@ xxhash-rust.workspace = true
 gpu-compute.workspace = true
 flm-common.workspace = true
 flm-quant.workspace = true
-flm-train.workspace = true
-flm-ops.workspace = true
-flm-model.workspace = true
+flm-train = { workspace = true, optional = true }
+flm-ops = { workspace = true, default-features = false, features = [
+  "vulkan",
+  "wgpu",
+] }
+flm-model = { workspace = true, default-features = false, features = [
+  "vulkan",
+  "wgpu",
+] }
 flm-stream.workspace = true
-flm-tokenizer.workspace = true
-flm-engine.workspace = true
-flm-serve.workspace = true
+flm-tokenizer = { workspace = true, default-features = false }
+flm-engine = { workspace = true, default-features = false, features = [
+  "vulkan",
+  "wgpu",
+] }
+flm-serve = { workspace = true, default-features = false, features = [
+  "client",
+] }
 clap.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-flm-agent.workspace = true
-flm-chat.workspace = true
+flm-agent = { workspace = true, default-features = false, features = [
+  "desktop-tools-core",
+] }
+flm-chat = { workspace = true, default-features = false, features = [
+  "local-inference",
+] }
 flm-box.workspace = true
 flm-vcs.workspace = true
-flm-runtime.workspace = true
+flm-runtime = { workspace = true, default-features = false }
 flm-config.workspace = true
 flm-get.workspace = true
 flm-markdown.workspace = true
@@ -73,6 +88,7 @@ rustix = { workspace = true, features = ["event"] }
 [dev-dependencies]
 axum.workspace = true
 sha2.workspace = true
+toml.workspace = true
 flm-testkit = { path = "../flm-testkit" }
 graph-device = { path = "../graph-device" }
 tempfile.workspace = true
@@ -120,6 +136,7 @@ path = "tests/test_quantize_cmd.rs"
 [[test]]
 name = "test_eval_cmd"
 path = "tests/test_eval_cmd.rs"
+required-features = ["train"]
 
 [[test]]
 name = "test_cli_e2e"
@@ -141,8 +158,30 @@ path = "tests/test_l141_mlock_limit_error.rs"
 name = "test_strata_remote_http_and_phone_sharding"
 path = "tests/test_strata_remote_http_and_phone_sharding.rs"
 
+[[test]]
+name = "test_feedback_flm_findings_gate_r"
+path = "tests/test_feedback_flm_findings_gate_r.rs"
+
 [features]
-default = []
+default = ["audio", "js-engine", "python-ast", "train"]
+audio = [
+  "flm-ops/media",
+  "flm-model/media",
+  "flm-tokenizer/media",
+  "flm-engine/media",
+  "flm-runtime/media",
+  "flm-chat/media",
+  "flm-serve/media",
+]
+js-engine = [
+  "flm-agent/tool-webview",
+  "flm-agent/dom-js",
+  "flm-runtime/js-engine",
+  "flm-chat/js-engine",
+  "flm-serve/js-engine",
+]
+python-ast = []
+train = ["dep:flm-train", "flm-chat/train", "flm-serve/train"]
 internal-shell = ["flm-agent/internal-shell", "flm-config/internal-shell"]
 
 [lints]

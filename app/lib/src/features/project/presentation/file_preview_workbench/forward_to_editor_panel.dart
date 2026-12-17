@@ -3,11 +3,11 @@ import 'dart:io' show File;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/constants/forward_and_review_comment_constants.dart';
 import '../../../../core/constants/layout_constants.dart';
 import '../../../../core/notifications/notification_coordinator.dart';
+import '../../../../core/services/url_launcher_service.dart';
 import '../../../../core/services/workspace_service.dart'
     show WorkspaceRootAccess;
 import '../../models/project_workspace.dart';
@@ -187,9 +187,9 @@ class _ForwardToEditorPanelState extends State<ForwardToEditorPanel> {
     _ensureMaterializedOnHostDisk();
     EditorForwardResult result;
     try {
-      final launched = await launchUrl(
+      final launched = await UrlLauncherService.launch(
         uri,
-        mode: LaunchMode.externalNonBrowserApplication,
+        mode: UrlLaunchMode.externalNonBrowserApplication,
       );
       result = launched
           ? EditorForwardLaunched(target: target, uri: uri)

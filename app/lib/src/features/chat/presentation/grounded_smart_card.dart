@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/layout_constants.dart';
 import '../../../core/constants/theme_constants.dart';
+import '../../../core/services/url_launcher_service.dart';
 
 /// Strongly-typed categories for fenced ```` ```card ```` structured blocks.
 enum SmartCardKind {
@@ -337,8 +337,10 @@ class GroundedSmartCardView extends StatelessWidget {
       return;
     }
     try {
-      final bool ok =
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final bool ok = await UrlLauncherService.launch(
+        uri,
+        mode: UrlLaunchMode.externalApplication,
+      );
       if (!ok) debugPrint('[GroundedSmartCardView] Failed to launch: $uri');
     } on Object catch (error, stackTrace) {
       debugPrint(

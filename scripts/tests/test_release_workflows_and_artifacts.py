@@ -18,8 +18,7 @@ import zipfile
 sys.dont_write_bytecode = True
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-EXPECTED_RELEASE_VERSION = "0.2.2"
-EXPECTED_RELEASE_DATE = "2026-12-11"
+EXPECTED_RELEASE_VERSION = "0.2.3"
 EXPECTED_RUST_CHANNEL = "1.100.0"
 FORBIDDEN_INTERNAL_BUILD_PREFIX = "bl" + "aze-"
 FORBIDDEN_LEGACY_REPO_SLUG = "edge" + "0-rs"
@@ -77,7 +76,6 @@ RELEASE_VERIFY_REQUIRED_SNIPPETS: tuple[str, ...] = (
 PUBSPEC_VERSION_RE = re.compile(
     r"""(?m)^version:\s*(?:"([^"+\s#]+)(?:\+\d+)?"|'([^'+\s#]+)(?:\+\d+)?'|([^"'\s+#]+)(?:\+\d+)?)\s*(?:#.*)?$"""
 )
-CHANGELOG_TOP_RE = re.compile(r"(?m)^## \[([^\]]+)\]\s*-\s*(\d{4}-\d{2}-\d{2})\s*$")
 TOOLCHAIN_PIN_RE = re.compile(r"""(?m)^\s*toolchain:\s*["']?([^"'\s#]+)["']?\s*(?:#.*)?$""")
 JOB_HEADER_RE = re.compile(r"^  ([A-Za-z0-9_-]+):\s*$")
 APK_ENTRY_REL = "lib/arm64-v8a/libflm_ffi.so"
@@ -107,8 +105,8 @@ def extract_workflow_jobs(workflow_text: str) -> dict[str, str]:
     return {name: "\n".join(lines) for name, lines in jobs.items()}
 
 
-def validate_version_parity(cargo_toml_text: str, pubspec_text: str, changelog_text: str) -> str:
-    """Verify Cargo.toml, app/pubspec.yaml, and CHANGELOG.md top release heading match."""
+def validate_version_parity(cargo_toml_text: str, pubspec_text: str) -> str:
+    """Verify Cargo.toml and app/pubspec.yaml release versions match."""
     ws_data = tomllib.loads(cargo_toml_text)
     cargo_ver = ws_data["workspace"]["package"]["version"]
 
@@ -117,15 +115,9 @@ def validate_version_parity(cargo_toml_text: str, pubspec_text: str, changelog_t
         raise ValueError("Missing version entry in app/pubspec.yaml")
     pubspec_ver = pub_m.group(1) or pub_m.group(2) or pub_m.group(3)
 
-    chg_m = CHANGELOG_TOP_RE.search(changelog_text)
-    if chg_m is None:
-        raise ValueError("Missing `## [<version>] - YYYY-MM-DD` heading in CHANGELOG.md")
-    changelog_ver = chg_m.group(1)
-
-    if not (cargo_ver == pubspec_ver == changelog_ver):
+    if cargo_ver != pubspec_ver:
         raise ValueError(
-            f"Version mismatch: Cargo.toml={cargo_ver}, pubspec.yaml={pubspec_ver}, "
-            f"CHANGELOG.md={changelog_ver}"
+            f"Version mismatch: Cargo.toml={cargo_ver}, pubspec.yaml={pubspec_ver}"
         )
     return str(cargo_ver)
 
@@ -214,25 +206,21 @@ def _write_16k_aligned_apk(apk_path: Path, payload: bytes) -> None:
 
 
 class TestReleaseWorkflowsAndArtifacts(unittest.TestCase):
-    def test_live_version_parity_across_cargo_pubspec_and_changelog(self) -> None:
+    def test_live_version_parity_across_cargo_and_pubspec(self) -> None:
         cargo_text = (REPO_ROOT / "Cargo.toml").read_text(encoding="utf-8")
         pubspec_text = (REPO_ROOT / "app" / "pubspec.yaml").read_text(encoding="utf-8")
-        changelog_text = (REPO_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
-        ver = validate_version_parity(cargo_text, pubspec_text, changelog_text)
+        ver = validate_version_parity(cargo_text, pubspec_text)
         self.assertEqual(ver, EXPECTED_RELEASE_VERSION)
-        top_m = CHANGELOG_TOP_RE.search(changelog_text)
-        assert top_m is not None
-        self.assertEqual(top_m.group(2), EXPECTED_RELEASE_DATE)
+        self.assertFalse((REPO_ROOT / "CHANGELOG.md").exists())
 
-    def test_version_parity_rejects_mismatched_manifests_or_changelog(self) -> None:
+    def test_version_parity_rejects_mismatched_manifests(self) -> None:
         cargo_ok = '[workspace.package]\nversion = "0.2.0"\n'
         pub_ok = "name: ferrislm_app\nversion: 0.2.0\n"
-        chg_ok = "# Changelog\n\n## [0.2.0] - 2026-11-24\n"
-        self.assertEqual(validate_version_parity(cargo_ok, pub_ok, chg_ok), "0.2.0")
+        self.assertEqual(validate_version_parity(cargo_ok, pub_ok), "0.2.0")
         with self.assertRaisesRegex(ValueError, "Version mismatch"):
-            validate_version_parity(cargo_ok, "version: 0.1.9\n", chg_ok)
-        with self.assertRaisesRegex(ValueError, "Version mismatch"):
-            validate_version_parity(cargo_ok, pub_ok, "## [0.1.9] - 2026-11-24\n")
+            validate_version_parity(cargo_ok, "version: 0.1.9\n")
+        with self.assertRaisesRegex(ValueError, "Missing version entry"):
+            validate_version_parity(cargo_ok, "name: ferrislm_app\n")
 
     def test_live_rust_toolchain_channel_matches_all_workflow_pins(self) -> None:
         tc_text = (REPO_ROOT / "rust-toolchain.toml").read_text(encoding="utf-8")
@@ -377,6 +365,21 @@ class TestReleaseWorkflowsAndArtifacts(unittest.TestCase):
         self.assertIn("https://github.com/domenukk/ferrislm", landing_html)
         self.assertNotIn("ferrisLM-AI/ferrisLM", landing_html)
         self.assertNotIn(FORBIDDEN_LEGACY_REPO_SLUG, landing_html.lower())
+
+    def test_android_gradle_narrows_abi_filters_to_requested_target_platform(self) -> None:
+        gradle_text = (REPO_ROOT / "app/android/app/build.gradle").read_text(encoding="utf-8")
+        self.assertIn("abiFilters.clear()", gradle_text)
+        self.assertIn("abiFilters.addAll(resolvedAbiFilters)", gradle_text)
+        self.assertNotIn("abiFilters 'arm64-v8a', 'x86_64'", gradle_text)
+        self.assertIn('project.hasProperty("target-platform")', gradle_text)
+        self.assertIn("Unsupported Android target-platform=", gradle_text)
+
+    def test_ci_fast_guards_wasm_media_and_feature_isolated_builds(self) -> None:
+        ci_text = (REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        fast_block = extract_workflow_jobs(ci_text)["fast"]
+        self.assertIn("-p flm-web --no-default-features --features wgpu,media", fast_block)
+        for pkg in ("flm-chat", "flm-tokenizer", "flm-ops", "flm-model", "flm-engine"):
+            self.assertIn(f"cargo clippy -p {pkg} --no-default-features --lib -- -D warnings", fast_block)
 
 
 if __name__ == "__main__":

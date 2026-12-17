@@ -27,8 +27,9 @@ mod wire;
 pub use wire::{
     advance_shared_web_terminal_timers, clear_shared_web_terminal_backend,
     clear_shared_web_terminal_turn_taint, count_bpe_tokens, dispatch_web_terminal_rpc,
-    set_shared_web_terminal_backend, tick_shared_web_terminal_timers,
-    try_dispatch_web_terminal_rpc,
+    drain_shared_web_terminal_trajectory_messages, remove_shared_web_terminal_trajectory,
+    set_shared_web_terminal_backend, sync_shared_web_terminal_trajectory,
+    tick_shared_web_terminal_timers, try_dispatch_web_terminal_rpc,
 };
 
 /// Default sandboxed workspace directory path (`L92.E.1`).
@@ -168,6 +169,32 @@ pub fn available_web_terminal_engines() -> Vec<TerminalEngineKind> {
     vec![TerminalEngineKind::FlmBox, TerminalEngineKind::MontyRepl]
 }
 
+/// Pending peer-agent message drained from a browser trajectory queue for OPFS enqueueing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebPendingTrajectoryMessage {
+    /// Target persisted trajectory/conversation identifier.
+    pub trajectory_id: String,
+    /// Unique mailbox message identifier.
+    pub message_id: String,
+    /// Model identifier that originated the peer message.
+    pub sender_model_id: String,
+    /// Message text payload to inject into the target conversation.
+    pub content: String,
+    /// Unix epoch timestamp in milliseconds when the message was queued.
+    pub timestamp_ms: u64,
+}
+
+impl WebPendingTrajectoryMessage {
+    /// Formats this pending message using the canonical `<peer_agent_message>` wire envelope.
+    #[must_use]
+    pub fn format_peer_agent_prompt(&self) -> String {
+        format!(
+            r#"<peer_agent_message id="{}" sender_model="{}">{}</peer_agent_message>"#,
+            self.message_id, self.sender_model_id, self.content
+        )
+    }
+}
+
 /// Stateful zero-subprocess terminal and tool session supporting both `FlmBox` POSIX pipelines and `MontyRepl` Python evaluation (`L92.E.1`).
 #[derive(Debug)]
 pub struct WebTerminalSession {
@@ -179,6 +206,7 @@ pub struct WebTerminalSession {
     pub(crate) memory_store: crate::tools::MemoryStore,
     pub(crate) bookmark_store: crate::bookmarks::BookmarkStore,
     pub(crate) execution_ctx: crate::delivery_guard::AsyncExecutionContext,
+    pub(crate) scheduled_python_tool: crate::tools::PythonTool,
     pub(crate) introspection: crate::tools::RuntimeIntrospectionHandle,
     pub(crate) tool_group_state: crate::tools::SharedToolGroupState,
     pub(crate) observation_store: crate::observation::ObservationStore,
@@ -216,6 +244,86 @@ impl WebTerminalSession {
                 .with_supervisor(execution_ctx.subagent_supervisor.clone())
                 .with_async_runtime(execution_ctx.runtime.clone())
                 .with_mailbox_hub(execution_ctx.mailbox_hub.clone());
+        let scheduled_tool_list: [std::sync::Arc<dyn crate::tool::Tool>; 11] = [
+            std::sync::Arc::new(crate::mailbox::ListTrajectoriesTool::new(
+                execution_ctx.mailbox_hub.clone(),
+            )),
+            std::sync::Arc::new(crate::mailbox::GrepTrajectoriesTool::new(
+                execution_ctx.mailbox_hub.clone(),
+            )),
+            std::sync::Arc::new(crate::mailbox::ReadTrajectorySliceTool::new(
+                execution_ctx.mailbox_hub.clone(),
+            )),
+            std::sync::Arc::new(
+                crate::mailbox::SendAgentMessageTool::new(execution_ctx.mailbox_hub.clone())
+                    .with_subagent_supervisor(execution_ctx.subagent_supervisor.clone())
+                    .with_runtime(execution_ctx.runtime.clone())
+                    .with_sender_id(execution_ctx.run_id.clone()),
+            ),
+            std::sync::Arc::new(
+                crate::mailbox::ListAgentsTool::new(execution_ctx.mailbox_hub.clone())
+                    .with_subagent_supervisor(execution_ctx.subagent_supervisor.clone())
+                    .with_runtime(execution_ctx.runtime.clone())
+                    .with_parent_id(execution_ctx.run_id.clone()),
+            ),
+            std::sync::Arc::new(crate::tools::ConversationSearchTool::new(
+                execution_ctx.history_index.clone(),
+            )),
+            std::sync::Arc::new(crate::tools::TrajectorySearchTool::new(
+                introspection.clone(),
+            )),
+            std::sync::Arc::new(crate::tools::RuntimeStatusTool::new(introspection.clone())),
+            std::sync::Arc::new(
+                crate::tools::ManageTasksTool::new(
+                    execution_ctx.runtime.clone(),
+                    execution_ctx.timer_wheel.clone(),
+                )
+                .with_subagent_supervisor(execution_ctx.subagent_supervisor.clone())
+                .with_mailbox_hub(execution_ctx.mailbox_hub.clone())
+                .with_owner_run_id(execution_ctx.run_id.clone())
+                .with_clock(std::sync::Arc::clone(&execution_ctx.clock)),
+            ),
+            std::sync::Arc::new(
+                crate::tools::ScheduleTool::new(
+                    execution_ctx.run_id.clone(),
+                    execution_ctx.timer_wheel.clone(),
+                )
+                .with_clock(std::sync::Arc::clone(&execution_ctx.clock)),
+            ),
+            std::sync::Arc::new(
+                crate::tools::SpawnSubagentTool::new(
+                    crate::policy::Policy::default_desktop(),
+                    [
+                        crate::permission::Permission::Pure,
+                        crate::permission::Permission::ReadLocal,
+                    ]
+                    .into_iter()
+                    .collect(),
+                )
+                .with_execution_context(execution_ctx.clone()),
+            ),
+        ];
+        let scheduled_py_tools: std::collections::HashMap<
+            crate::types::ToolName,
+            std::sync::Arc<dyn crate::tool::Tool>,
+        > = scheduled_tool_list
+            .into_iter()
+            .map(|tool| (tool.name().clone(), tool))
+            .collect();
+        let scheduled_py_tool = crate::tools::PythonTool::new()
+            .with_session_store(crate::tools::python::PythonSessionStore::new_isolated())
+            .with_subagent_supervisor(execution_ctx.subagent_supervisor.clone())
+            .with_async_runtime(execution_ctx.runtime.clone(), execution_ctx.run_id.clone());
+        scheduled_py_tool.update_bridge_state(
+            scheduled_py_tools,
+            crate::policy::Policy::default_desktop(),
+            None,
+            None,
+            false,
+        );
+        execution_ctx
+            .timer_wheel
+            .set_python_tool(scheduled_py_tool.clone());
         let observation_store = crate::observation::ObservationStore::default();
         let tool_group_state =
             agentic_tools::build_sandboxed_tool_group_state(&execution_ctx, &observation_store);
@@ -230,6 +338,7 @@ impl WebTerminalSession {
             memory_store: crate::tools::MemoryStore::new(),
             bookmark_store: crate::bookmarks::BookmarkStore::new(),
             execution_ctx,
+            scheduled_python_tool: scheduled_py_tool,
             introspection,
             tool_group_state,
             observation_store,
@@ -240,6 +349,83 @@ impl WebTerminalSession {
             blocks: Vec::new(),
             cwd: PathBuf::from(DEFAULT_WEB_WORKSPACE_CWD),
         }
+    }
+
+    /// Attaches an [`crate::backend::InferenceBackend`] to both the session subagent supervisor
+    /// and its scheduled Python bridge (`agent.run`/`agent.spawn`/`llm.*`).
+    pub fn set_backend(&self, backend: std::sync::Arc<dyn crate::backend::InferenceBackend>) {
+        self.execution_ctx
+            .set_backend(std::sync::Arc::clone(&backend));
+        self.scheduled_python_tool
+            .set_inference_backend(Some(backend));
+    }
+
+    /// Detaches any [`crate::backend::InferenceBackend`] held by this session and its scheduled
+    /// Python bridge.
+    pub fn clear_backend(&self) {
+        self.execution_ctx.clear_backend();
+        self.scheduled_python_tool.set_inference_backend(None);
+    }
+
+    /// Hydrates or updates a persisted trajectory in both `history_index` (`conversation_search`)
+    /// and `mailbox_hub` (`list_trajectories`, `grep_trajectories`, `read_trajectory_slice`,
+    /// `send_message`).
+    pub fn sync_trajectory(&self, record: crate::mailbox::IntrospectedTrajectoryRecord) {
+        self.execution_ctx.history_index.replace_trajectory_turns(
+            record.trajectory_id.clone(),
+            record
+                .turns
+                .iter()
+                .map(|t| (t.role.as_str().into(), t.content.clone(), t.timestamp_ms)),
+        );
+        self.execution_ctx.mailbox_hub.register_trajectory(record);
+    }
+
+    /// Removes a deleted trajectory from both `history_index` and `mailbox_hub`.
+    pub fn remove_trajectory(&self, trajectory_id: &str) {
+        self.execution_ctx
+            .history_index
+            .replace_trajectory_turns(trajectory_id.to_owned(), std::iter::empty());
+        let removed = self
+            .execution_ctx
+            .mailbox_hub
+            .remove_trajectory(trajectory_id);
+        tracing::trace!(
+            trajectory_id,
+            removed,
+            "removed trajectory from sandboxed session mailbox hub"
+        );
+    }
+
+    /// Drains all pending peer-agent messages addressed to persisted browser trajectories.
+    #[must_use]
+    pub fn drain_pending_trajectory_messages(&self) -> Vec<WebPendingTrajectoryMessage> {
+        let now_ms = self.execution_ctx.clock.now_ms();
+        let drained = self.execution_ctx.mailbox_hub.drain_all_trajectory_queues();
+        let mut cleared_inboxes = std::collections::HashSet::new();
+        let mut pending = Vec::with_capacity(drained.len());
+        for (trajectory_id, queued) in drained {
+            if cleared_inboxes.insert(trajectory_id.clone()) {
+                let batch = self.execution_ctx.inbox.drain_messages_bounded(
+                    &trajectory_id,
+                    SANDBOX_TURN_ID,
+                    now_ms,
+                );
+                tracing::trace!(
+                    trajectory_id = %trajectory_id,
+                    drained_inbox_items = batch.items.len(),
+                    "cleared duplicate trajectory inbox slot during web wakeup drain"
+                );
+            }
+            pending.push(WebPendingTrajectoryMessage {
+                trajectory_id,
+                message_id: queued.id,
+                sender_model_id: queued.sender_model_id,
+                content: queued.content,
+                timestamp_ms: now_ms,
+            });
+        }
+        pending
     }
 
     /// Returns whether `/plan` read-only mode (`plan_enter`) is currently active.

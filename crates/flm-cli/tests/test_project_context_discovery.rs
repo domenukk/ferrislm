@@ -197,6 +197,8 @@ async fn test_project_context_injected_into_system_prompt() -> Result<(), Box<dy
         greedy: true,
         thinking: false,
         no_thinking: true,
+        reasoning_budget: None,
+        timeout_secs: None,
         ephemeral: true,
         backend: BackendKind::Cpu,
         no_prerouter: false,

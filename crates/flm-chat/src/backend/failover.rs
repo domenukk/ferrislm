@@ -369,11 +369,11 @@ impl InferenceBackend for BackendRouter {
             .read()
             .unwrap_or_else(crate::db_recovery::recover_poisoned_lock)
             .clone();
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(not(all(not(target_arch = "wasm32"), feature = "local-inference")))]
         {
             active.fork_session_prefix(parent, child)
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
         {
             if active.fork_session_prefix(parent, child) {
                 return true;
@@ -426,7 +426,7 @@ pub struct MockBackend {
     caps: BackendCaps,
     responses: Mutex<Vec<String>>,
     failure_error: Option<String>,
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
     session_registry: Option<Arc<Mutex<flm_runtime::SessionRegistry>>>,
 }
 
@@ -448,7 +448,7 @@ impl MockBackend {
             },
             responses: Mutex::new(responses),
             failure_error: None,
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
             session_registry: None,
         }
     }
@@ -469,7 +469,7 @@ impl MockBackend {
     }
 
     /// Attaches an optional [`flm_runtime::SessionRegistry`] for prefix-fork tracking (`L83.B.5`).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
     #[must_use]
     pub fn with_session_registry(
         mut self,
@@ -510,7 +510,7 @@ impl InferenceBackend for MockBackend {
     }
 
     fn fork_session_prefix(&self, parent: &SessionId, child: &SessionId) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
         if let Some(ref reg) = self.session_registry {
             let p = flm_runtime::SessionId::new(parent.as_str());
             let c = flm_runtime::SessionId::new(child.as_str());
@@ -519,12 +519,12 @@ impl InferenceBackend for MockBackend {
                 .unwrap_or_else(crate::db_recovery::recover_poisoned_lock);
             return guard.fork_session_prefix(&p, &c);
         }
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(not(all(not(target_arch = "wasm32"), feature = "local-inference")))]
         tracing::trace!(
             parent = parent.as_str(),
             child = child.as_str(),
             caps_ctx = self.caps.max_context_length.get(),
-            "MockBackend::fork_session_prefix on wasm32 returns false"
+            "MockBackend::fork_session_prefix without local-inference returns false"
         );
         false
     }
@@ -538,15 +538,16 @@ struct SimpleMockGenHandle {
 
 impl GenerationHandle for SimpleMockGenHandle {
     fn next_event(&mut self) -> NextEventFuture<'_> {
-        let ev = if let Some(c) = self.event.take() {
-            Some(c)
-        } else if !self.finished {
-            self.finished = true;
-            Some(TokenEvent::Finish)
-        } else {
-            None
-        };
-        Box::pin(async move { ev })
+        Box::pin(async move {
+            if let Some(c) = self.event.take() {
+                Some(c)
+            } else if !self.finished {
+                self.finished = true;
+                Some(TokenEvent::Finish)
+            } else {
+                None
+            }
+        })
     }
 
     fn abort(&mut self) {
@@ -666,7 +667,7 @@ mod tests {
         assert_eq!(router.measured_throughput(), None);
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
     #[tokio::test]
     async fn backend_router_clears_triage_prefix_cache_on_model_swap() {
         let _guard = global_swap_test_lock().lock().await;

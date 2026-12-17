@@ -140,23 +140,26 @@ async fn wait_until_stopped(control: &ExecutionControlHandle) {
 }
 
 impl AgentLoop {
-    /// Idle wait bound for the next event: the idle watchdog, clamped to the remaining wall clock.
-    fn next_event_deadline(&self, start: &Instant) -> Duration {
-        self.stream_idle_timeout.min(
-            self.budgets
-                .wall_clock_timeout
-                .saturating_sub(start.elapsed()),
-        )
+    /// Idle wait bound for the next event: the idle watchdog, clamped to the remaining wall clock
+    /// (or remaining inactivity budget when [`super::AgentTimeoutMode::Inactivity`] is active).
+    fn next_event_deadline(&self, start: &Instant, last_activity: &Instant) -> Duration {
+        let elapsed = match self.timeout_mode {
+            super::AgentTimeoutMode::WallClock => start.elapsed(),
+            super::AgentTimeoutMode::Inactivity => last_activity.elapsed(),
+        };
+        self.stream_idle_timeout
+            .min(self.budgets.wall_clock_timeout.saturating_sub(elapsed))
     }
 
     async fn pull_stream_step(
         &self,
         stream: &mut GenerationStream<'_>,
         start: &Instant,
+        last_activity: &Instant,
         stop_watch: StopWatch,
     ) -> StreamStep {
         let control = self.registry.execution_control();
-        let deadline = self.next_event_deadline(start);
+        let deadline = self.next_event_deadline(start, last_activity);
         tokio::select! {
             biased;
             () = wait_until_stopped(control), if stop_watch == StopWatch::Armed => StreamStep::Cancelled,
@@ -193,6 +196,7 @@ impl AgentLoop {
         &self,
         stream: &mut GenerationStream<'_>,
         start: &Instant,
+        last_activity: &mut Instant,
         stats: &mut AgentStats,
         turn_taint: crate::taint::TurnTaint,
         on_event: &mut F,
@@ -206,16 +210,21 @@ impl AgentLoop {
             StopWatch::Armed
         };
         loop {
-            let event = match self.pull_stream_step(stream, start, stop_watch).await {
+            let event = match self
+                .pull_stream_step(stream, start, last_activity, stop_watch)
+                .await
+            {
                 StreamStep::Event(event) => event,
                 StreamStep::Ended => {
+                    *last_activity = Instant::now();
                     Self::flush_pending_tainted_emit(stream, turn_taint, on_event);
                     return Ok(());
                 }
                 StreamStep::IdleExpired => return Err(FinishReason::Timeout),
                 StreamStep::Cancelled => return Err(FinishReason::Cancelled),
             };
-            if let Some(timeout_err) = self.check_wall_clock(start) {
+            *last_activity = Instant::now();
+            if let Some(timeout_err) = self.check_wall_clock(start, last_activity) {
                 return Err(timeout_err);
             }
             let sampled_token = stream.handle.last_token_id().or_else(|| event.token_id());

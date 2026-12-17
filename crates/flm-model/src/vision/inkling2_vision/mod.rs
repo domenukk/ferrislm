@@ -17,6 +17,7 @@
 pub mod safetensors;
 
 #[cfg(test)]
+#[cfg(feature = "media")]
 mod tests;
 
 use fast_rands::{Rand, RomuDuoJrRand};
@@ -25,14 +26,13 @@ use flm_ops::kernels::{
     elementwise::{gelu_erf_cpu, gelu_tanh_cpu, silu_cpu},
     pixel_unshuffle::PixelUnshuffleReduce,
 };
-use image::{RgbImage, imageops::FilterType};
 use serde::Deserialize;
 
 use super::{
     block::VisionBlock,
     config::{VisionActFn, VisionConfig},
     generic_tower::{DEFAULT_VISION_LN_EPS, VisionLayerNorm, linear_forward_rows},
-    image_gen::decode_rgb8_bounded,
+    image_gen::{ResizeFilter, decode_rgb8_bounded, resize_rgb8_slice},
 };
 use crate::modules::Linear;
 
@@ -738,10 +738,7 @@ impl Inkling2VisionEncoder {
                 .map_err(|err| Error::InvalidShape(format!("Target width overflow: {err}")))?;
             let dst_h = u32::try_from(target_h)
                 .map_err(|err| Error::InvalidShape(format!("Target height overflow: {err}")))?;
-            let img = RgbImage::from_raw(src_w, src_h, rgb.to_vec()).ok_or_else(|| {
-                Error::InvalidShape("Failed to construct RgbImage for patch extraction".to_owned())
-            })?;
-            image::imageops::resize(&img, dst_w, dst_h, FilterType::Triangle).into_raw()
+            resize_rgb8_slice(rgb, src_w, src_h, dst_w, dst_h, ResizeFilter::Triangle)?
         };
 
         let patch = self.config.native_patch_size;
@@ -908,10 +905,10 @@ impl Inkling2VisionEncoder {
     /// [`Error::InvalidShape`] on dimension mismatch.
     pub fn encode_image_bytes(&self, image_bytes: &[u8]) -> Result<Inkling2EncodedImage> {
         let rgb_img = decode_rgb8_bounded(image_bytes)?;
-        let width = usize::try_from(rgb_img.width())
+        let width = usize::try_from(rgb_img.width)
             .map_err(|err| Error::InvalidShape(format!("Decoded image width overflow: {err}")))?;
-        let height = usize::try_from(rgb_img.height())
+        let height = usize::try_from(rgb_img.height)
             .map_err(|err| Error::InvalidShape(format!("Decoded image height overflow: {err}")))?;
-        self.encode_rgb_u8(rgb_img.as_raw(), width, height)
+        self.encode_rgb_u8(&rgb_img.data, width, height)
     }
 }

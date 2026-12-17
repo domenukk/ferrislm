@@ -38,9 +38,10 @@ pub use image_gen::{
     GeneratedImage, IMAGE_GEN_END_TAG, IMAGE_GEN_START_TAG, ImageEditRequest, ImageGenRequest,
     ImageGeneratorBackend, MAX_DECODE_ALLOC_BYTES, MAX_DECODE_IMAGE_HEIGHT, MAX_DECODE_IMAGE_WIDTH,
     MotFlowMatchingConfig, MotFlowMatchingImageGenerator, MotPixelVelocityHead, OdeSolverKind,
-    SENSENOVA_U16_MOT_MODEL_ID, TimeShiftConfig, VqImageDecoderConfig, VqImageTokenDecoder,
-    decode_rgb8_bounded, encode_rgb_f32_to_png, format_discrete_image_tokens,
-    parse_discrete_image_tokens, strip_discrete_image_token_spans,
+    ResizeFilter, SENSENOVA_U16_MOT_MODEL_ID, TimeShiftConfig, VqImageDecoderConfig,
+    VqImageTokenDecoder, decode_rgb8_bounded, encode_rgb_f32_to_png, format_discrete_image_tokens,
+    parse_discrete_image_tokens, resize_rgb8_bounded, resize_rgb8_slice,
+    strip_discrete_image_token_spans,
 };
 pub use inkling2_vision::{
     INKLING2_ADAPTER_MERGE_SIZE, INKLING2_NATIVE_PATCH_SIZE, INKLING2_POSEMB_GRID_SIZE,

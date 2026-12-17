@@ -20,6 +20,10 @@ build *args="--workspace":
 build-release *args="--workspace":
     cargo build --release {{ args }}
 
+# Fast optimized desktop build without LTO (`--profile release-fast`, avoids single-worker thin-LTO link bottleneck).
+build-release-fast *args="-p flm-cli":
+    cargo build --profile release-fast {{ args }}
+
 # Run every lint gate CI enforces: formatting, clippy, docs, layering, suppressions, WGSL, descriptors, workgroups, file lengths, absolute paths, doc integrity, generated sources, UI coverage, hygiene, FRB, Flutter, Kotlin, TOML, JSON, Markdown, design coverage, citations, fabrication, and goldens.
 lint: check-no-source-includes check-entrypoint-wiring check-dependencies fmt-check check-naming flutter-fmt-check flutter-lint lint-kotlin clippy doc shellcheck check-layering check-wasm check-no-allows check-no-manual-tool-schemas check-wgsl-conformance check-no-inline-wgsl check-no-inline-prompts check-shader-duplication check-descriptors check-workgroup-size check-workgroup-limits check-file-lengths check-no-abs-paths check-docs check-generated check-ui-coverage check-hygiene check-frb lint-toml lint-json lint-md check-design-coverage check-citations check-fabrication check-goldens check-gguf-type-coverage check-verification-levels check-op-matrix-coverage
     @echo "=== All lint gates passed ==="
@@ -48,6 +52,7 @@ check-layering:
 # green `just check-wasm` means both "it builds for the browser" and "it stayed portable".
 
 # Uses target/wasm-build (shared with build-web/test-web) so it never blocks host cargo runs.
+# Requires: `rustup target add wasm32-unknown-unknown` (Android cross-builds require `rustup target add aarch64-linux-android`).
 check-wasm: check-layering
     CARGO_TARGET_DIR=target/wasm-build cargo check -j 4 --target wasm32-unknown-unknown -p gpu-compute -p flm-common -p flm-quant -p flm-safetensors -p flm-tokenizer -p flm-ops -p flm-stream -p flm-model -p flm-engine -p flm-train -p flm-get -p flm-agent -p flm-chat -p flm-web --no-default-features --features wgpu
 

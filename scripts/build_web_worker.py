@@ -158,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
             "--",
             "--no-default-features",
             "--features",
-            "wgpu",
+            "wgpu,media",
         ]
         print(f"Running: {' '.join(cmd)}", flush=True)
         result = subprocess.run(cmd, cwd=repo_root, env=env, check=False)
@@ -181,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
             "wasm32-unknown-unknown",
             "--no-default-features",
             "--features",
-            "wgpu",
+            "wgpu,media",
         ]
         if not args.dev:
             cargo_cmd.append("--release")

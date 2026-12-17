@@ -12,6 +12,15 @@ use crate::{
     store_actor::run_store_actor, types::DEFAULT_CHANNEL_CAPACITY,
 };
 
+struct BuiltExecutionAndRouter {
+    execution_context: Arc<flm_agent::delivery_guard::AsyncExecutionContext>,
+    router: Arc<crate::backend::BackendRouter>,
+    #[cfg(feature = "local-inference")]
+    session_registry: Arc<std::sync::Mutex<flm_runtime::SessionRegistry>>,
+    #[cfg(feature = "local-inference")]
+    yield_handler: Arc<flm_runtime::SessionRegistryYieldHandler>,
+}
+
 struct OpenAppComponents {
     cfg: app_mount::ChatConfig,
     caller_model_tiers: flm_config::ModelTiersConfig,
@@ -205,8 +214,7 @@ impl ChatApp {
             .clone()
             .unwrap_or_else(|| cfg.store_dir.join(crate::catalogue::DIR_MODELS));
         tokio::fs::create_dir_all(&models_dir).await?;
-        let is_default_shared_store =
-            cfg.models_dir.is_none() && cfg.store_dir == flm_config::resolve_shared_store_dir(None);
+        let is_default_shared_store = cfg.store_dir == flm_config::resolve_shared_store_dir(None);
         let mut initial_catalogue = if is_default_shared_store {
             ModelCatalogue::with_shared_host_roots(models_dir)
         } else {
@@ -250,18 +258,31 @@ impl ChatApp {
         backend: Arc<dyn InferenceBackend>,
         runtime_persistence: &Arc<crate::cold_start::RuntimePersistenceState>,
         terminal_hub: &Arc<crate::terminal::TerminalSessionHub>,
-    ) -> (
-        Arc<flm_agent::delivery_guard::AsyncExecutionContext>,
-        Arc<crate::backend::BackendRouter>,
-        Arc<std::sync::Mutex<flm_runtime::SessionRegistry>>,
-        Arc<flm_runtime::SessionRegistryYieldHandler>,
-    ) {
+    ) -> BuiltExecutionAndRouter {
         let terminal_sink: Arc<dyn flm_agent::TerminalExecutionSink> = terminal_hub.clone();
         let mut exec_ctx = flm_agent::delivery_guard::AsyncExecutionContext::with_orchestrator(
             "app_root",
             Arc::clone(&runtime_persistence.durable_orchestrator),
         )
         .with_terminal_sink(terminal_sink);
+        {
+            let orch_for_hook = Arc::clone(&runtime_persistence.durable_orchestrator);
+            let store_for_hook = runtime_persistence.redb_store.clone();
+            exec_ctx
+                .timer_wheel
+                .set_durable_change_hook(Arc::new(move || {
+                    let guard = match orch_for_hook.lock() {
+                        Ok(g) => g,
+                        Err(poisoned) => poisoned.into_inner(),
+                    };
+                    if let Err(err) = guard.commit_to_ledger_store(&store_for_hook) {
+                        tracing::warn!(
+                            error = %err,
+                            "failed persisting TimerWheelService change to redb_store"
+                        );
+                    }
+                }));
+        }
         match flm_agent::DurableGoalLedger::open(cfg.store_dir.join("goal_ledger.json")) {
             Ok(goal_ledger) => {
                 exec_ctx = exec_ctx.with_goal_ledger(goal_ledger, crate::scripts::now_unix_ms());
@@ -274,25 +295,38 @@ impl ChatApp {
             }
         }
         let execution_context = Arc::new(exec_ctx);
-        let tiering_cfg = flm_runtime::StateTieringConfig {
-            spill_dir: Some(cfg.store_dir.join(flm_runtime::SESSION_SPILL_DIR_NAME)),
-            ..flm_runtime::StateTieringConfig::default()
+        #[cfg(feature = "local-inference")]
+        let (router, session_registry, yield_handler) = {
+            let tiering_cfg = flm_runtime::StateTieringConfig {
+                spill_dir: Some(cfg.store_dir.join(flm_runtime::SESSION_SPILL_DIR_NAME)),
+                ..flm_runtime::StateTieringConfig::default()
+            };
+            let session_registry = Arc::new(std::sync::Mutex::new(
+                flm_runtime::SessionRegistry::default().with_tiering(tiering_cfg),
+            ));
+            let yield_handler = Arc::new(flm_runtime::SessionRegistryYieldHandler::new(
+                session_registry.clone(),
+            ));
+            let router = Arc::new(
+                crate::backend::BackendRouter::new(backend)
+                    .with_session_registry(session_registry.clone()),
+            );
+            execution_context
+                .subagent_supervisor
+                .set_yield_handler(yield_handler.clone());
+            (router, session_registry, yield_handler)
         };
-        let session_registry = Arc::new(std::sync::Mutex::new(
-            flm_runtime::SessionRegistry::default().with_tiering(tiering_cfg),
-        ));
-        let yield_handler = Arc::new(flm_runtime::SessionRegistryYieldHandler::new(
-            session_registry.clone(),
-        ));
-        let router = Arc::new(
-            crate::backend::BackendRouter::new(backend)
-                .with_session_registry(session_registry.clone()),
-        );
+        #[cfg(not(feature = "local-inference"))]
+        let router = Arc::new(crate::backend::BackendRouter::new(backend));
         execution_context.set_backend(router.clone());
-        execution_context
-            .subagent_supervisor
-            .set_yield_handler(yield_handler.clone());
-        (execution_context, router, session_registry, yield_handler)
+        BuiltExecutionAndRouter {
+            execution_context,
+            router,
+            #[cfg(feature = "local-inference")]
+            session_registry,
+            #[cfg(feature = "local-inference")]
+            yield_handler,
+        }
     }
 
     fn assemble_chat_app(comp: OpenAppComponents) -> Result<Self, ChatError> {
@@ -323,8 +357,14 @@ impl ChatApp {
             crate::terminal::SharedWorkspaceCwd::new(&cfg.workdir),
             Some(cfg.store_dir.clone()),
         ));
-        let (execution_context, router, session_registry, yield_handler) =
-            Self::build_execution_and_router(&cfg, backend, &runtime_persistence, &terminal_hub);
+        let BuiltExecutionAndRouter {
+            execution_context,
+            router,
+            #[cfg(feature = "local-inference")]
+            session_registry,
+            #[cfg(feature = "local-inference")]
+            yield_handler,
+        } = Self::build_execution_and_router(&cfg, backend, &runtime_persistence, &terminal_hub);
         let (tools, subsystems) = Self::build_tools_and_subsystems(
             &cfg,
             &initial_policy,
@@ -446,7 +486,9 @@ impl ChatApp {
                     Arc::new(crate::attention::InMemoryNotificationSink::new()),
                 )),
                 last_seen_store_generation: std::sync::atomic::AtomicU64::new(0),
+                #[cfg(feature = "local-inference")]
                 session_registry,
+                #[cfg(feature = "local-inference")]
                 yield_handler,
                 speculative_prefill: Arc::new(
                     crate::speculative_prefill::SpeculativePrefillManager::new(),

@@ -239,6 +239,8 @@ const WEB_SURFACE_KEYWORDS: &[&str] = &[
     "127.0.0.1",
 ];
 
+const SCHEDULE_INTENT_KEYWORDS: &[&str] = &["cron", "timer", "recurring", "remind me in "];
+
 const SERVER_INTENT_KEYWORDS: &[&str] = &[
     "python",
     "server",
@@ -544,6 +546,8 @@ pub fn keyword_select_tools(messages: &[Message], all_tools: &[ToolSpec]) -> Vec
                         || q.contains("sleep")
                         || q.contains("workout"))
                 || name == "media_ocr" && (q.contains("ocr") || q.contains("extract text"))
+                || name == flm_agent::tools::schedule::TOOL_NAME_SCHEDULE
+                    && SCHEDULE_INTENT_KEYWORDS.iter().any(|kw| q.contains(kw))
                 || name == flm_agent::tools::spawn_subagent::TOOL_NAME_SPAWN_SUBAGENT
                     && (contains_ascii_word(q, "subagent") || contains_ascii_word(q, "subagents"))
                 || matches_all_underscore_words(name, q)

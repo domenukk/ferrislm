@@ -594,17 +594,37 @@ pub fn is_trusted_local_or_loopback_target(
     true
 }
 
+fn mcp_registered_tool_provenance(mcp_tool: &crate::mcp::McpRegisteredTool) -> Provenance {
+    let server_name = mcp_tool.server_id().to_owned();
+    match mcp_tool.transport_description() {
+        Some(desc) => match desc.kind {
+            crate::mcp::TransportKind::Stdio => Provenance::McpStdio { server_name },
+            crate::mcp::TransportKind::StreamableHttp => Provenance::McpHttp {
+                server_name,
+                url: desc.endpoint,
+            },
+            crate::mcp::TransportKind::InProcess => Provenance::UntrustedMcp { server_name },
+        },
+        None => Provenance::UntrustedMcp { server_name },
+    }
+}
+
 fn determine_call_provenance(
     registry: &ToolRegistry,
     tool_name: &ToolName,
     args: &serde_json::Value,
 ) -> Provenance {
-    if tool_name.as_str().contains(MCP_TOOL_NAMESPACE_SEP) {
-        return untrusted_mcp_provenance(tool_name.as_str());
-    }
     if let Some(tool) = registry.get(tool_name) {
+        if let Some(mcp_tool) = tool
+            .as_any()
+            .and_then(|any| any.downcast_ref::<crate::mcp::McpRegisteredTool>())
+        {
+            return mcp_registered_tool_provenance(mcp_tool);
+        }
         let declared_prov = tool.tool_provenance();
-        if declared_prov == llm_tool::ToolProvenance::ExternalMcp {
+        if tool_name.as_str().contains(MCP_TOOL_NAMESPACE_SEP)
+            || declared_prov == llm_tool::ToolProvenance::ExternalMcp
+        {
             return untrusted_mcp_provenance(tool_name.as_str());
         }
         if tool.permission() == Permission::Network
@@ -626,6 +646,10 @@ fn determine_call_provenance(
             Provenance::for_tool_execution(Permission::Network, url_opt)
         } else {
             Provenance::Local
+        }
+    } else if tool_name.as_str().contains(MCP_TOOL_NAMESPACE_SEP) {
+        Provenance::Unregistered {
+            tool_name: tool_name.as_str().to_owned(),
         }
     } else {
         Provenance::Local

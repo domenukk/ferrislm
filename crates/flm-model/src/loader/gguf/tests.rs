@@ -1,12 +1,16 @@
 use flm_common::Dims;
+#[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
 use flm_ops::kernels::{encode_q4_k_blocks, encode_q5_k_blocks, encode_q6_k_blocks};
+#[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
 use flm_quant::{BlockIQ4_NL, BlockQ4_K, BlockQ5_K, BlockQ6_K, Estimator, QK_K};
+#[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
 use gpu_compute::{CommandStream, TypedBuffer};
 
 use super::{
     config::{build_gguf_model_spec, canonical_gguf_arch},
     *,
 };
+#[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
 use crate::{
     model::record::{ForwardParams, ScratchRegionPool},
     modules::linear::{lossy_affine4_requant_call_count, reset_lossy_affine4_requant_call_count},
@@ -14,11 +18,16 @@ use crate::{
 
 const TEST_NORM_NAME: &str = "output_norm.weight";
 const TEST_ARCH_QWEN3MOE: &str = "qwen3moe";
+#[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
 const TEST_ARCH_BAILING: &str = "bailing";
+#[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
 const TEST_BLK_DOT: &str = "blk.";
 const TEST_META_ARCH: &str = "general.architecture";
+#[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
 const ERR_EXPECTED_AFFINE8: &str = "expected RepackedTiles::Affine8";
+#[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
 const ERR_EXPECTED_3_LAYERS: &str = "expected 3 hybrid decoder layers";
+#[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
 const ERR_MISSING_DEV_WEIGHTS: &str = "expected pre-uploaded device_weights";
 
 #[test]
@@ -64,6 +73,7 @@ fn test_build_gguf_model_spec_uses_direct_typed_construction() -> Result<()> {
     Ok(())
 }
 
+#[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
 fn quantize_f32_to_gguf(gt: GT, src: &[f32]) -> Result<Vec<u8>> {
     match gt {
         GT::F32 => Ok(src.iter().flat_map(|v| v.to_le_bytes()).collect()),
@@ -162,6 +172,7 @@ fn quantize_f32_to_gguf(gt: GT, src: &[f32]) -> Result<Vec<u8>> {
     }
 }
 
+#[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
 fn build_six_format_payloads() -> Result<Vec<(&'static str, GT, Vec<u8>)>> {
     let qerr = |e: std::num::TryFromIntError| Error::Quant(e.to_string());
     let mut dense = [0.0_f32; 1024];
@@ -262,6 +273,7 @@ fn test_gpu_gguf_quant_linear_preserves_block_accuracy_without_requant() -> Resu
     Ok(())
 }
 
+#[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
 fn build_quantized_hybrid_gguf_store(hidden_32: bool) -> Result<Arc<Store>> {
     let (specs, u32_meta) = if hidden_32 {
         (
@@ -393,6 +405,7 @@ fn build_quantized_hybrid_gguf_store(hidden_32: bool) -> Result<Arc<Store>> {
     Ok(Arc::new(Store::from_vec(bytes)?))
 }
 
+#[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
 fn run_single_token_gpu_forward(model: &Model, token: u32) -> Result<Vec<f32>> {
     let gw = model.ensure_graph_weights()?;
     let kernels = flm_ops::KernelRegistry::new(Arc::clone(&model.context))?;

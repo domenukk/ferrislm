@@ -40,9 +40,10 @@ pub fn untrusted_mcp_provenance(tool_name: &str) -> Provenance {
 /// Returns `true` if `provenance` originated from an untrusted external MCP tool (`L83.C.1`).
 #[must_use]
 pub fn is_untrusted_mcp_provenance(provenance: &Provenance) -> bool {
-    provenance
-        .network_url()
-        .is_some_and(|url| url.starts_with(MCP_PROVENANCE_URL_PREFIX))
+    provenance.is_untrusted_mcp()
+        || provenance
+            .network_url()
+            .is_some_and(|url| url.starts_with(MCP_PROVENANCE_URL_PREFIX))
 }
 
 /// Read-only capability gate (`CapabilitySet::READ_ONLY`) enforced during `/plan` mode

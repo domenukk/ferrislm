@@ -4,11 +4,18 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ferrislm_app/src/core/platform/scheduled_script_wakeups.dart';
 import 'package:ferrislm_app/src/core/services/script_runner_service.dart';
+import 'package:ferrislm_app/src/core/services/turn_event.dart';
+import 'package:ferrislm_app/src/features/chat/models/chat_message.dart';
+import 'package:ferrislm_app/src/features/chat/models/chat_state.dart';
+import 'package:ferrislm_app/src/features/chat/models/message_role.dart';
+import 'package:ferrislm_app/src/features/chat/providers/chat_turn_helpers.dart';
 import 'package:ferrislm_app/src/features/model/presentation/widgets/onboarding_svg_icons.dart';
 import 'package:ferrislm_app/src/features/tasks/presentation/scheduled_tasks_screen.dart';
 import 'package:ferrislm_app/src/features/tasks/presentation/scheduled_wakeup_status_line.dart';
 import 'package:ferrislm_app/src/features/tasks/providers/scheduled_tasks_provider.dart';
 import 'package:ferrislm_app/src/features/tasks/providers/scheduled_wakeups_provider.dart';
+import 'package:ferrislm_app/src/features/tool/models/tool_execution.dart';
+import 'package:ferrislm_app/src/features/tool/models/tool_lifecycle.dart';
 
 import 'fake_script_runner_service.dart';
 
@@ -243,5 +250,77 @@ void main() {
 
       expect(container.read(wakeupStatusProvider).hasValue, isTrue);
     });
+
+    test(
+      'agent schedule tool completion syncs OS wake-up bridge without opening ScheduledTasksScreen',
+      () async {
+        final wakeups = _RecordingWakeups(
+          const WakeupOsSupported(WakeupMechanism.androidWorkManager),
+          nextDueAtMs: FakeScriptRunnerService.fixedNowMs,
+        );
+        late Ref capturedRef;
+        final probeProvider = Provider<int>((ref) {
+          capturedRef = ref;
+          return 0;
+        });
+        final container = ProviderContainer(
+          overrides: <Override>[
+            scheduledScriptWakeupsProvider.overrideWithValue(wakeups),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.read(probeProvider);
+
+        ChatState state = ChatState(
+          conversationId: 'conv_sched',
+          messages: <ChatMessage>[
+            ChatMessage(
+              id: 'msg_1',
+              role: MessageRole.assistant,
+              content: '',
+              createdAt: DateTime(2026),
+              tools: <ToolExecution>[
+                ToolExecution(
+                  id: 'call_sched_1',
+                  name: 'schedule',
+                  rawArgs: '{"delay_seconds":60,"prompt":"ping"}',
+                  lifecycle: ToolLifecycleState.running,
+                  timestamp: DateTime(2026),
+                ),
+              ],
+            ),
+          ],
+        );
+        ChatTurnHelpers.handleIncomingEvent(
+          msgId: 'msg_1',
+          event: const ToolCallCompleted(
+            callId: 'call_sched_1',
+            succeeded: true,
+            resultPreview: '{"timer_id":"tmr_0001"}',
+            duration: Duration(milliseconds: 5),
+          ),
+          convId: 'conv_sched',
+          activeConversationId: 'conv_sched',
+          ref: capturedRef,
+          completedUsages: <String, TurnCompleted>{},
+          applyStateUpdate: (String? _, ChatState Function(ChatState) fn) {
+            state = fn(state);
+          },
+          onAppendStreamingDelta: (_, __, {convId}) {},
+          onAppendReasoningDelta: (_, __, {convId}) {},
+          onAppendToolCall: (_, __, {convId}) {},
+          onStreamDone: (_, {convId}) {},
+          onStreamError: (_, {convId}) {},
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(
+          wakeups.syncCalls,
+          greaterThanOrEqualTo(1),
+          reason:
+              'Completing schedule tool must sync Android/iOS OS wake-up bridge immediately',
+        );
+      },
+    );
   });
 }

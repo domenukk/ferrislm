@@ -24,14 +24,15 @@ pub use cmd::{
     TtftTargetViolation, breakdown_prefill_tok_per_sec, build_ttft_chrome_trace,
     default_synthetic_ttft_breakdown, evaluate_ttft_ratio_targets, export_model_dir_to_gguf,
     export_model_dir_to_gguf_with_options, export_model_to_gguf, export_ttft_chrome_trace_json,
-    new_suffix_tokens, record_ttft_breakdown_tracing_spans, run_adapter_cmd,
-    run_adapter_convert_cmd, run_adapter_merge_cmd, run_bench_ttft, run_eval_cmd, run_export_cmd,
-    run_export_gguf, run_init, run_quantize_cmd, run_replay, run_ttft_bench_check,
+    new_suffix_tokens, record_ttft_breakdown_tracing_spans, run_adapter_cmd, run_bench_ttft,
+    run_export_cmd, run_export_gguf, run_init, run_quantize_cmd, run_replay, run_ttft_bench_check,
     run_ttft_bench_check_from_json_path, run_ttft_bench_check_with_spec,
     run_ttft_scripted_chat_bench, synthesize_chunks_from_breakdown, total_ttft_duration,
     validate_ttft_chrome_trace_nesting, validate_ttft_mpr_record, verify_gguf_import,
     write_ttft_mpr_record,
 };
+#[cfg(feature = "train")]
+pub use cmd::{run_adapter_convert_cmd, run_adapter_merge_cmd, run_eval_cmd};
 pub use mascot::{
     ColorMode, FerrisCliMood, render_default_ferris_cli_banner, render_ferris_cli_banner,
     render_ferris_cli_mascot,

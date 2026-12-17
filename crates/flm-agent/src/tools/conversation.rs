@@ -402,6 +402,40 @@ impl ConversationHistoryIndex {
         self.insert_record(role.into(), &content_str, false, false, timestamp_ms);
     }
 
+    /// Replaces all indexed turns belonging to `trajectory_id` while preserving turns from other
+    /// conversations so multi-conversation `conversation_search` and `trajectory_search` remain
+    /// complete across all hydrated trajectories.
+    pub fn replace_trajectory_turns<I>(&self, trajectory_id: impl Into<TrajectoryId>, turns: I)
+    where
+        I: IntoIterator<Item = (TurnSpeakerRole, String, u64)>,
+    {
+        let tid = trajectory_id.into();
+        let mut guard = match self.state.write() {
+            Ok(g) => g,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        guard.turns.retain(|existing| existing.trajectory_id != tid);
+        for (turn_index, (role, raw_input, timestamp_ms)) in turns.into_iter().enumerate() {
+            let mut raw = redact_master_key_in_turn_content(&raw_input);
+            if raw.len() > MAX_INDEXED_TURN_BYTES {
+                let safe_end = raw.floor_char_boundary(MAX_INDEXED_TURN_BYTES);
+                raw.truncate(safe_end);
+            }
+            if guard.turns.len() >= MAX_INDEXED_HISTORY_TURNS {
+                let _evicted = guard.turns.pop_front();
+            }
+            guard.turns.push_back(ConversationTurnRecord {
+                trajectory_id: tid.clone(),
+                turn_index,
+                role,
+                content: raw,
+                compacted: false,
+                tainted: false,
+                timestamp_ms,
+            });
+        }
+    }
+
     fn insert_record(
         &self,
         role: TurnSpeakerRole,

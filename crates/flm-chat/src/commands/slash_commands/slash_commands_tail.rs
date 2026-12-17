@@ -628,9 +628,23 @@ impl ChatApp {
                     }
                 }
             }
-            let consent_path = self.workdir().join(flm_agent::mcp::MCP_CONSENT_FILENAME);
+            let store_consent = self
+                .inner
+                .config
+                .store_dir
+                .join(flm_agent::mcp::MCP_CONSENT_FILENAME);
             let new_mgr = flm_agent::mcp::McpClientManager::from_mcp_config(mcp_cfg)
-                .with_consent_file(consent_path);
+                .with_consent_file(&store_consent);
+            let workdir_consent = self.workdir().join(flm_agent::mcp::MCP_CONSENT_FILENAME);
+            if workdir_consent != store_consent
+                && let Err(err) = new_mgr.load_consent_file(&workdir_consent)
+            {
+                tracing::warn!(
+                    path = %workdir_consent.display(),
+                    error = %err,
+                    "failed merging workspace mcp_consent.json during MCP config sync"
+                );
+            }
             for (transport, tools) in preserved {
                 new_mgr.attach_connected_server(transport, tools);
             }

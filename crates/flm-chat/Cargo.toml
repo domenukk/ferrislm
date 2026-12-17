@@ -1,6 +1,6 @@
 [package]
 name = "flm-chat"
-version = "0.2.3"
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -12,6 +12,18 @@ keywords.workspace = true
 categories.workspace = true
 
 [features]
+default = ["local-inference", "train", "js-engine"]
+# Enables on-device local model inference, quantization, and tiered KV session registry.
+# Disable (`default-features = false`) for a pure-agent / remote-provider build with zero local
+# inference, GPU, or media codec dependencies.
+local-inference = ["dep:flm-engine", "dep:flm-quant", "dep:flm-runtime"]
+train = ["local-inference", "dep:flm-train"]
+media = ["flm-engine?/media", "flm-runtime?/media", "flm-tokenizer/media"]
+js-engine = [
+  "flm-agent/tool-webview",
+  "flm-agent/dom-js",
+  "flm-runtime?/js-engine",
+]
 ios-restricted-features = ["flm-agent/ios-restricted-features"]
 
 [lints]
@@ -23,12 +35,14 @@ fast_rands.workspace = true
 llm-tool.workspace = true
 llm-tool-macros.workspace = true
 flm-common.workspace = true
-flm-agent.workspace = true
+flm-agent = { workspace = true, default-features = false, features = [
+  "desktop-tools-core",
+] }
 flm-config.workspace = true
 flm-get.workspace = true
 flm-box.workspace = true
 flm-vcs.workspace = true
-flm-tokenizer.workspace = true
+flm-tokenizer = { version = "0.2.3", path = "../flm-tokenizer", default-features = false }
 futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -46,10 +60,13 @@ hex.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 axum.workspace = true
-flm-engine.workspace = true
-flm-quant.workspace = true
-flm-runtime.workspace = true
-flm-train = { version = "0.2.2", path = "../flm-train", default-features = false }
+flm-engine = { version = "0.2.3", path = "../flm-engine", default-features = false, features = [
+  "vulkan",
+  "wgpu",
+], optional = true }
+flm-quant = { version = "0.2.3", path = "../flm-quant", optional = true }
+flm-runtime = { version = "0.2.3", path = "../flm-runtime", default-features = false, optional = true }
+flm-train = { version = "0.2.3", path = "../flm-train", default-features = false, optional = true }
 redb.workspace = true
 reqwest = { workspace = true, features = [
   "stream",

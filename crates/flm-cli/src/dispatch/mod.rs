@@ -68,6 +68,7 @@ struct QuantizeDispatchReportJson {
     peak_row_working_set_bytes: u64,
 }
 
+#[cfg(feature = "train")]
 #[derive(Debug, serde::Serialize)]
 struct EvalDispatchReportJson {
     evaluated_positions: usize,
@@ -78,6 +79,7 @@ struct EvalDispatchReportJson {
     peak_live_logit_elements: usize,
 }
 
+#[cfg(feature = "train")]
 #[derive(Debug, serde::Serialize)]
 struct FinetuneDispatchReportJson<'a> {
     completed_steps: usize,
@@ -94,6 +96,7 @@ struct FinetuneDispatchReportJson<'a> {
     durable_ledger_path: &'a Path,
 }
 
+#[cfg(feature = "train")]
 #[derive(Debug, serde::Serialize)]
 struct TrainHeadDispatchReportJson<'a> {
     mode: &'a str,
@@ -109,6 +112,7 @@ struct TrainHeadDispatchReportJson<'a> {
     output_path: String,
 }
 
+#[cfg(feature = "train")]
 #[derive(Debug, serde::Serialize)]
 struct DistilDispatchReportJson<'a, M> {
     plan_only: bool,
@@ -126,6 +130,7 @@ struct DistilDispatchReportJson<'a, M> {
     student_safetensors_path: &'a Path,
 }
 
+#[cfg(feature = "train")]
 #[derive(Debug, serde::Serialize)]
 struct PretrainDispatchReportJson<'a> {
     plan_only: bool,
@@ -199,6 +204,7 @@ fn dispatch_eval_ppl_cmd(
     ))
 }
 
+#[cfg(feature = "train")]
 fn dispatch_eval_cmd(args: &cmd::EvalCliArgs, json: bool) -> Result<()> {
     let report = cmd::run_eval_cmd(args)?;
     if json {
@@ -230,6 +236,7 @@ fn dispatch_eval_cmd(args: &cmd::EvalCliArgs, json: bool) -> Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "train")]
 fn dispatch_finetune_cmd(args: &cmd::FinetuneCliArgs, json: bool) -> Result<()> {
     let receipt = cmd::run_finetune_cmd(args)?;
     if json {
@@ -258,6 +265,7 @@ fn dispatch_finetune_cmd(args: &cmd::FinetuneCliArgs, json: bool) -> Result<()> 
     Ok(())
 }
 
+#[cfg(feature = "train")]
 fn dispatch_train_head_cmd(args: &cmd::TrainHeadCliArgs, json: bool) -> Result<()> {
     let receipt = cmd::run_train_head_cmd(args)?;
     if json {
@@ -288,6 +296,7 @@ fn dispatch_train_head_cmd(args: &cmd::TrainHeadCliArgs, json: bool) -> Result<(
     Ok(())
 }
 
+#[cfg(feature = "train")]
 fn dispatch_distil_cmd(args: &cmd::DistilCliArgs, json: bool) -> Result<()> {
     let receipt = cmd::run_distil_cmd(args)?;
     if json {
@@ -320,6 +329,7 @@ fn dispatch_distil_cmd(args: &cmd::DistilCliArgs, json: bool) -> Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "train")]
 fn dispatch_pretrain_cmd(args: &cmd::PretrainCliArgs, json: bool) -> Result<()> {
     let receipt = cmd::run_pretrain_cmd(args)?;
     if json {
@@ -347,6 +357,38 @@ fn dispatch_pretrain_cmd(args: &cmd::PretrainCliArgs, json: bool) -> Result<()> 
         );
     }
     Ok(())
+}
+
+#[cfg(not(feature = "train"))]
+fn train_feature_disabled_err(subcommand: &str) -> Result<()> {
+    Err(flm_common::Error::Config(format!(
+        "flm-cli was compiled without the `train` Cargo feature; rebuild with `--features train` to run `flm {subcommand}`"
+    )))
+}
+
+#[cfg(not(feature = "train"))]
+fn dispatch_eval_cmd(_args: &cmd::EvalCliArgs, _json: bool) -> Result<()> {
+    train_feature_disabled_err("eval")
+}
+
+#[cfg(not(feature = "train"))]
+fn dispatch_finetune_cmd(_args: &cmd::FinetuneCliArgs, _json: bool) -> Result<()> {
+    train_feature_disabled_err("finetune")
+}
+
+#[cfg(not(feature = "train"))]
+fn dispatch_train_head_cmd(_args: &cmd::TrainHeadCliArgs, _json: bool) -> Result<()> {
+    train_feature_disabled_err("train-head")
+}
+
+#[cfg(not(feature = "train"))]
+fn dispatch_distil_cmd(_args: &cmd::DistilCliArgs, _json: bool) -> Result<()> {
+    train_feature_disabled_err("distil")
+}
+
+#[cfg(not(feature = "train"))]
+fn dispatch_pretrain_cmd(_args: &cmd::PretrainCliArgs, _json: bool) -> Result<()> {
+    train_feature_disabled_err("pretrain")
 }
 
 fn dispatch_system_command(

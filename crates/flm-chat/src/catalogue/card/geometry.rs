@@ -58,7 +58,7 @@ pub(super) struct ResolvedEntryGeometry {
     pub(super) pack_kind: Option<flm_get::CheckpointPackKind>,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
 pub(super) fn resolve_spec_from_json_value(
     id: &str,
     value: &serde_json::Value,
@@ -78,7 +78,7 @@ pub(super) fn resolve_spec_from_json_value(
     }
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(not(all(not(target_arch = "wasm32"), feature = "local-inference")))]
 pub(super) const fn resolve_spec_from_json_value(
     _id: &str,
     _value: &serde_json::Value,

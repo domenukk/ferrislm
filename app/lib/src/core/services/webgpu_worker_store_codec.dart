@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show PlatformInt64Util;
 
 import '../../features/chat/data/trajectory_json_codec.dart';
 import '../../features/settings/data/browser_config_storage.dart';
@@ -15,16 +17,18 @@ import 'workspace_service_models.dart' show kLegacyWebGpuWorkspaceStorageKey;
 
 export 'webgpu_tool_call_history_codec.dart';
 
-/// Hydrated browser conversation, trajectory, and session snapshot (`L107.C.1`, `L181.C`).
+/// Hydrated browser conversation, trajectory, queued turns, and session snapshot (`L107.C.1`, `L181.C`).
 final class HydratedBrowserConversationStore {
   final List<ConversationSummary> conversations;
   final Map<String, List<MessageNodeDto>> trajectories;
   final SessionState? sessionState;
+  final Map<String, List<QueuedMessageItem>> queuedTurns;
 
   const HydratedBrowserConversationStore({
     required this.conversations,
     required this.trajectories,
     required this.sessionState,
+    this.queuedTurns = const <String, List<QueuedMessageItem>>{},
   });
 }
 
@@ -79,6 +83,10 @@ abstract final class WebGpuWorkerStoreCodec {
   static const String wireKeyConversationId = 'conversation_id';
   static const String wireKeySession = 'session';
   static const String wireKeyError = 'error';
+  static const String wireKeyQueuedTurns = 'queued_turns';
+  static const String wireKeyQueuedTurnId = 'id';
+  static const String wireKeyQueuedTurnText = 'text';
+  static const String wireKeyQueuedTurnAtMs = 'queued_at_ms';
 
   /// Non-engine control response tags routed outside generated `WorkerResponseMessage`.
   static const Set<String> controlOverlayResponseTypes = <String>{
@@ -539,6 +547,8 @@ abstract final class WebGpuWorkerStoreCodec {
         <(int, ConversationSummary)>[];
     final Map<String, List<MessageNodeDto>> trajectories =
         <String, List<MessageNodeDto>>{};
+    final Map<String, List<QueuedMessageItem>> queuedTurns =
+        <String, List<QueuedMessageItem>>{};
     final Object? rawConvs = raw[wireKeyConversations];
     if (rawConvs is Map) {
       rawConvs.forEach((Object? key, Object? value) {
@@ -551,6 +561,11 @@ abstract final class WebGpuWorkerStoreCodec {
         if (decoded != null) {
           ordered.add((decoded.$3, decoded.$1));
           trajectories[decoded.$1.id.field0] = decoded.$2;
+          final List<QueuedMessageItem> hydratedQueue =
+              decodeOpfsQueuedTurns(value);
+          if (hydratedQueue.isNotEmpty) {
+            queuedTurns[decoded.$1.id.field0] = hydratedQueue;
+          }
         } else {
           final String warning =
               '[WebGpuWorkerStoreCodec] Skipping malformed OPFS conversation entry key=$key';
@@ -570,7 +585,37 @@ abstract final class WebGpuWorkerStoreCodec {
       ],
       trajectories: trajectories,
       sessionState: session,
+      queuedTurns: queuedTurns,
     );
+  }
+
+  /// Decodes persisted `queued_turns` entries embedded in an OPFS conversation shard.
+  static List<QueuedMessageItem> decodeOpfsQueuedTurns(Object? rawConv) {
+    if (rawConv is! Map) return const <QueuedMessageItem>[];
+    final Object? rawQueue = rawConv[wireKeyQueuedTurns];
+    if (rawQueue is! List || rawQueue.isEmpty) {
+      return const <QueuedMessageItem>[];
+    }
+    final List<QueuedMessageItem> items = <QueuedMessageItem>[];
+    for (final Object? entry in rawQueue) {
+      if (entry is! Map) continue;
+      final String id = (entry[wireKeyQueuedTurnId] ?? '').toString().trim();
+      final String text = (entry[wireKeyQueuedTurnText] ?? '').toString();
+      if (id.isEmpty || text.isEmpty) continue;
+      final Object? rawTs = entry[wireKeyQueuedTurnAtMs];
+      final int queuedAtMs =
+          rawTs is int ? rawTs : (rawTs is num ? rawTs.toInt() : 0);
+      items.add(
+        QueuedMessageItem(
+          queueId: id,
+          promptText: text,
+          attachmentIds: const <String>[],
+          kind: const QueueItemKind.nextTurn(),
+          createdAtMs: PlatformInt64Util.from(queuedAtMs),
+        ),
+      );
+    }
+    return items;
   }
 
   static ConversationSummary? decodeOpfsConversationSummaryRow(Object? raw) {

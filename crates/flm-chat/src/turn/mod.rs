@@ -32,7 +32,7 @@ pub mod speculative_prefill;
 pub mod stats;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod step_scheduler;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
 pub mod tier_router;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod title_gen;

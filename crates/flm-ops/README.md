@@ -26,6 +26,13 @@ GPU compute kernels, templated WGSL shaders, typed tensor handles (`GpuTensor`),
 | `image_patchify`, `pixel_unshuffle`, `stft_mel`                    | Multimodal `ViT` patchification, spatial merge, and STFT Mel-spectrogram extraction                                                                                                                                                                                                                                               |
 | `backward/`                                                        | 13 GPU backward and `AdamW` kernels (`qmv_transposed_4bit`, `qmm_transposed_4bit`, `lora_backward`, `chunked_cross_entropy_backward`, `attention_gqa_backward`, `attention_mla_backward`, `kda_recurrent_backward`, `router_topk_backward`, `mrope_backward`, `gelu_backward`, `silu_backward`, `rmsnorm_backward`, `adamw_step`) |
 
+## Feature Flags
+
+- `vulkan` _(enabled by default)_: Enables native Vulkan compute (`gpu-compute/vulkan`), `spirv`, and build-time SPIR-V shader pre-compilation.
+- `wgpu` _(enabled by default)_: Enables WebGPU / `wgpu` compute (`gpu-compute/wgpu`) without compiling embedded SPIR-V when `vulkan` is disabled.
+- `media` _(enabled by default)_: Enables image and video decoders (`image`, `zune-jpeg`, `png`, `gif`, `image-webp`, `y4m`, `mp4`, `matroska-demuxer`). With `default-features = false`, decoder stubs return `Error::Config`.
+- `spirv`: Enables host WGSL/SPIR-V validation helpers without Vulkan runtime bindings.
+
 ## Getting Started
 
 ```rust

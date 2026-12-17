@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/layout_constants.dart';
 import '../../../core/constants/theme_constants.dart';
+import '../../../core/services/url_launcher_service.dart';
 import '../models/web_sandbox_config.dart';
 import '../models/webview_observation_event.dart';
 import '../providers/studio_provider.dart';
@@ -151,7 +151,10 @@ class _WebViewSandboxBridgeWidgetState
       final uri = Uri.tryParse(trimmed);
       if (uri != null) {
         unawaited(
-          launchUrl(uri, mode: LaunchMode.externalApplication),
+          UrlLauncherService.launch(
+            uri,
+            mode: UrlLaunchMode.externalApplication,
+          ),
         );
       }
       return;
@@ -211,14 +214,19 @@ class _WebViewSandboxBridgeWidgetState
     final Uri? loopbackUri =
         StudioNotifier.extractLiveLoopbackUri(_rawActiveHtml);
     if (loopbackUri != null) {
-      await launchUrl(loopbackUri, mode: LaunchMode.externalApplication);
+      await UrlLauncherService.launch(
+        loopbackUri,
+        mode: UrlLaunchMode.externalApplication,
+      );
       return;
     }
     if (kSupportsLocalHtmlPreviewServer) {
       final Uri previewUri =
           await LocalHtmlPreviewServer.shared.publishHtml(_preparedHtml);
-      final bool launched =
-          await launchUrl(previewUri, mode: LaunchMode.externalApplication);
+      final bool launched = await UrlLauncherService.launch(
+        previewUri,
+        mode: UrlLaunchMode.externalApplication,
+      );
       if (!launched) {
         _emitEvent(
           RuntimeErrorObservationEvent(
@@ -238,7 +246,10 @@ class _WebViewSandboxBridgeWidgetState
       mimeType: 'text/html',
       encoding: utf8,
     );
-    await launchUrl(dataUri, mode: LaunchMode.externalApplication);
+    await UrlLauncherService.launch(
+      dataUri,
+      mode: UrlLaunchMode.externalApplication,
+    );
   }
 
   void _clearControllerHandlers(WebViewSandboxController controller) {

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../features/studio/models/webview_observation_event.dart';
 import '../../features/studio/presentation/local_html_preview_server_stub.dart'
@@ -10,6 +9,7 @@ import '../../features/studio/presentation/webview_iframe_stub.dart'
 import '../../features/studio/presentation/webview_sandbox_payload_preparer.dart';
 import '../constants/layout_constants.dart';
 import '../constants/theme_constants.dart';
+import '../services/url_launcher_service.dart';
 
 /// Pure helpers for identifying previewable HTML/SVG fences and preparing them
 /// for opaque-origin sandboxed rendering.
@@ -163,8 +163,10 @@ class _HtmlFencePreviewModalState extends State<HtmlFencePreviewModal> {
     try {
       final Uri uri =
           await LocalHtmlPreviewServer.shared.publishHtml(_prepared);
-      final bool launched =
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final bool launched = await UrlLauncherService.launch(
+        uri,
+        mode: UrlLaunchMode.externalApplication,
+      );
       if (!launched && mounted) {
         setState(() => _launchError = '$_launchFailedPrefix$uri');
       }

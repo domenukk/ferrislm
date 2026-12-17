@@ -14,6 +14,13 @@ use super::{
 };
 use crate::{error::ChatError, events::ChatEvent, run::RunStatus, turn_control::TurnControl};
 
+enum NextTokenSelectOutcome {
+    Cancelled,
+    StreamClosed,
+    IdleTimeout,
+    Event(Option<TokenEvent>),
+}
+
 pub(crate) struct StreamStepConfig<'a> {
     pub(crate) parser_dialect: flm_agent::ParserDialect,
     pub(crate) initial_thinking: bool,
@@ -59,96 +66,107 @@ pub(crate) async fn stream_token_loop(
     let mut cut_by_repetition = false;
 
     loop {
-        tokio::select! {
-            biased;
-            () = cancel_token.cancelled() => {
+        let idle_sleep =
+            tokio::time::sleep(std::time::Duration::from_secs(STREAM_IDLE_WATCHDOG_SECS));
+        tokio::pin!(idle_sleep);
+        let mut next_ev_fut = handle.next_event();
+        let outcome = loop {
+            tokio::select! {
+                biased;
+                () = cancel_token.cancelled() => break NextTokenSelectOutcome::Cancelled,
+                () = ctx.stream_tx.closed() => break NextTokenSelectOutcome::StreamClosed,
+                Ok(status_ev) = remote_status_rx.recv() => {
+                    forward_remote_transport_status(ctx, step_cfg.active_model_id, status_ev).await;
+                }
+                ctrl = super::turn_exec_tail::poll_turn_control_rx(&mut control_rx) => {
+                    if !super::turn_exec_tail::handle_in_flight_control_message(
+                        ctx,
+                        cancel_token,
+                        ctrl,
+                    )
+                    .await
+                    {
+                        break NextTokenSelectOutcome::Cancelled;
+                    }
+                }
+                () = &mut idle_sleep => break NextTokenSelectOutcome::IdleTimeout,
+                event_opt = &mut next_ev_fut => break NextTokenSelectOutcome::Event(event_opt),
+            }
+        };
+        drop(next_ev_fut);
+        let event_opt = match outcome {
+            NextTokenSelectOutcome::Cancelled => {
                 handle.abort();
                 state.metrics.cancelled = true;
                 break;
             }
-            () = ctx.stream_tx.closed() => {
+            NextTokenSelectOutcome::StreamClosed => {
                 cancel_token.cancel();
                 handle.abort();
                 state.metrics.cancelled = true;
                 break;
             }
-            Ok(status_ev) = remote_status_rx.recv() => {
-                forward_remote_transport_status(ctx, step_cfg.active_model_id, status_ev).await;
-            }
-            ctrl = super::turn_exec_tail::poll_turn_control_rx(&mut control_rx) => {
-                if !super::turn_exec_tail::handle_in_flight_control_message(
-                    ctx,
-                    cancel_token,
-                    ctrl,
+            NextTokenSelectOutcome::IdleTimeout => {
+                let details =
+                    format!("stream idle watchdog expired after {STREAM_IDLE_WATCHDOG_SECS}s");
+                tracing::warn!(conv_id = %ctx.conv_id, turn_id = %ctx.turn_id, timeout_secs = STREAM_IDLE_WATCHDOG_SECS, "{details}");
+                cancel_token.cancel();
+                handle.abort();
+                state.metrics.cancelled = true;
+                let err_ev = ChatEvent::Error(ChatError::BackendError { details });
+                if let Err(e) = state.tree.apply_event_to_active_message(&err_ev) {
+                    tracing::warn!("failed to apply stream idle timeout error event: {e}");
+                }
+                send_and_record(
+                    &err_ev,
+                    ctx.conv_id,
+                    ctx.turn_id,
+                    ctx.stream_tx,
+                    &mut state.metrics.recorded_events,
                 )
-                .await
-                {
-                    handle.abort();
-                    state.metrics.cancelled = true;
-                    break;
-                }
+                .await;
+                break;
             }
-            timed_event = tokio::time::timeout(std::time::Duration::from_secs(STREAM_IDLE_WATCHDOG_SECS), handle.next_event()) => {
-                let Ok(event_opt) = timed_event else {
-                    let details = format!("stream idle watchdog expired after {STREAM_IDLE_WATCHDOG_SECS}s");
-                    tracing::warn!(conv_id = %ctx.conv_id, turn_id = %ctx.turn_id, timeout_secs = STREAM_IDLE_WATCHDOG_SECS, "{details}");
-                    cancel_token.cancel();
-                    handle.abort();
-                    state.metrics.cancelled = true;
-                    let err_ev = ChatEvent::Error(ChatError::BackendError { details });
-                    if let Err(e) = state.tree.apply_event_to_active_message(&err_ev) {
-                        tracing::warn!("failed to apply stream idle timeout error event: {e}");
-                    }
-                    send_and_record(
-                        &err_ev,
-                        ctx.conv_id,
-                        ctx.turn_id,
-                        ctx.stream_tx,
-                        &mut state.metrics.recorded_events,
-                    )
-                    .await;
-                    break;
-                };
-                let Some(token_ev) = event_opt else {
-                    break;
-                };
-                let is_finish = matches!(token_ev, TokenEvent::Finish);
-                let sampled_token = handle.last_token_id().or_else(|| token_ev.token_id());
-                if initial_thinking_open
-                    && matches!(token_ev, TokenEvent::Reasoning(_))
-                    && state.metrics.accumulated_full_text.is_empty()
-                {
-                    initial_thinking_open = false;
-                    let close_tag = parser.dialect().thinking_close_delimiter();
-                    let close_delimiter = if close_tag.is_empty() {
-                        flm_agent::TAG_THINK_END
-                    } else {
-                        close_tag
-                    };
-                    drop(parser.push(close_delimiter));
-                }
+            NextTokenSelectOutcome::Event(opt) => opt,
+        };
+        let Some(token_ev) = event_opt else {
+            break;
+        };
+        let is_finish = matches!(token_ev, TokenEvent::Finish);
+        let sampled_token = handle.last_token_id().or_else(|| token_ev.token_id());
+        if initial_thinking_open
+            && matches!(token_ev, TokenEvent::Reasoning(_))
+            && state.metrics.accumulated_full_text.is_empty()
+        {
+            initial_thinking_open = false;
+            let close_tag = parser.dialect().thinking_close_delimiter();
+            let close_delimiter = if close_tag.is_empty() {
+                flm_agent::TAG_THINK_END
+            } else {
+                close_tag
+            };
+            drop(parser.push(close_delimiter));
+        }
 
-                if let Some(should_exit) = handle_token_event(
-                    ctx,
-                    state,
-                    (&mut parser, &mut buffering_tool_announced),
-                    (&mut content_repetition, &mut reasoning_repetition),
-                    step_cfg.active_model_id,
-                    sampled_token,
-                    token_ev,
-                )
-                .await
-                {
-                    if !is_finish {
-                        cut_by_repetition = should_exit;
-                        handle.abort();
-                    }
-                    if !should_exit {
-                        return false;
-                    }
-                    break;
-                }
+        if let Some(should_exit) = handle_token_event(
+            ctx,
+            state,
+            (&mut parser, &mut buffering_tool_announced),
+            (&mut content_repetition, &mut reasoning_repetition),
+            step_cfg.active_model_id,
+            sampled_token,
+            token_ev,
+        )
+        .await
+        {
+            if !is_finish {
+                cut_by_repetition = should_exit;
+                handle.abort();
             }
+            if !should_exit {
+                return false;
+            }
+            break;
         }
     }
 
@@ -227,7 +245,7 @@ async fn record_token_metrics(
     let is_first = state.metrics.first_token_time.is_none();
     if is_first {
         state.metrics.first_token_time = Some(Instant::now());
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
         state
             .metrics
             .maybe_capture_backend_ttft_breakdown(ctx.conv_id.as_str(), active_model_id);
@@ -847,7 +865,7 @@ async fn handle_token_event(
             None
         }
         TokenEvent::Finish => {
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "local-inference"))]
             state
                 .metrics
                 .maybe_capture_backend_ttft_breakdown(ctx.conv_id.as_str(), active_model_id);

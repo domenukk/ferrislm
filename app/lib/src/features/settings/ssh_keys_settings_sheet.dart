@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/layout_constants.dart';
 import '../../core/constants/tool_action_constants.dart';
 import '../../core/notifications/modal_gate.dart';
+import '../../core/services/native_file_dialog_service.dart';
 import '../../core/services/ssh_key_vault_service.dart';
 import '../project/providers/project_provider.dart';
 import 'presentation/widgets/ssh_key_import_card.dart';
@@ -94,7 +94,7 @@ class _SshKeysSettingsSheetState extends ConsumerState<SshKeysSettingsSheet> {
 
   Future<void> _handlePickKeyFile() async {
     try {
-      final PlatformFile? picked = await FilePicker.pickFile(
+      final PickedPlatformFile? picked = await NativeFileDialogService.pickFile(
         dialogTitle: 'Select OpenSSH Private Key (id_ed25519 / .pem)',
       );
       if (picked == null) {

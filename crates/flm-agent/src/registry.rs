@@ -488,5 +488,6 @@ impl InheritedTurnTaintSlot {
 }
 
 mod dispatch;
+#[cfg(feature = "tool-webview")]
 pub(crate) use dispatch::current_dispatch_conversation_id;
 mod registry_tail;
