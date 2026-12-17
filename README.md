@@ -1,16 +1,14 @@
 <div align="center">
 
-<img src="assets/ferrislm-logo.svg" alt="ferrisLM" width="100%">
+<img src="assets/ferrislm-logo.svg" alt="ferrisLM — Local AI assistant, coding agent, and model server in Rust" width="780">
 
-# ferrisLM (`flm`)
-
-Local AI assistant, coding agent, and model server in Rust.
-
+[![crates.io](https://img.shields.io/crates/v/flm-cli?style=for-the-badge&logo=rust)](https://crates.io/crates/flm-cli)
+[![Web App](https://img.shields.io/badge/Web%20App-dmnk.co%2Fferrislm-f74c00?style=for-the-badge)](https://dmnk.co/ferrislm/app/)
 [![Rust](https://img.shields.io/badge/rustc-1.100+-orange?style=for-the-badge&logo=rust)](./rust-toolchain.toml)
 [![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20iOS%20%7C%20Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20Web-success?style=for-the-badge)](#applications)
 [![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=for-the-badge)](./LICENSE-MIT)
 
-[Quickstart](#quickstart) · [Getting Started](./docs/getting-started.md) · [CLI & Server](#cli--server) · [Cloud & Remote](#cloud--remote) · [App & Web](#app--web) · [Docs](#documentation) · [中文](./README_zh.md)
+[Website](https://dmnk.co/ferrislm/) · [Web App](https://dmnk.co/ferrislm/app/) · [Quickstart](#quickstart) · [Getting Started](./docs/getting-started.md) · [CLI & Server](#cli--server) · [Cloud & Remote](#cloud--remote) · [App & Web](#app--web) · [Docs](#documentation) · [中文](./README_zh.md)
 
 </div>
 
@@ -41,23 +39,30 @@ Runs quantized SafeTensors and GGUF models locally on Vulkan, Metal (MoltenVK), 
 
 ## Applications
 
-| Target                   | Path                                                   | What it is                                                                             |
-| :----------------------- | :----------------------------------------------------- | :------------------------------------------------------------------------------------- |
-| **CLI & Server (`flm`)** | [`crates/flm-cli`](./crates/flm-cli)                   | Chat, coding agent, TUI, downloader, benchmarks, and multi-protocol HTTP/MCP server.   |
-| **Desktop & Mobile App** | [`app/`](./app) + [`crates/flm-ffi`](./crates/flm-ffi) | Flutter client for Android, iOS, Linux, macOS, and Windows over `flutter_rust_bridge`. |
-| **Browser Web App**      | [`app/`](./app) + [`crates/flm-web`](./crates/flm-web) | Flutter Web + WASM/WebGPU worker streaming weights from OPFS with persistent chats.    |
+| Target                   | Path                                                   | What it is                                                                                                |
+| :----------------------- | :----------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
+| **CLI & Server (`flm`)** | [`crates/flm-cli`](./crates/flm-cli)                   | Chat, coding agent, TUI, downloader, benchmarks, and multi-protocol HTTP/MCP server.                      |
+| **Desktop & Mobile App** | [`app/`](./app) + [`crates/flm-ffi`](./crates/flm-ffi) | Flutter client for Android, iOS, Linux, macOS, and Windows over `flutter_rust_bridge`.                    |
+| **Browser Web App**      | [`app/`](./app) + [`crates/flm-web`](./crates/flm-web) | Flutter Web + WASM/WebGPU worker streaming weights from OPFS ([live app](https://dmnk.co/ferrislm/app/)). |
 
 ## Quickstart
 
-Requires **Rust 1.100+** ([`rust-toolchain.toml`](./rust-toolchain.toml)).
+Try it directly in a WebGPU browser at **[dmnk.co/ferrislm/app](https://dmnk.co/ferrislm/app/)**, or install the `flm` CLI (requires **Rust 1.100+**, [`rust-toolchain.toml`](./rust-toolchain.toml)):
 
 ```bash
+# Install from crates.io
+cargo install flm-cli
+
+# Or build from source
 git clone https://github.com/domenukk/ferrislm.git
 cd ferrislm
-
 cargo build --release --bin flm
 export PATH="$PWD/target/release:$PATH"
+```
 
+Verify your backend, download a model, and start chatting:
+
+```bash
 flm doctor                        # Check GPU / backend availability
 flm search "gemma-4" --limit 5    # Browse Hugging Face Hub models
 flm download edge0-8b             # Or any hf://owner/repo / ollama://<model>
@@ -118,15 +123,11 @@ just serve-web       # Serve locally on http://127.0.0.1:8085
 > [!NOTE]
 > Browser WebGPU and OPFS model downloads require a secure context (`http://127.0.0.1`, `http://localhost`, or `https://`).
 
-## GitHub Pages
-
-The static landing page ([`landing/`](./landing)) and browser WebGPU app ([`app/`](./app)) deploy together via [`.github/workflows/pages.yml`](./.github/workflows/pages.yml) on pushes to `main` (and `workflow_dispatch`). Enable **Settings › Pages › Source: GitHub Actions** in your repository, or package locally:
+The hosted landing page ([`landing/`](./landing)) and browser app live at **[dmnk.co/ferrislm](https://dmnk.co/ferrislm/)** (deployed on pushes to `main` via [`.github/workflows/pages.yml`](./.github/workflows/pages.yml)). To package the same static bundle for self-hosting (with `.nojekyll` and path-adaptive `_site/app/`):
 
 ```bash
 python3 scripts/pack_web.py --out-dir _site --no-zip
 ```
-
-`_site/index.html` serves the landing page, `_site/app/` serves the path-adaptive Flutter Web + WASM app, and `.nojekyll` is included automatically.
 
 ## Development
 

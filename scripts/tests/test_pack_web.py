@@ -210,6 +210,25 @@ class TestPackWebExternalOutDir(unittest.TestCase):
             "build_web_worker.py must enable wgpu,media in both wasm-pack and cargo build paths",
         )
 
+    def test_web_index_waits_for_worker_wasm_module_and_aborts_on_error(self) -> None:
+        import re
+
+        index_html = (REPO_ROOT / "app" / "web" / "index.html").read_text(encoding="utf-8")
+        wait_match = re.search(r"var\s+WORKER_MODULE_SHARE_WAIT_MS\s*=\s*(\d+)\s*;", index_html)
+        self.assertIsNotNone(wait_match, "WORKER_MODULE_SHARE_WAIT_MS missing from app/web/index.html")
+        assert wait_match is not None
+        self.assertGreaterEqual(
+            int(wait_match.group(1)),
+            30_000,
+            "WORKER_MODULE_SHARE_WAIT_MS must exceed cold-CDN WASM download time to avoid duplicate fetches",
+        )
+        self.assertIn("notifyWorkerModuleFailed", index_html)
+        self.assertIn("payload && payload.error", index_html)
+        self.assertIn("workerFailed", index_html)
+
+        worker_ts = (REPO_ROOT / "app" / "web" / "flm_worker.ts").read_text(encoding="utf-8")
+        self.assertIn("failPendingModulePorts", worker_ts)
+
 
 if __name__ == "__main__":
     unittest.main()

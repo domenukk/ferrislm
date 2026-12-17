@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 250" width="100%" height="100%" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 236" width="100%" height="100%" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
   <defs>
     <!-- App Icon Deep Espresso-Obsidian Background Gradients -->
     <linearGradient id="bgBaseGrad" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -96,14 +96,18 @@
     </filter>
 
     <style>
-      .brand-sub { fill: #334155; }
-      .brand-tech { fill: #64748B; }
-      .badge-bg { fill: #0F172A; }
-      .badge-text { fill: #E2E8F0; }
+      .brand-kicker { fill: #C43200; }
+      .brand-sub { fill: #1E293B; }
+      .brand-tech { fill: #475569; }
+      .brand-dot { fill: #94A3B8; }
+      .brand-lm { fill: #0284C7; }
 
       @media (prefers-color-scheme: dark) {
+        .brand-kicker { fill: #FF7433; }
         .brand-sub { fill: #F1F5F9; }
-        .brand-tech { fill: #94A3B8; }
+        .brand-tech { fill: #CBD5E1; }
+        .brand-dot { fill: #64748B; }
+        .brand-lm { fill: url(#lmTextGrad); }
       }
 
       @keyframes haloPulse {
@@ -135,7 +139,7 @@
   </defs>
 
   <!-- Rounder 3D Mascot on the Left -->
-  <g id="mascot-mark" transform="translate(20, 46) scale(0.225)">
+  <g id="mascot-mark" transform="translate(28, 38) scale(0.22)">
 <!-- ==================== ATTENTION HALO (ANCHORED TO PINCER TIPS) ==================== -->
   <g id="attention-halo">
     <path d="M 152,225 C 250,-112 950,-112 1048,225" fill="none" stroke="url(#haloGrad)" stroke-width="18" stroke-linecap="round" class="anim-halo"/>
@@ -266,36 +270,17 @@
   </g>
 
   <!-- Brand Typography on the Right -->
-  <g id="brand-typography" transform="translate(315, 42)">
-    <!-- Pill Badge -->
-    <g transform="translate(0, 0)">
-      <rect x="0" y="0" width="285" height="28" rx="14" class="badge-bg" stroke="url(#haloGrad)" stroke-width="1.6"/>
-      <circle cx="14" cy="14" r="4" fill="#00D2FF" filter="url(#glow)"/>
-      <text x="27" y="18.5" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="11.5" font-weight="800" class="badge-text" letter-spacing="1.2">
-        RUST MoE INFERENCE ENGINE
-      </text>
-    </g>
+  <g id="brand-typography" transform="translate(316, 46)">
+    <!-- Kicker -->
+    <text x="2" y="14" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700" class="brand-kicker" letter-spacing="1.4">OPEN SOURCE · RUST · MIT / APACHE-2.0</text>
 
-    <!-- Main Wordmark: FerrisLM -->
-    <g transform="translate(0, 88)">
-      <text x="0" y="0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="66" font-weight="900" letter-spacing="-1.5" fill="url(#ferrisTextGrad)">Ferris</text>
-      <text x="192" y="0" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="66" font-weight="900" letter-spacing="-1.5" fill="url(#lmTextGrad)">LM</text>
-      <!-- Token Bracket Accent -->
-      <text x="306" y="-28" font-family="ui-monospace, SFMono-Regular, monospace" font-size="24" font-weight="700" fill="#00D2FF" opacity="0.9">[ ]</text>
-    </g>
+    <!-- Main Wordmark: ferrisLM (single text node for exact cross-platform kerning) -->
+    <text x="0" y="84" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="68" font-weight="900" letter-spacing="-1.8"><tspan fill="url(#ferrisTextGrad)">ferris</tspan><tspan class="brand-lm">LM</tspan></text>
 
     <!-- Subtitle -->
-    <text x="2" y="124" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16.5" font-weight="800" class="brand-sub" letter-spacing="0.4">
-      High-Performance Mixture-of-Experts On-Device
-    </text>
+    <text x="2" y="118" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="17" font-weight="600" class="brand-sub">Local AI assistant, coding agent, and model server</text>
 
     <!-- Technical Pillars -->
-    <g transform="translate(2, 154)" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="700" class="brand-tech">
-      <text x="0" y="0">
-        <tspan fill="#F74C00">⚡</tspan> SSD Expert Streaming
-        <tspan fill="#38BDF8" dx="14">⚡</tspan> Lookahead Prerouter
-        <tspan fill="#A855F7" dx="14">⚡</tspan> Pure Vulkan &amp; WebGPU
-      </text>
-    </g>
+    <text x="2" y="148" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12.5" font-weight="600" class="brand-tech">Vulkan · Metal · WebGPU · CPU<tspan class="brand-dot" dx="10">/</tspan><tspan dx="10">SafeTensors &amp; GGUF</tspan><tspan class="brand-dot" dx="10">/</tspan><tspan dx="10">OpenAI &amp; MCP</tspan></text>
   </g>
 </svg>

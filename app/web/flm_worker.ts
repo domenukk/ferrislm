@@ -150,6 +150,23 @@ function flushCompiledModulePorts(mod: WebAssembly.Module): void {
   }
 }
 
+function failPendingModulePorts(err: unknown): void {
+  const detail = formatErrorDetail(err);
+  while (pendingModulePorts.length > 0) {
+    const port = pendingModulePorts.shift();
+    if (port === undefined) {
+      continue;
+    }
+    try {
+      port.postMessage({ error: detail });
+    } catch (postErr: unknown) {
+      console.warn(`${WORKER_LOG_PREFIX} Failed posting WASM compile error to UI port:`, postErr);
+    } finally {
+      port.close();
+    }
+  }
+}
+
 async function loadAndCompileWasmModule(): Promise<WebAssembly.Module | null> {
   if (compiledWasmModule !== null) {
     return compiledWasmModule;
@@ -215,6 +232,7 @@ function handleWasmModulePortBind(port: MessagePort): void {
   pendingModulePorts.push(port);
   loadAndCompileWasmModule().catch((err: unknown) => {
     console.warn(`${WORKER_LOG_PREFIX} Background WASM compilation for UI bridge failed:`, err);
+    failPendingModulePorts(err);
   });
 }
 

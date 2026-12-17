@@ -194,6 +194,7 @@ class TestFlmWebWorkerMultitab(unittest.TestCase):
                 "--moduleResolution",
                 "bundler",
                 "--esModuleInterop",
+                "--skipLibCheck",
                 "--lib",
                 "ESNext,WebWorker",
                 "--outDir",

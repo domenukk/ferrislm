@@ -124,8 +124,8 @@
         var MODULE_PORT_READY_KIND = "__flm_wasm_module_ready";
         var WASM_GLUE_MODULE_PATH = "./pkg/flm_web.js";
         var WASM_BINARY_PATH = "./pkg/flm_web_bg.wasm";
-        var WORKER_MODULE_SHARE_WAIT_MS = 2500;
-        var WORKER_SPAWN_GRACE_MS = 120;
+        var WORKER_MODULE_SHARE_WAIT_MS = 60000;
+        var WORKER_SPAWN_GRACE_MS = 1500;
         var IDLE_HYDRATE_TIMEOUT_MS = 1500;
         var IDLE_FALLBACK_DELAY_MS = 64;
 
@@ -186,10 +186,12 @@
           reusedWorkerModule: false,
           workerSpawnObserved: false,
           workerModuleObserved: false,
+          workerFailed: false,
         };
         globalThis.__flm_wasm_bootstrap_state = bootState;
 
         var sharedWorkerModule = null;
+        var workerFailed = false;
         var glueModulePromise = null;
         var workerModuleWaiters = [];
         var workerSpawnWaiters = [];
@@ -230,6 +232,19 @@
           return hydrateRustMarkdownBridge(0, 0);
         }
 
+        function notifyWorkerModuleFailed(reason) {
+          if (sharedWorkerModule !== null || workerFailed) {
+            return;
+          }
+          workerFailed = true;
+          bootState.workerFailed = true;
+          console.warn("[ferrisLM] Worker WASM module handoff failed:", reason);
+          while (workerModuleWaiters.length > 0) {
+            var resolve = workerModuleWaiters.shift();
+            if (resolve) resolve(null);
+          }
+        }
+
         if (typeof window.Worker === "function" && typeof window.MessageChannel === "function") {
           var NativeWorker = window.Worker;
           function SharedModuleWorker(scriptURL, options) {
@@ -248,9 +263,32 @@
                   var onSpawn = workerSpawnWaiters.shift();
                   if (onSpawn) onSpawn();
                 }
+                if (typeof instance.addEventListener === "function") {
+                  instance.addEventListener(
+                    "error",
+                    function (errEv) {
+                      notifyWorkerModuleFailed(
+                        (errEv && (errEv.message || errEv.error)) || "worker error",
+                      );
+                    },
+                    { once: true },
+                  );
+                  instance.addEventListener(
+                    "messageerror",
+                    function () {
+                      notifyWorkerModuleFailed("worker messageerror");
+                    },
+                    { once: true },
+                  );
+                }
                 var channel = new MessageChannel();
                 channel.port1.onmessage = function (ev) {
                   var payload = ev && ev.data;
+                  if (payload && payload.error) {
+                    notifyWorkerModuleFailed(payload.error);
+                    channel.port1.close();
+                    return;
+                  }
                   var readyPromise =
                     payload && payload.module instanceof WebAssembly.Module
                       ? notifyWorkerModule(payload.module)
@@ -277,7 +315,7 @@
         }
 
         function waitForSharedWorkerModule(timeoutMs, extendOnSpawnMs) {
-          if (sharedWorkerModule !== null || timeoutMs <= 0) {
+          if (sharedWorkerModule !== null || workerFailed || timeoutMs <= 0) {
             return Promise.resolve(sharedWorkerModule);
           }
           return new Promise(function (resolve) {

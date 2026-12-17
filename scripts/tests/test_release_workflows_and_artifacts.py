@@ -429,6 +429,9 @@ class TestReleaseWorkflowsAndArtifacts(unittest.TestCase):
             self.assertIn("android: false", block, f"{label} must preserve Android SDK/NDK")
             self.assertIn('java-version: "21"', block, f"{label} must use Java 21")
 
+        # Windows job uses bash line-continuation when invoking run_ci_cargo_tests.py.
+        self.assertIn("shell: bash", ci_jobs["check-windows"])
+
     def test_no_rust_include_macro_references_untracked_files(self) -> None:
         tracked = set(
             subprocess.check_output(["git", "ls-files"], cwd=REPO_ROOT, text=True).splitlines()

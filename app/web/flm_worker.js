@@ -128,6 +128,22 @@ function flushCompiledModulePorts(mod) {
     sendCompiledModuleAndTrackAck(port, mod);
   }
 }
+function failPendingModulePorts(err) {
+  const detail = formatErrorDetail(err);
+  while (pendingModulePorts.length > 0) {
+    const port = pendingModulePorts.shift();
+    if (port === undefined) {
+      continue;
+    }
+    try {
+      port.postMessage({ error: detail });
+    } catch (postErr) {
+      console.warn(`${WORKER_LOG_PREFIX} Failed posting WASM compile error to UI port:`, postErr);
+    } finally {
+      port.close();
+    }
+  }
+}
 async function loadAndCompileWasmModule() {
   if (compiledWasmModule !== null) {
     return compiledWasmModule;
@@ -191,6 +207,7 @@ function handleWasmModulePortBind(port) {
   pendingModulePorts.push(port);
   loadAndCompileWasmModule().catch((err) => {
     console.warn(`${WORKER_LOG_PREFIX} Background WASM compilation for UI bridge failed:`, err);
+    failPendingModulePorts(err);
   });
 }
 const coordinator = new WorkerLeaderCoordinator(

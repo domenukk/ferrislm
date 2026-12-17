@@ -1,16 +1,14 @@
 <div align="center">
 
-<img src="assets/ferrislm-logo.svg" alt="ferrisLM" width="100%">
+<img src="assets/ferrislm-logo.svg" alt="ferrisLM — 基于 Rust 构建的本地 AI 助手、编程智能体与模型服务器" width="780">
 
-# ferrisLM (`flm`)
-
-基于 Rust 构建的本地 AI 助手、编程智能体与模型服务器。
-
+[![crates.io](https://img.shields.io/crates/v/flm-cli?style=for-the-badge&logo=rust)](https://crates.io/crates/flm-cli)
+[![Web App](https://img.shields.io/badge/Web%20App-dmnk.co%2Fferrislm-f74c00?style=for-the-badge)](https://dmnk.co/ferrislm/app/)
 [![Rust](https://img.shields.io/badge/rustc-1.100+-orange?style=for-the-badge&logo=rust)](./rust-toolchain.toml)
 [![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20iOS%20%7C%20Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20Web-success?style=for-the-badge)](#组件概览)
 [![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue?style=for-the-badge)](./LICENSE-MIT)
 
-[English](./README.md) · 中文 · [快速开始](#快速开始) · [入门指南](./docs/getting-started.md) · [CLI 与服务器](#cli-与服务器) · [云端与远程](#云端与远程) · [客户端与网页版](#客户端与网页版) · [文档](#文档)
+[English](./README.md) · 中文 · [官网](https://dmnk.co/ferrislm/) · [在线网页版](https://dmnk.co/ferrislm/app/) · [快速开始](#快速开始) · [入门指南](./docs/getting-started.md) · [CLI 与服务器](#cli-与服务器) · [云端与远程](#云端与远程) · [客户端与网页版](#客户端与网页版) · [文档](#文档)
 
 </div>
 
@@ -41,23 +39,30 @@
 
 ## 组件概览
 
-| 目标                     | 路径                                                   | 说明                                                                       |
-| :----------------------- | :----------------------------------------------------- | :------------------------------------------------------------------------- |
-| **CLI 与服务器 (`flm`)** | [`crates/flm-cli`](./crates/flm-cli)                   | 对话、编程智能体、TUI、模型下载、基准测试及多协议 HTTP/MCP 服务。          |
-| **桌面与移动端应用**     | [`app/`](./app) + [`crates/flm-ffi`](./crates/flm-ffi) | 基于 `flutter_rust_bridge` 的 Android、iOS、Linux、macOS、Windows 客户端。 |
-| **浏览器网页版**         | [`app/`](./app) + [`crates/flm-web`](./crates/flm-web) | Flutter Web + WASM/WebGPU Worker，通过 OPFS 流式读取权重并持久化对话。     |
+| 目标                     | 路径                                                   | 说明                                                                                                    |
+| :----------------------- | :----------------------------------------------------- | :------------------------------------------------------------------------------------------------------ |
+| **CLI 与服务器 (`flm`)** | [`crates/flm-cli`](./crates/flm-cli)                   | 对话、编程智能体、TUI、模型下载、基准测试及多协议 HTTP/MCP 服务。                                       |
+| **桌面与移动端应用**     | [`app/`](./app) + [`crates/flm-ffi`](./crates/flm-ffi) | 基于 `flutter_rust_bridge` 的 Android、iOS、Linux、macOS、Windows 客户端。                              |
+| **浏览器网页版**         | [`app/`](./app) + [`crates/flm-web`](./crates/flm-web) | Flutter Web + WASM/WebGPU Worker，通过 OPFS 流式读取权重（[在线体验](https://dmnk.co/ferrislm/app/)）。 |
 
 ## 快速开始
 
-需要 **Rust 1.100+**（[`rust-toolchain.toml`](./rust-toolchain.toml)）。
+可直接在支持 WebGPU 的浏览器中打开 **[dmnk.co/ferrislm/app](https://dmnk.co/ferrislm/app/)**，或安装 `flm` CLI（需要 **Rust 1.100+**，[`rust-toolchain.toml`](./rust-toolchain.toml)）：
 
 ```bash
+# 从 crates.io 安装
+cargo install flm-cli
+
+# 或从源码构建
 git clone https://github.com/domenukk/ferrislm.git
 cd ferrislm
-
 cargo build --release --bin flm
 export PATH="$PWD/target/release:$PATH"
+```
 
+检查后端、下载模型并开始对话：
+
+```bash
 flm doctor                        # 检查 GPU / 后端可用性
 flm search "gemma-4" --limit 5    # 浏览 Hugging Face Hub 模型
 flm download edge0-8b             # 或任意 hf://owner/repo / ollama://<model>
@@ -118,15 +123,11 @@ just serve-web       # 本地预览 http://127.0.0.1:8085
 > [!NOTE]
 > 浏览器 WebGPU 与 OPFS 模型下载需要安全上下文（`http://127.0.0.1`、`http://localhost` 或 `https://`）。
 
-## GitHub Pages
-
-静态落地页（[`landing/`](./landing)）与浏览器 WebGPU 应用（[`app/`](./app)）通过 [`.github/workflows/pages.yml`](./.github/workflows/pages.yml) 在推送到 `main`（或手动 `workflow_dispatch`）时自动部署。在仓库中开启 **Settings › Pages › Source: GitHub Actions**，或本地打包：
+静态落地页（[`landing/`](./landing)）与在线网页版托管于 **[dmnk.co/ferrislm](https://dmnk.co/ferrislm/)**（推送到 `main` 时由 [`.github/workflows/pages.yml`](./.github/workflows/pages.yml) 自动部署）。如需自行托管，可在本地打包静态站点（自动包含 `.nojekyll` 与自适应子路径的 `_site/app/`）：
 
 ```bash
 python3 scripts/pack_web.py --out-dir _site --no-zip
 ```
-
-`_site/index.html` 为落地页，`_site/app/` 为自适应子路径的 Flutter Web + WASM 应用，并自动附带 `.nojekyll`。
 
 ## 开发命令
 

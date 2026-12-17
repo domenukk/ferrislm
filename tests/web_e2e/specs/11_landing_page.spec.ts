@@ -26,7 +26,9 @@ test.describe("ferrisLM Landing Page Verification", () => {
 
     await expect(page.locator(".brand-wordmark").first()).toHaveText("ferrisLM");
     await expect(page.locator(".hero-heading")).toContainText("Run AI models locally");
-    await expect(page.locator(".pill-v", { hasText: "8B–35B MoE · Qwen · Gemma 4" })).toBeVisible();
+    await expect(
+      page.locator(".pill-v", { hasText: "0.8B–145B MoE · Qwen · Gemma 4" }),
+    ).toBeVisible();
     await expect(page.locator(".pill-v", { hasText: "Desktop · Mobile · Web" })).toBeVisible();
     await expect(page.locator(".pill-v", { hasText: "Vulkan · Metal · WebGPU" })).toBeVisible();
 
@@ -36,8 +38,8 @@ test.describe("ferrisLM Landing Page Verification", () => {
       "macOS Apple Silicon",
       "Linux x64",
       "Android (.apk)",
-      "iOS (Metal)",
-      "WebGPU + WASM",
+      "iOS",
+      "Web (Browser)",
     ]) {
       await expect(page.locator(".binary-chip", { hasText: label })).toBeVisible();
     }

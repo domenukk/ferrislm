@@ -11,6 +11,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.11.1",
     "@playwright/test": "^1.63.0",
+    "@types/node": "^24.0.9",
     "prettier": "^3.6.2",
     "typescript": "^7.0.2"
   }

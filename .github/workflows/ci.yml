@@ -253,6 +253,7 @@ jobs:
       - name: Build the CLI
         run: cargo build --locked -p flm-cli --bin flm
       - name: Run Windows unit test suite (pruning linked binaries per crate)
+        shell: bash
         run: |
           python scripts/run_ci_cargo_tests.py --locked --workspace --exclude flm-ffi --exclude flm-fuzz \
             --targets lib-bins --test-threads 2
