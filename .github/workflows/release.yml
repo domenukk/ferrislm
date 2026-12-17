@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag matching Cargo.toml (e.g. v0.2.0). Defaults to v<workspace.package.version>."
+        description: "Release tag matching Cargo.toml (e.g. v0.2.3). Defaults to v<workspace.package.version>."
         required: false
         type: string
         default: ""
@@ -23,19 +23,29 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
 
 jobs:
   verify-release:
     name: Verify Release Metadata, Crates Graph & Hygiene Gates
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     outputs:
       release_tag: ${{ steps.meta.outputs.release_tag }}
       release_version: ${{ steps.meta.outputs.release_version }}
       is_draft: ${{ steps.meta.outputs.is_draft }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - name: Free runner disk space
+        uses: jlumbroso/free-disk-space@v2
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.100.0
@@ -153,6 +163,7 @@ jobs:
     name: "CLI Archive (${{ matrix.target }})"
     needs: verify-release
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -167,16 +178,19 @@ jobs:
             linker_env: "CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc"
             cc_env: "CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc"
           - target: aarch64-apple-darwin
-            os: macos-14
+            os: macos-latest
             archive_ext: tar.gz
           - target: x86_64-apple-darwin
-            os: macos-14
+            os: macos-latest
             archive_ext: tar.gz
           - target: x86_64-pc-windows-msvc
             os: windows-latest
             archive_ext: zip
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - name: Free runner disk space
+        if: matrix.os == 'ubuntu-latest'
+        uses: jlumbroso/free-disk-space@v2
       - name: Install Linux arm64 cross-compilation toolchain
         if: matrix.cross_apt != ''
         run: |
@@ -252,19 +266,23 @@ jobs:
           sha_path.write_text(f"{digest}  {archive_path.name}\n", encoding="utf-8")
           print(f"Packaged {archive_path} ({archive_path.stat().st_size} bytes) sha256={digest}")
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: cli-${{ matrix.target }}
           path: |
             dist/release/flm-*
+          retention-days: 7
           if-no-files-found: error
 
   build-app-linux:
     name: Desktop Bundle (Linux x86_64)
     needs: verify-release
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - name: Free runner disk space
+        uses: jlumbroso/free-disk-space@v2
       - name: Install Linux GTK3 and Vulkan system dependencies
         run: |
           sudo apt-get update
@@ -292,19 +310,21 @@ jobs:
           ARCHIVE="dist/release/ferrislm-app-${RELEASE_TAG}-linux-x86_64.tar.gz"
           tar -C app/build/linux/x64/release -czf "${ARCHIVE}" bundle
           sha256sum "${ARCHIVE}" | sed 's#dist/release/##' > "${ARCHIVE}.sha256"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: app-linux-x86_64
           path: |
             dist/release/ferrislm-app-*
+          retention-days: 7
           if-no-files-found: error
 
   build-app-macos:
     name: Desktop Bundle (macOS arm64)
     needs: verify-release
-    runs-on: macos-14
+    runs-on: macos-latest
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.100.0
@@ -339,19 +359,21 @@ jobs:
           ARCHIVE="dist/release/ferrislm-app-${RELEASE_TAG}-macos-arm64.zip"
           ditto -c -k --keepParent "${APP_BUNDLE}" "${ARCHIVE}"
           shasum -a 256 "${ARCHIVE}" | awk '{print $1 "  " $2}' | sed 's#dist/release/##' > "${ARCHIVE}.sha256"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: app-macos-arm64
           path: |
             dist/release/ferrislm-app-*
+          retention-days: 7
           if-no-files-found: error
 
   build-app-windows:
     name: Desktop Bundle (Windows x86_64)
     needs: verify-release
     runs-on: windows-latest
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.100.0
@@ -395,19 +417,26 @@ jobs:
               f"{digest}  {archive_path.name}\n", encoding="utf-8"
           )
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: app-windows-x86_64
           path: |
             dist/release/ferrislm-app-*
+          retention-days: 7
           if-no-files-found: error
 
   build-app-android:
     name: Mobile Bundle (Android arm64 APK & AAB + 16 KiB ELF Check)
     needs: verify-release
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - name: Free runner disk space (keeping Android SDK/NDK)
+        uses: jlumbroso/free-disk-space@v2
+        with:
+          android: false
+          large-packages: false
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.100.0
@@ -419,10 +448,10 @@ jobs:
         with:
           channel: "stable"
           cache: true
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: "temurin"
-          java-version: "17"
+          java-version: "21"
       - name: Build 16 KiB page-aligned Android arm64 FFI library and verify ELF segments
         run: |
           python3 scripts/build_native_ffi.py --profile release --package flm-ffi --target aarch64-linux-android
@@ -524,30 +553,35 @@ jobs:
       - name: Remove temporary release keystore
         if: always()
         run: rm -f "${RUNNER_TEMP}/flm-release.jks"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: app-android-arm64
           path: |
             dist/release/ferrislm-app-*
+          retention-days: 7
           if-no-files-found: error
 
   build-app-web:
     name: Web Bundle (WASM WebGPU Worker + Flutter Web)
     needs: verify-release
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - name: Free runner disk space
+        uses: jlumbroso/free-disk-space@v2
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.100.0
           targets: wasm32-unknown-unknown
       - name: Install wasm-pack
-        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+        uses: taiki-e/install-action@wasm-pack
       - name: Install binaryen (wasm-opt)
         run: sudo apt-get update && sudo apt-get install -y binaryen
       - uses: Swatinem/rust-cache@v2
         with:
           key: app-web-wasm32
+          workspaces: ". -> target/wasm-build"
       - uses: subosito/flutter-action@v2
         with:
           channel: "stable"
@@ -566,11 +600,12 @@ jobs:
           WEB_OUT="dist/release/ferrislm-web-${RELEASE_TAG}.zip"
           cp -f dist/ferrislm-web-bundle.zip "${WEB_OUT}"
           sha256sum "${WEB_OUT}" | sed 's#dist/release/##' > "${WEB_OUT}.sha256"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: app-web-bundle
           path: |
             dist/release/ferrislm-web-*
+          retention-days: 7
           if-no-files-found: error
 
   publish-release:
@@ -584,10 +619,11 @@ jobs:
       - build-app-android
       - build-app-web
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Download all release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: dist/release-assets
           merge-multiple: true
@@ -598,7 +634,7 @@ jobs:
           sha256sum --check SHA256SUMS.txt
           cat SHA256SUMS.txt
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.verify-release.outputs.release_tag }}
           name: "ferrisLM ${{ needs.verify-release.outputs.release_tag }}"

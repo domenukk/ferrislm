@@ -237,6 +237,14 @@ serve-web:
 test-web:
     {{ python }} scripts/test_web.py
 
+# Run deterministic tiny-fixture browser WebAssembly tests with per-target .wasm pruning (mirrors CI).
+test-web-ci:
+    {{ python }} scripts/test_web.py --ci
+
+# Run disk-bounded Cargo tests crate-by-crate, pruning linked test binaries after each batch (mirrors CI).
+test-ci *args="--workspace --targets lib-bins":
+    {{ python }} scripts/run_ci_cargo_tests.py {{ args }}
+
 # Run Playwright end-to-end browser tests against Flutter Web UI.
 test-web-e2e *args="":
     cd tests/web_e2e && npx playwright test {{ args }}

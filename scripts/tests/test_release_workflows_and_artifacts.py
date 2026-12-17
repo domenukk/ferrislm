@@ -351,7 +351,10 @@ class TestReleaseWorkflowsAndArtifacts(unittest.TestCase):
 
     def test_pages_workflow_and_repository_urls_target_ferrislm(self) -> None:
         pages_text = (REPO_ROOT / ".github/workflows/pages.yml").read_text(encoding="utf-8")
-        self.assertIn("uses: actions/configure-pages@v5", pages_text)
+        self.assertIn("uses: actions/configure-pages@v6", pages_text)
+        self.assertIn("uses: actions/upload-pages-artifact@v5", pages_text)
+        self.assertIn("uses: actions/deploy-pages@v5", pages_text)
+        self.assertIn("uses: taiki-e/install-action@wasm-pack", pages_text)
         self.assertIn("--base-href", pages_text)
         self.assertIn("steps.pages.outputs.base_path", pages_text)
         self.assertIn("scripts/pack_web.py", pages_text)
@@ -365,6 +368,184 @@ class TestReleaseWorkflowsAndArtifacts(unittest.TestCase):
         self.assertIn("https://github.com/domenukk/ferrislm", landing_html)
         self.assertNotIn("ferrisLM-AI/ferrisLM", landing_html)
         self.assertNotIn(FORBIDDEN_LEGACY_REPO_SLUG, landing_html.lower())
+
+    def test_workflows_use_supported_runners_node24_actions_and_disk_guards(self) -> None:
+        forbidden_tokens = (
+            "macos-14",
+            "actions/checkout@v4",
+            "actions/setup-python@v5",
+            "actions/setup-java@v4",
+            "actions/upload-artifact@v4",
+            "actions/download-artifact@v4",
+            "actions/configure-pages@v5",
+            "actions/upload-pages-artifact@v3",
+            "actions/deploy-pages@v4",
+            "softprops/action-gh-release@v2",
+            "rustwasm.github.io/wasm-pack/installer",
+        )
+        for rel in WORKFLOW_REL_PATHS:
+            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+            for token in forbidden_tokens:
+                self.assertNotIn(token, text, f"{rel} still references retired/legacy token '{token}'")
+            for env_key in ("CARGO_PROFILE_DEV_DEBUG", "CARGO_PROFILE_TEST_DEBUG", "CARGO_INCREMENTAL"):
+                self.assertIn(env_key, text, f"{rel} must disable debuginfo/incremental via {env_key}")
+
+        ci_jobs = extract_workflow_jobs((REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+        rel_jobs = extract_workflow_jobs((REPO_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8"))
+
+        for job_id in ("test-macos", "test-model", "app-desktop-e2e", "build-ios-app"):
+            self.assertIn("runs-on: macos-latest", ci_jobs[job_id])
+        self.assertIn("os: macos-latest", rel_jobs["build-cli"])
+        self.assertIn("runs-on: macos-latest", rel_jobs["build-app-macos"])
+
+        # FRB check needs nightly (cargo-expand + rustfmt), cargo-expand binary, and flutter pub get.
+        frb_block = ci_jobs["frb-codegen-check"]
+        self.assertLess(
+            frb_block.index("uses: dtolnay/rust-toolchain@nightly"),
+            frb_block.index("uses: dtolnay/rust-toolchain@stable"),
+        )
+        self.assertIn("cargo-expand", frb_block)
+        self.assertIn("flutter pub get", frb_block)
+
+        # Flutter tests require native libflm_ffi.so (uploaded by build-linux-desktop).
+        self.assertIn("name: linux-libflm-ffi", ci_jobs["build-linux-desktop"])
+        flutter_block = ci_jobs["flutter-analyze-test"]
+        self.assertIn("needs: [build-linux-desktop]", flutter_block)
+        self.assertIn("LIBFLM_FFI_PATH:", flutter_block)
+        self.assertIn("integration_test/web_e2e_test.dart", flutter_block)
+
+        # web-e2e must preserve Chrome when freeing disk space and install Lavapipe Vulkan + --ci mode.
+        web_block = ci_jobs["web-e2e"]
+        self.assertIn("large-packages: false", web_block)
+        self.assertIn("mesa-vulkan-drivers", web_block)
+        self.assertIn("scripts/test_web.py --ci", web_block)
+        self.assertNotIn("integration_test/web_e2e_test.dart", web_block)
+
+        # Android jobs must keep Android SDK/NDK and run Gradle 9.5 on Java 21.
+        for label, block in (
+            ("ci.build-android-app", ci_jobs["build-android-app"]),
+            ("release.build-app-android", rel_jobs["build-app-android"]),
+        ):
+            self.assertIn("android: false", block, f"{label} must preserve Android SDK/NDK")
+            self.assertIn('java-version: "21"', block, f"{label} must use Java 21")
+
+    def test_no_rust_include_macro_references_untracked_files(self) -> None:
+        tracked = set(
+            subprocess.check_output(["git", "ls-files"], cwd=REPO_ROOT, text=True).splitlines()
+        )
+        macro_re = re.compile(r"include_(?:str|bytes)!\s*\((.*?)\)", re.DOTALL)
+        str_re = re.compile(r'"([^"]*)"')
+        untracked_hits: list[str] = []
+        for rs_path in sorted((REPO_ROOT / "crates").rglob("*.rs")):
+            text = rs_path.read_text(encoding="utf-8")
+            for match in macro_re.finditer(text):
+                body = match.group(1).strip()
+                if "OUT_DIR" in body or "{" in body or '\\"' in body:
+                    continue
+                if "CARGO_MANIFEST_DIR" in body:
+                    crate_dir = rs_path.parent
+                    while crate_dir != REPO_ROOT / "crates" and not (crate_dir / "Cargo.toml").is_file():
+                        crate_dir = crate_dir.parent
+                    parts = [s for s in str_re.findall(body) if s != "CARGO_MANIFEST_DIR"]
+                    resolved = (crate_dir / "".join(parts).lstrip("/")).resolve()
+                elif body.startswith('"') and body.endswith('"') and body.count('"') == 2:
+                    resolved = (rs_path.parent / body[1:-1]).resolve()
+                else:
+                    continue
+                try:
+                    repo_rel = resolved.relative_to(REPO_ROOT.resolve()).as_posix()
+                except ValueError:
+                    untracked_hits.append(f"{rs_path.relative_to(REPO_ROOT)} -> outside repo ({body})")
+                    continue
+                if repo_rel not in tracked:
+                    untracked_hits.append(f"{rs_path.relative_to(REPO_ROOT)} -> untracked {repo_rel}")
+        self.assertEqual(untracked_hits, [], f"Untracked include_str!/include_bytes! targets: {untracked_hits}")
+
+    def test_ci_cargo_test_runner_and_web_ci_helpers(self) -> None:
+        scripts_dir = str(REPO_ROOT / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        import run_ci_cargo_tests as runner
+        import test_web
+
+        self.assertEqual(runner.parse_shard("2/3"), (2, 3))
+        with self.assertRaises(ValueError):
+            runner.parse_shard("4/3")
+
+        meta = {
+            "packages": [
+                {
+                    "name": "demo-a",
+                    "targets": [
+                        {"name": "demo_a", "kind": ["lib"], "test": True},
+                        {"name": "t1", "kind": ["test"], "test": True},
+                        {"name": "t2", "kind": ["test"], "test": True},
+                        {"name": "t3", "kind": ["test"], "test": True},
+                        {"name": "feat_only", "kind": ["test"], "test": True, "required-features": ["gpu"]},
+                    ],
+                },
+                {
+                    "name": "demo-b",
+                    "targets": [{"name": "demo_b", "kind": ["bin"], "test": True}],
+                },
+            ]
+        }
+        parsed = runner.parse_workspace_targets(meta)
+        self.assertEqual(parsed["demo-a"].tests, ("t1", "t2", "t3"))
+        self.assertEqual(parsed["demo-b"].bins, ("demo_b",))
+        batches = runner.build_batches([parsed["demo-a"], parsed["demo-b"]], "all", batch_size=2)
+        self.assertEqual(len(batches), 4)
+        self.assertEqual(batches[0].cargo_args, ("-p", "demo-a", "--lib"))
+        self.assertEqual(batches[1].cargo_args, ("-p", "demo-a", "--test", "t1", "--test", "t2"))
+        self.assertEqual(batches[2].cargo_args, ("-p", "demo-a", "--test", "t3"))
+        self.assertEqual(batches[3].cargo_args, ("-p", "demo-b", "--bins"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            exe = td / "demo_test-abc123"
+            dep = td / "demo_test-abc123.d"
+            rlib = td / "libdemo.rlib"
+            exe.write_bytes(b"ELF-BIN")
+            dep.write_text("dep", encoding="utf-8")
+            rlib.write_bytes(b"RLIB-KEEP")
+            stream = "\n".join(
+                [
+                    f'{{"reason":"compiler-artifact","profile":{{"test":true}},"executable":"{exe.as_posix()}"}}',
+                    f'{{"reason":"compiler-artifact","profile":{{"test":false}},"executable":"{rlib.as_posix()}"}}',
+                    f'{{"reason":"compiler-artifact","profile":{{"test":true}},"executable":"{rlib.as_posix()}"}}',
+                ]
+            )
+            extracted = runner.extract_test_executables(stream)
+            self.assertEqual(extracted, [exe])
+            removed, reclaimed = runner.prune_test_executables(extracted)
+            self.assertEqual(removed, 2)
+            self.assertGreater(reclaimed, 0)
+            self.assertFalse(exe.exists())
+            self.assertFalse(dep.exists())
+            self.assertTrue(rlib.is_file())
+
+            fake_icd = td / "lvp_icd.json"
+            fake_icd.write_text("{}", encoding="utf-8")
+            self.assertEqual(runner.resolve_lavapipe_icd({}, candidates=(str(fake_icd),)), str(fake_icd))
+
+            wasm_deps = td / "wasm32-unknown-unknown" / "debug" / "deps"
+            wasm_deps.mkdir(parents=True)
+            w_bin = wasm_deps / "test_wasm_browser-deadbeef.wasm"
+            w_keep = wasm_deps / "libflm_web-deadbeef.rlib"
+            w_bin.write_bytes(b"\x00asm")
+            w_keep.write_bytes(b"keep")
+            w_rm, _ = test_web.prune_wasm_test_artifacts(td, "test_wasm_browser")
+            self.assertEqual(w_rm, 1)
+            self.assertFalse(w_bin.exists())
+            self.assertTrue(w_keep.is_file())
+
+        ci_target_names = [name for name, _ in test_web.CI_DETERMINISTIC_WASM_TARGETS]
+        self.assertNotIn("test_wasm_reset_between_turns", ci_target_names)
+        for name in ci_target_names:
+            self.assertTrue(
+                (REPO_ROOT / "crates" / "flm-web" / "tests" / f"{name}.rs").is_file(),
+                f"CI wasm test target missing: {name}",
+            )
 
     def test_android_gradle_narrows_abi_filters_to_requested_target_platform(self) -> None:
         gradle_text = (REPO_ROOT / "app/android/app/build.gradle").read_text(encoding="utf-8")

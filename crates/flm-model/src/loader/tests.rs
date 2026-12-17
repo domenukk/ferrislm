@@ -71,10 +71,9 @@ fn test_default_kv_precision_is_f32() {
 
 #[test]
 fn test_safetensors_loader_validates_weight_schemes_and_loads_affine8() {
-    let mut spec =
-        ModelConfig::from_json_str(include_str!("../../../../models/flm-tiny/config.json"))
-            .expect("parse flm-tiny ModelConfig")
-            .to_spec();
+    let mut spec = ModelConfig::from_json_str(include_str!("flm_tiny_config.json"))
+        .expect("parse flm-tiny ModelConfig")
+        .to_spec();
 
     for (supported, expected_gs) in [
         (

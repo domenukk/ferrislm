@@ -202,7 +202,6 @@ async fn test_workspace_import_rejects_dir_traversal_symlink_and_preserves_exter
     let src_store = tempfile::tempdir()?;
     let dst_store = tempfile::tempdir()?;
     let ext_workdir = tempfile::tempdir()?;
-    let outside_dir = tempfile::tempdir()?;
 
     let backend: Arc<dyn flm_agent::InferenceBackend> = Arc::new(HeadlessNoopBackend::new());
     let src_app = ChatApp::open(ChatConfig::new(src_store.path()), Arc::clone(&backend)).await?;
@@ -226,6 +225,7 @@ async fn test_workspace_import_rejects_dir_traversal_symlink_and_preserves_exter
     // Symlink target inside destination workdir must fail closed without touching outside file.
     #[cfg(unix)]
     {
+        let outside_dir = tempfile::tempdir()?;
         let victim = outside_dir.path().join("victim.txt");
         std::fs::write(&victim, b"UNTOUCHED")?;
         std::fs::create_dir_all(dst_app.workdir())?;

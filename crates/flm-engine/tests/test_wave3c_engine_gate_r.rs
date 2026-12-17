@@ -212,7 +212,7 @@ fn test_gate_r_decode_replay_no_fake_sha256_noise_mla_q4_hit_and_no_vram_leak() 
 fn test_gate_r_default_cpu_logits_not_required_and_pressure_fast_path_slot_bytes() -> TestResult {
     let guard = flm_testkit::gpu::serial_guard();
     let vk: Arc<dyn ComputeDevice> = Arc::new(Context::new()?);
-    let cfg = ModelConfig::from_json_str(include_str!("../../../models/flm-tiny/config.json"))?;
+    let cfg = bailing_flm_tiny_config()?;
     let model = Arc::new(build_seeded_random_model(vk, &cfg, 0x5EED_3C03));
     let tokenizer = Arc::new(BpeTokenizer::dummy());
     let gen_cfg = GenerationConfig {

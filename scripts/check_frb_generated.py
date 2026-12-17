@@ -127,6 +127,14 @@ def main() -> int:
         )
         return 1
 
+    if shutil.which("cargo-expand") is None:
+        print(
+            "ERROR: cargo-expand is required on PATH alongside a nightly rustc toolchain "
+            "for deterministic flutter_rust_bridge_codegen expansion "
+            "(install via `cargo install cargo-expand --locked` and `rustup toolchain install nightly`)."
+        )
+        return 1
+
     # 5. Snapshot existing generated files, re-run codegen and assert no diff
     frb_rs = root / "crates/flm-ffi/src/frb_generated.rs"
     dart_rust_dir = root / "app/lib/src/rust"

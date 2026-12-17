@@ -18,7 +18,104 @@ from pathlib import Path
 # cycles, and executes 12 greedy WebGPU turns (~450 tokens total); on software `llvmpipe`
 # CPU hosts (~3.5–4.0 s/token with full Dawn validation), that binary takes ~1,800–2,100 s.
 DEFAULT_WASM_BINDGEN_TEST_TIMEOUT_SECS = "3600"
+CI_WASM_BINDGEN_TEST_TIMEOUT_SECS = "600"
 DEFAULT_WEB_LLVMPIPE_THREADS = "8"
+BYTES_PER_MIB = 1024 * 1024
+
+# Deterministic browser WASM integration targets safe on clean CI runners with no large
+# local model weights under `models/`. Excludes the two 625 MB `test-org/flm-tiny-english`
+# real-checkpoint tests (`test_wasm_reset_between_turns` and
+# `wasm_test_real_english_model_download_and_inference_in_browser`) while still running
+# every OPFS, ranged HTTP, WebGPU tiny-model, scheduler, and tool-bridge browser suite.
+CI_DETERMINISTIC_WASM_TARGETS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("test_l181c_chat_store_and_rpc", ()),
+    ("test_l181c_opfs_multiplexer", ()),
+    ("test_l185c_pread_bundle_cache_wasm", ()),
+    ("test_l191b_multiformat_opfs_loader", ()),
+    ("test_opfs_crash_safety", ()),
+    ("test_residency_repair_yield", ()),
+    ("test_wasm_scheduled_python_subagents_and_trajectories", ()),
+    ("test_yield_budget_abort", ()),
+    ("test_wasm_browser", ()),
+    (
+        "test_wasm_engine_init",
+        (
+            "wasm_test_initialize_builds_engine_from_opfs",
+            "wasm_test_end_to_end_hf_to_tokens",
+            "wasm_test_terminal_python_tools_and_multimodal_in_browser",
+        ),
+    ),
+)
+
+
+def prune_wasm_test_artifacts(target_dir: Path, target_name: str) -> tuple[int, int]:
+    """Remove linked `.wasm`/`.d` test binaries for `target_name`, preserving cached deps."""
+    removed = 0
+    reclaimed = 0
+    wasm_root = target_dir / "wasm32-unknown-unknown"
+    for profile in ("debug", "release"):
+        search_dirs = (
+            wasm_root / profile / "deps",
+            wasm_root / profile / "build" / "flm-web",
+        )
+        for base in search_dirs:
+            if not base.is_dir():
+                continue
+            for pattern in (f"{target_name}-*.wasm", f"{target_name}-*.d", f"{target_name}.wasm"):
+                for artifact in base.rglob(pattern):
+                    if not artifact.is_file():
+                        continue
+                    try:
+                        size = artifact.stat().st_size
+                        artifact.unlink()
+                        removed += 1
+                        reclaimed += size
+                    except OSError as err:
+                        print(f"WARNING: failed to prune {artifact}: {err}", file=sys.stderr)
+    return removed, reclaimed
+
+
+def build_base_cmd(use_wasm_pack: bool, *, release: bool) -> list[str]:
+    """Construct the base browser WASM test invocation command."""
+    if use_wasm_pack:
+        cmd = ["wasm-pack", "test", "--headless", "--chrome", "crates/flm-web"]
+    else:
+        cmd = ["cargo", "test", "--target", "wasm32-unknown-unknown", "-p", "flm-web"]
+    if release:
+        cmd.append("--release")
+    return cmd
+
+
+def _run_single_wasm_cmd(
+    cmd: list[str],
+    root: Path,
+    runner_env: dict[str, str],
+) -> tuple[int, int, int]:
+    print(f"==> Running: {' '.join(cmd)}", flush=True)
+    proc = subprocess.Popen(
+        cmd,
+        cwd=root,
+        env=runner_env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    output_lines: list[str] = []
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        sys.stdout.write(line)
+        sys.stdout.flush()
+        output_lines.append(line)
+    wasm_exit = proc.wait()
+    full_log = "".join(output_lines)
+    passed = sum(
+        int(m.group(1))
+        for m in re.finditer(r"test result: ok\.\s+([0-9]+)\s+passed", full_log)
+    )
+    failed = sum(
+        int(m.group(1)) for m in re.finditer(r"([0-9]+)\s+failed", full_log)
+    )
+    return wasm_exit, passed, failed
 
 
 def _find_available_port(preferred: int) -> int:
@@ -66,13 +163,68 @@ def main() -> int:
         except Exception:
             break
 
+    ci_mode = False
+    prune_after_each = False
+    release_mode = False
+    auto_lavapipe = False
+    explicit_tests: list[str] = []
+    filter_arg: str | None = None
+    i = 1
+    while i < len(sys.argv):
+        arg = sys.argv[i]
+        if arg == "--ci":
+            ci_mode = True
+            prune_after_each = True
+            i += 1
+        elif arg == "--prune":
+            prune_after_each = True
+            i += 1
+        elif arg == "--auto-lavapipe-icd":
+            auto_lavapipe = True
+            i += 1
+        elif arg == "--test" and i + 1 < len(sys.argv):
+            explicit_tests.append(sys.argv[i + 1])
+            i += 2
+        elif (arg == "--test-filter" or arg == "--filter") and i + 1 < len(sys.argv):
+            filt = sys.argv[i + 1]
+            if filt.startswith("test_") and (root / "crates/flm-web/tests" / f"{filt}.rs").exists():
+                explicit_tests.append(filt)
+            else:
+                filter_arg = filt
+            i += 2
+        elif arg.startswith("--test-filter="):
+            filt = arg.split("=", 1)[1]
+            if filt.startswith("test_") and (root / "crates/flm-web/tests" / f"{filt}.rs").exists():
+                explicit_tests.append(filt)
+            else:
+                filter_arg = filt
+            i += 1
+        elif arg == "--release":
+            release_mode = True
+            i += 1
+        elif arg == "--headless" or arg.startswith("--chrome-arg"):
+            i += 1
+        elif arg == "--":
+            filter_arg = " ".join(sys.argv[i + 1:])
+            break
+        else:
+            if arg.startswith("test_") and (root / "crates/flm-web/tests" / f"{arg}.rs").exists():
+                explicit_tests.append(arg)
+            else:
+                filter_arg = arg
+            i += 1
+
     print(f"Starting ranged HTTP test server on port {port}...")
     temp_dir = Path(tempfile.gettempdir()) / "flm_web_test"
     temp_dir.mkdir(parents=True, exist_ok=True)
+    server_env = dict(os.environ)
+    if ci_mode:
+        server_env["FLM_FORCE_TINY_FIXTURES"] = "1"
     server_log = open(temp_dir / "server.log", "w")
     server_proc = subprocess.Popen(
         [sys.executable, str(root / "scripts/ranged_test_server.py"), "--port", port],
         cwd=root,
+        env=server_env,
         stdout=server_log,
         stderr=server_log,
     )
@@ -98,63 +250,33 @@ def main() -> int:
             print("ERROR: Ranged test server failed to start within 5s", file=sys.stderr)
             return 1
 
-        if use_wasm_pack:
-            cmd = ["wasm-pack", "test", "--headless", "--chrome", "crates/flm-web"]
-        else:
-            cmd = ["cargo", "test", "--target", "wasm32-unknown-unknown", "-p", "flm-web"]
-        i = 1
-        filter_arg = None
-        while i < len(sys.argv):
-            arg = sys.argv[i]
-            if arg == "--test" and i + 1 < len(sys.argv):
-                cmd.extend(["--test", sys.argv[i + 1]])
-                i += 2
-            elif (arg == "--test-filter" or arg == "--filter") and i + 1 < len(sys.argv):
-                filt = sys.argv[i + 1]
-                if filt.startswith("test_") and (root / "crates/flm-web/tests" / f"{filt}.rs").exists():
-                    cmd.extend(["--test", filt])
-                else:
-                    filter_arg = filt
-                i += 2
-            elif arg.startswith("--test-filter="):
-                filt = arg.split("=", 1)[1]
-                if filt.startswith("test_") and (root / "crates/flm-web/tests" / f"{filt}.rs").exists():
-                    cmd.extend(["--test", filt])
-                else:
-                    filter_arg = filt
-                i += 1
-            elif arg == "--release":
-                cmd.append("--release")
-                i += 1
-            elif arg == "--headless" or arg.startswith("--chrome-arg"):
-                i += 1
-            elif arg == "--":
-                filter_arg = " ".join(sys.argv[i + 1:])
-                break
-            else:
-                if arg.startswith("test_") and (root / "crates/flm-web/tests" / f"{arg}.rs").exists():
-                    cmd.extend(["--test", arg])
-                else:
-                    filter_arg = arg
-                i += 1
-        if filter_arg:
-            cmd.extend(["--", filter_arg])
         runner_env = dict(os.environ)
         # The runner timeout covers a whole test binary (`test_wasm_engine_init` and the 12-turn
         # `test_wasm_reset_between_turns` both run real `Qwen3.5-0.8B` WebGPU inference in Chrome).
         runner_env.setdefault(
             "WASM_BINDGEN_TEST_TIMEOUT",
-            DEFAULT_WASM_BINDGEN_TEST_TIMEOUT_SECS,
+            CI_WASM_BINDGEN_TEST_TIMEOUT_SECS if ci_mode else DEFAULT_WASM_BINDGEN_TEST_TIMEOUT_SECS,
         )
         runner_env.setdefault("LP_NUM_THREADS", DEFAULT_WEB_LLVMPIPE_THREADS)
-        if "--release" in cmd:
+        if ci_mode:
+            runner_env.setdefault("CARGO_PROFILE_DEV_DEBUG", "0")
+            runner_env.setdefault("CARGO_PROFILE_TEST_DEBUG", "0")
+            runner_env.setdefault("CARGO_INCREMENTAL", "0")
+        if auto_lavapipe:
+            from run_ci_cargo_tests import resolve_lavapipe_icd
+
+            icd_path = resolve_lavapipe_icd(runner_env)
+            runner_env["VK_ICD_FILENAMES"] = icd_path
+            print(f"Using Mesa Lavapipe Vulkan ICD: {icd_path}", flush=True)
+        if release_mode:
             # Preserve `.wasm` `target_features` custom section for `wasm-bindgen` (`[profile.release]`
             # sets `strip = "symbols"` for native binaries).
             runner_env.setdefault("CARGO_PROFILE_RELEASE_STRIP", "none")
         # Dedicated wasm target dir: browser test builds never contend for the host `target/` lock.
         # Resolve to an absolute path so `wasm-pack test crates/flm-web` never creates `crates/flm-web/target`.
         raw_wasm_target = runner_env.get("CARGO_TARGET_DIR", "target/wasm-build")
-        runner_env["CARGO_TARGET_DIR"] = str((root / raw_wasm_target).resolve())
+        resolved_target_dir = (root / raw_wasm_target).resolve()
+        runner_env["CARGO_TARGET_DIR"] = str(resolved_target_dir)
         if not use_wasm_pack and test_runner is not None and chromedriver is not None:
             runner_env["CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER"] = test_runner
             runner_env["CHROMEDRIVER"] = chromedriver
@@ -167,35 +289,56 @@ def main() -> int:
             if not shim_bin.exists():
                 shim_bin.symlink_to(pw_chrome)
             runner_env["PATH"] = f"{shim_dir}{os.pathsep}{runner_env.get('PATH', '')}"
-        proc = subprocess.Popen(
-            cmd,
-            cwd=root,
-            env=runner_env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-        )
 
-        output_lines: list[str] = []
-        assert proc.stdout is not None
-        for line in proc.stdout:
-            sys.stdout.write(line)
-            sys.stdout.flush()
-            output_lines.append(line)
+        base_cmd = build_base_cmd(use_wasm_pack, release=release_mode)
+        # Each plan is `(target_to_prune_or_none, list_of_commands)`.
+        run_plans: list[tuple[str | None, list[list[str]]]] = []
+        if ci_mode and not explicit_tests:
+            for target_name, filters in CI_DETERMINISTIC_WASM_TARGETS:
+                if filters:
+                    cmds = [[*base_cmd, "--test", target_name, "--", f] for f in filters]
+                else:
+                    cmds = [[*base_cmd, "--test", target_name]]
+                run_plans.append((target_name, cmds))
+        elif explicit_tests and prune_after_each:
+            for target_name in explicit_tests:
+                cmd = [*base_cmd, "--test", target_name]
+                if filter_arg:
+                    cmd.extend(["--", filter_arg])
+                run_plans.append((target_name, [cmd]))
+        else:
+            cmd = list(base_cmd)
+            for target_name in explicit_tests:
+                cmd.extend(["--test", target_name])
+            if filter_arg:
+                cmd.extend(["--", filter_arg])
+            run_plans.append((None, [cmd]))
 
-        wasm_exit = proc.wait()
-        if wasm_exit != 0:
-            print(f"ERROR: browser wasm test run ({cmd[0]}) exited with status {wasm_exit}", file=sys.stderr)
-            return wasm_exit
-
-        full_log = "".join(output_lines)
-        passed_count = sum(
-            int(m.group(1))
-            for m in re.finditer(r"test result: ok\.\s+([0-9]+)\s+passed", full_log)
-        )
-        failed_count = sum(
-            int(m.group(1)) for m in re.finditer(r"([0-9]+)\s+failed", full_log)
-        )
+        passed_count = 0
+        failed_count = 0
+        for target_to_prune, cmds in run_plans:
+            try:
+                for cmd in cmds:
+                    wasm_exit, passed, failed = _run_single_wasm_cmd(cmd, root, runner_env)
+                    passed_count += passed
+                    failed_count += failed
+                    if wasm_exit != 0:
+                        print(
+                            f"ERROR: browser wasm test run ({cmd[0]}) exited with status {wasm_exit}",
+                            file=sys.stderr,
+                        )
+                        return wasm_exit
+            finally:
+                if prune_after_each and target_to_prune is not None:
+                    removed, reclaimed = prune_wasm_test_artifacts(
+                        resolved_target_dir, target_to_prune
+                    )
+                    if removed > 0:
+                        print(
+                            f"    pruned {removed} wasm artifact(s) for {target_to_prune} "
+                            f"({reclaimed / BYTES_PER_MIB:.1f} MiB)",
+                            flush=True,
+                        )
 
         print("=== Test Results Summary ===")
         print(f"Total passed tests: {passed_count}")

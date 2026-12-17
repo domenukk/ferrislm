@@ -334,7 +334,7 @@ fn build_deepseek_moe_safetensors() -> TestResult<Arc<SafeTensors>> {
 #[test]
 fn test_gate_r_moe_norm_topk_false_and_bailing_softmax_routing() -> TestResult {
     let mut bailing_cfg =
-        ModelConfig::from_json_str(include_str!("../../../models/flm-tiny/config.json"))?;
+        ModelConfig::from_json_str(include_str!("../src/loader/flm_tiny_config.json"))?;
     bailing_cfg.cached_spec = None;
     bailing_cfg.score_function = "softmax".to_owned();
     bailing_cfg.norm_topk_prob = false;
