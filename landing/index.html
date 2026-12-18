@@ -3,24 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ferrisLM — Local AI Assistant in Rust</title>
+    <title>ferrisLM — Local AI in Rust</title>
     <meta
       name="description"
-      content="Run local and cloud language models on desktop, mobile, and WebGPU. Rust inference engine, coding agent, server, and app."
+      content="Local AI assistant, coding agent, and model server in Rust. Run GGUF and SafeTensors models on desktop, mobile, and WebGPU."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="ferrisLM — Local AI Assistant in Rust" />
+    <meta property="og:title" content="ferrisLM — Local AI in Rust" />
     <meta
       property="og:description"
-      content="Run local and cloud language models on desktop, mobile, and WebGPU. Rust inference engine, coding agent, server, and app."
+      content="Local AI assistant, coding agent, and model server in Rust. Run GGUF and SafeTensors models on desktop, mobile, and WebGPU."
     />
     <meta property="og:image" content="assets/screenshots/chat_workbench.png" />
-    <meta name="theme-color" content="#0f0504" />
+    <meta name="theme-color" content="#110e0d" />
     <link rel="icon" type="image/svg+xml" href="assets/ferrislm-icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="styles.css" />
@@ -31,499 +31,101 @@
         <a href="#top" class="brand-group">
           <img
             src="assets/ferrislm-icon.svg"
-            alt="ferrisLM"
+            alt=""
             class="brand-icon"
-            width="26"
-            height="26"
+            width="24"
+            height="24"
           />
-          <span class="brand-wordmark">ferris<span>LM</span></span>
-          <span class="brand-badge">open source</span>
+          <span class="brand-wordmark">ferrisLM</span>
         </a>
-        <div class="nav-links">
+        <nav class="nav-links" aria-label="Primary">
+          <a
+            href="https://github.com/domenukk/ferrislm#readme"
+            target="_blank"
+            rel="noopener"
+            class="nav-link"
+            >Docs</a
+          >
           <a
             href="https://github.com/domenukk/ferrislm"
             target="_blank"
             rel="noopener"
-            class="nav-github"
+            class="nav-link"
+            >GitHub</a
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path
-                fill-rule="evenodd"
-                clip-rule="evenodd"
-                d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
-              />
-            </svg>
-            <span>domenukk/ferrislm</span>
-            <svg
-              class="ext-arrow"
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M7 17L17 7" />
-              <path d="M8 7h9v9" />
-            </svg>
-          </a>
-        </div>
+        </nav>
       </div>
     </header>
 
     <main id="top" class="container">
-      <!-- Architectural Split Hero -->
-      <section class="hero-grid">
-        <!-- Left Column: Copy + 4 Forwarding Destinations + CLI -->
-        <div class="hero-main">
-          <div class="spec-kicker">OPEN SOURCE · MIT / APACHE-2.0 · RUST</div>
-          <h1 class="hero-heading">
-            Run AI models locally<br />
-            <span>in under 1 GB RAM.</span>
-          </h1>
-          <p class="hero-lead">
-            Run 0.8B–145B local models or connect cloud APIs on desktop, mobile, and browser. Includes
-            a CLI, coding agent, server, and cross-platform app.
-          </p>
-
-          <!-- Primary Action Buttons -->
-          <div class="hero-actions">
-            <a href="./app/index.html" class="btn-action btn-primary" id="launchWebBtn">
-              <span>Launch Web App</span>
-              <svg
-                class="btn-arrow"
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M5 12h14" />
-                <path d="M13 6l6 6-6 6" />
-              </svg>
-            </a>
-            <a
-              href="https://github.com/domenukk/ferrislm/releases/latest"
-              target="_blank"
-              rel="noopener"
-              class="btn-action btn-secondary"
-              id="downloadReleaseBtn"
-            >
-              <span>Download</span>
-              <svg
-                class="btn-arrow btn-arrow-down"
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 5v14" />
-                <path d="M6 13l6 6 6-6" />
-              </svg>
-            </a>
-            <a
-              href="https://github.com/domenukk/ferrislm"
-              target="_blank"
-              rel="noopener"
-              class="btn-action btn-secondary"
-              id="viewGithubBtn"
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path
-                  fill-rule="evenodd"
-                  clip-rule="evenodd"
-                  d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
-                />
-              </svg>
-              <span>GitHub</span>
-              <svg
-                class="btn-arrow btn-arrow-ext"
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M7 17L17 7" />
-                <path d="M8 7h9v9" />
-              </svg>
-            </a>
-          </div>
-
-          <!-- Supported Platforms Strip -->
-          <div class="binary-targets" aria-label="Supported platforms">
-            <span class="binary-label">PLATFORMS:</span>
-            <a
-              href="https://github.com/domenukk/ferrislm/releases/latest"
-              target="_blank"
-              rel="noopener"
-              class="binary-chip"
-              >Windows x64 (.exe)</a
-            >
-            <a
-              href="https://github.com/domenukk/ferrislm/releases/latest"
-              target="_blank"
-              rel="noopener"
-              class="binary-chip"
-              >macOS Apple Silicon</a
-            >
-            <a
-              href="https://github.com/domenukk/ferrislm/releases/latest"
-              target="_blank"
-              rel="noopener"
-              class="binary-chip"
-              >Linux x64</a
-            >
-            <a
-              href="https://github.com/domenukk/ferrislm/releases/latest"
-              target="_blank"
-              rel="noopener"
-              class="binary-chip"
-              >Android (.apk)</a
-            >
-            <a
-              href="https://github.com/domenukk/ferrislm/releases/latest"
-              target="_blank"
-              rel="noopener"
-              class="binary-chip"
-              >iOS</a
-            >
-            <a href="./app/index.html" class="binary-chip binary-chip-wasm" id="launchWasmChip"
-              >Web (Browser)</a
-            >
-          </div>
-
-          <!-- CLI Installation Strip -->
-          <div class="cli-bar">
-            <div class="cli-cmd">
-              <span class="cli-prompt">$</span>
-              <code>cargo install flm-cli &amp;&amp; flm chat</code>
-            </div>
-            <button type="button" class="cli-copy" id="copyCliBtn">
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="9" y="9" width="13" height="13" rx="2" />
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-              </svg>
-              <span id="copyBtnText">Copy</span>
-            </button>
-          </div>
-
-          <!-- Key Specs Strip -->
-          <div class="spec-pills">
-            <div class="spec-pill">
-              <span class="pill-k">WORKING SET</span>
-              <span class="pill-v">&lt; 1 GB RAM</span>
-            </div>
-            <div class="spec-pill">
-              <span class="pill-k">MODELS</span>
-              <span class="pill-v">0.8B–145B MoE · Qwen · Gemma 4</span>
-            </div>
-            <div class="spec-pill">
-              <span class="pill-k">PLATFORMS</span>
-              <span class="pill-v">Desktop · Mobile · Web</span>
-            </div>
-            <div class="spec-pill">
-              <span class="pill-k">BACKENDS</span>
-              <span class="pill-v">Vulkan · Metal · WebGPU · CPU</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Right Column: Interactive Ferris Mascot -->
-        <div class="hero-specimen" id="heroSpecimen">
-          <div class="specimen-topbar">
-            <span class="spec-id">ferrisLM</span>
-          </div>
-
-          <div class="ferris-stage" id="ferrisStage" aria-label="Interact with Ferris">
-            <div class="ferris-backdrop" id="ferrisBackdrop"></div>
-            <div class="specimen-toast" id="specimenToast">Ready</div>
-
+      <section class="hero">
+        <div class="hero-mascot" id="heroSpecimen">
+          <div
+            class="ferris-stage"
+            id="ferrisStage"
+            role="button"
+            tabindex="0"
+            aria-label="Interact with Ferris"
+          >
+            <div class="specimen-toast" id="specimenToast" aria-live="polite">Ready</div>
             <svg
               xmlns="http://www.w3.org/2000/svg"
-              viewBox="-102.9 -220 1399.5 1200"
+              viewBox="-102.9 -190 1399.5 1120"
               width="100%"
               height="100%"
               shape-rendering="geometricPrecision"
-              text-rendering="geometricPrecision"
             >
               <defs>
-                <!-- RoPE (Rotary Position Embedding) Arc Gradient -->
                 <linearGradient id="ropeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stop-color="#FF5D17" stop-opacity="0.85" />
-                  <stop offset="30%" stop-color="#6366F1" stop-opacity="0.9" />
-                  <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.95" />
-                  <stop offset="70%" stop-color="#6366F1" stop-opacity="0.9" />
-                  <stop offset="100%" stop-color="#FF5D17" stop-opacity="0.85" />
+                  <stop offset="0%" stop-color="#e8561e" stop-opacity="0.35" />
+                  <stop offset="50%" stop-color="#f5f1ee" stop-opacity="0.55" />
+                  <stop offset="100%" stop-color="#e8561e" stop-opacity="0.35" />
                 </linearGradient>
-
-                <!-- Token Tensor Faces -->
                 <linearGradient id="cubeTopGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#BAF7FF" />
-                  <stop offset="100%" stop-color="#00D2FF" />
+                  <stop offset="0%" stop-color="#f5f1ee" />
+                  <stop offset="100%" stop-color="#d8cec8" />
                 </linearGradient>
                 <linearGradient id="cubeLeftGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stop-color="#0284C7" />
-                  <stop offset="100%" stop-color="#034975" />
+                  <stop offset="0%" stop-color="#b8aba4" />
+                  <stop offset="100%" stop-color="#7c706a" />
                 </linearGradient>
                 <linearGradient id="cubeRightGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stop-color="#9333EA" />
-                  <stop offset="100%" stop-color="#6B21A8" />
+                  <stop offset="0%" stop-color="#e8561e" />
+                  <stop offset="100%" stop-color="#a8380d" />
                 </linearGradient>
-                <radialGradient id="tokenAura" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stop-color="#00D2FF" stop-opacity="0.75" />
-                  <stop offset="50%" stop-color="#818CF8" stop-opacity="0.3" />
-                  <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0" />
-                </radialGradient>
                 <linearGradient id="ferrisShellGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stop-color="#FF7433" />
-                  <stop offset="48%" stop-color="#F74C00" />
-                  <stop offset="100%" stop-color="#C43200" />
+                  <stop offset="0%" stop-color="#f26b32" />
+                  <stop offset="52%" stop-color="#e04f16" />
+                  <stop offset="100%" stop-color="#b53608" />
                 </linearGradient>
                 <radialGradient id="ferrisDomeHighlight" cx="50%" cy="25%" r="50%">
-                  <stop offset="0%" stop-color="#FFA26B" stop-opacity="0.38" />
-                  <stop offset="55%" stop-color="#FF6A26" stop-opacity="0.10" />
-                  <stop offset="100%" stop-color="#F74C00" stop-opacity="0" />
+                  <stop offset="0%" stop-color="#ff9e6e" stop-opacity="0.3" />
+                  <stop offset="100%" stop-color="#e04f16" stop-opacity="0" />
                 </radialGradient>
                 <linearGradient id="ferrisClawGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stop-color="#FF6D28" />
-                  <stop offset="65%" stop-color="#F74C00" />
-                  <stop offset="100%" stop-color="#CC3700" />
+                  <stop offset="0%" stop-color="#f0652b" />
+                  <stop offset="100%" stop-color="#b83809" />
                 </linearGradient>
                 <linearGradient id="ferrisUnderbodyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stop-color="#B53000" />
-                  <stop offset="100%" stop-color="#7A1C00" />
+                  <stop offset="0%" stop-color="#9e2d06" />
+                  <stop offset="100%" stop-color="#6e1d02" />
                 </linearGradient>
-                <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-                  <feGaussianBlur stdDeviation="8" result="blur" />
-                  <feMerge>
-                    <feMergeNode in="blur" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
               </defs>
 
-              <!-- ==================== THE ATTENTION ROPE (RoPE ARC) ==================== -->
+              <!-- Subtle attention arc -->
               <g id="attention-rope">
-                <!-- Luminous Glow Underlay -->
-                <path
-                  class="rope-glow"
-                  d="M 152,225 C 250,-112 950,-112 1048,225"
-                  fill="none"
-                  stroke="url(#ropeGrad)"
-                  stroke-width="16"
-                  stroke-linecap="round"
-                />
-                <!-- Crisp Dashed White Rope Track -->
                 <path
                   class="rope-track"
                   d="M 152,225 C 250,-112 950,-112 1048,225"
                   fill="none"
-                  stroke="#FFFFFF"
-                  stroke-width="4.5"
-                  stroke-dasharray="15 19"
+                  stroke="url(#ropeGrad)"
+                  stroke-width="6"
+                  stroke-dasharray="14 18"
                   stroke-linecap="round"
-                  opacity="0.9"
                 />
-
-                <!-- 8 Active Expert Tokens along RoPE -->
-                <g class="rope-node r1" transform="translate(182.9, 142.3)">
-                  <g class="node-core">
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="16"
-                      fill="#FF5D17"
-                      fill-opacity="0.2"
-                      filter="url(#glow)"
-                    />
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="10"
-                      fill="#FF5D17"
-                      stroke="#FFFFFF"
-                      stroke-width="2.5"
-                    />
-                    <circle cx="0" cy="0" r="3.5" fill="#FFFFFF" />
-                  </g>
-                </g>
-                <g class="rope-node r2" transform="translate(260.2, 63.1)">
-                  <g class="node-core">
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="16"
-                      fill="#6366F1"
-                      fill-opacity="0.2"
-                      filter="url(#glow)"
-                    />
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="10"
-                      fill="#6366F1"
-                      stroke="#FFFFFF"
-                      stroke-width="2.5"
-                    />
-                    <circle cx="0" cy="0" r="3.5" fill="#FFFFFF" />
-                  </g>
-                </g>
-                <g class="rope-node r3" transform="translate(369.8, 3.8)">
-                  <g class="node-core">
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="16"
-                      fill="#38BDF8"
-                      fill-opacity="0.2"
-                      filter="url(#glow)"
-                    />
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="10"
-                      fill="#38BDF8"
-                      stroke="#FFFFFF"
-                      stroke-width="2.5"
-                    />
-                    <circle cx="0" cy="0" r="3.5" fill="#FFFFFF" />
-                  </g>
-                </g>
-                <g class="rope-node r4" transform="translate(496.2, -23.1)">
-                  <g class="node-core">
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="16"
-                      fill="#38BDF8"
-                      fill-opacity="0.2"
-                      filter="url(#glow)"
-                    />
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="10"
-                      fill="#38BDF8"
-                      stroke="#FFFFFF"
-                      stroke-width="2.5"
-                    />
-                    <circle cx="0" cy="0" r="3.5" fill="#FFFFFF" />
-                  </g>
-                </g>
-                <g class="rope-node r5" transform="translate(703.8, -23.1)">
-                  <g class="node-core">
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="16"
-                      fill="#38BDF8"
-                      fill-opacity="0.2"
-                      filter="url(#glow)"
-                    />
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="10"
-                      fill="#38BDF8"
-                      stroke="#FFFFFF"
-                      stroke-width="2.5"
-                    />
-                    <circle cx="0" cy="0" r="3.5" fill="#FFFFFF" />
-                  </g>
-                </g>
-                <g class="rope-node r6" transform="translate(830.2, 3.8)">
-                  <g class="node-core">
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="16"
-                      fill="#38BDF8"
-                      fill-opacity="0.2"
-                      filter="url(#glow)"
-                    />
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="10"
-                      fill="#38BDF8"
-                      stroke="#FFFFFF"
-                      stroke-width="2.5"
-                    />
-                    <circle cx="0" cy="0" r="3.5" fill="#FFFFFF" />
-                  </g>
-                </g>
-                <g class="rope-node r7" transform="translate(939.8, 63.1)">
-                  <g class="node-core">
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="16"
-                      fill="#6366F1"
-                      fill-opacity="0.2"
-                      filter="url(#glow)"
-                    />
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="10"
-                      fill="#6366F1"
-                      stroke="#FFFFFF"
-                      stroke-width="2.5"
-                    />
-                    <circle cx="0" cy="0" r="3.5" fill="#FFFFFF" />
-                  </g>
-                </g>
-                <g class="rope-node r8" transform="translate(1017.1, 142.3)">
-                  <g class="node-core">
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="16"
-                      fill="#FF5D17"
-                      fill-opacity="0.2"
-                      filter="url(#glow)"
-                    />
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="10"
-                      fill="#FF5D17"
-                      stroke="#FFFFFF"
-                      stroke-width="2.5"
-                    />
-                    <circle cx="0" cy="0" r="3.5" fill="#FFFFFF" />
-                  </g>
-                </g>
               </g>
 
-              <!-- Ferris Mascot Body (Synchronized 4.0s Breathing & Hinged Claws) -->
+              <!-- Ferris mascot -->
               <g id="ferris-anim-root" class="ferris-breathe">
                 <g id="ferris-body-hero">
                   <g
@@ -538,7 +140,6 @@
                     </g>
                   </g>
 
-                  <!-- Claws with Distinct Animated Hinge Joints -->
                   <g id="ferris-claws">
                     <g id="claw-left-hinge" class="claw-left-anim">
                       <g
@@ -578,143 +179,164 @@
                     <ellipse cx="600" cy="430" rx="330" ry="200" fill="url(#ferrisDomeHighlight)" />
                   </g>
 
-                  <g id="ferris-blush" opacity="0.52">
-                    <ellipse cx="408" cy="536" rx="44" ry="22" fill="#FF8A75" />
-                    <ellipse cx="792" cy="536" rx="44" ry="22" fill="#FF8A75" />
+                  <g id="ferris-blush" opacity="0.4">
+                    <ellipse cx="408" cy="536" rx="44" ry="22" fill="#ff8a75" />
+                    <ellipse cx="792" cy="536" rx="44" ry="22" fill="#ff8a75" />
                   </g>
 
                   <g id="ferris-mouth">
                     <path
                       d="M 548,552 C 566,614 634,614 652,552 C 622,560 578,560 548,552 Z"
-                      fill="#111827"
+                      fill="#161110"
                     />
-                    <path d="M 572,580 Q 600,562 628,580 Q 600,604 572,580 Z" fill="#FF6B6B" />
+                    <path d="M 572,580 Q 600,562 628,580 Q 600,604 572,580 Z" fill="#f06b5e" />
                   </g>
 
-                  <!-- Eyes with Interactive Cursor-Tracking Pupils -->
                   <g id="ferris-eyes" class="anim-eyes">
-                    <ellipse cx="495" cy="465" rx="54" ry="64" fill="#111827" />
-                    <ellipse cx="705" cy="465" rx="54" ry="64" fill="#111827" />
+                    <ellipse cx="495" cy="465" rx="54" ry="64" fill="#161110" />
+                    <ellipse cx="705" cy="465" rx="54" ry="64" fill="#161110" />
                     <g id="ferrisPupils" class="ferris-pupils">
-                      <ellipse cx="478" cy="441" rx="22" ry="28" fill="#FFFFFF" />
-                      <circle cx="514" cy="487" r="10" fill="#FFFFFF" opacity="0.88" />
-                      <ellipse cx="688" cy="441" rx="22" ry="28" fill="#FFFFFF" />
-                      <circle cx="724" cy="487" r="10" fill="#FFFFFF" opacity="0.88" />
+                      <ellipse cx="478" cy="441" rx="22" ry="28" fill="#f5f1ee" />
+                      <circle cx="514" cy="487" r="10" fill="#f5f1ee" opacity="0.85" />
+                      <ellipse cx="688" cy="441" rx="22" ry="28" fill="#f5f1ee" />
+                      <circle cx="724" cy="487" r="10" fill="#f5f1ee" opacity="0.85" />
                     </g>
                   </g>
                 </g>
               </g>
 
-              <!-- Apex Token Tensor (Clean Isometric Cube with Aura Pulse) -->
-              <g transform="translate(600, -55)">
+              <!-- Minimal warm-neutral token cube -->
+              <g transform="translate(600, -52)">
                 <g id="token-crystal" class="anim-crystal">
-                  <circle
-                    id="tokenAuraPulse"
-                    cx="0"
-                    cy="0"
-                    r="115"
-                    fill="url(#tokenAura)"
-                    filter="url(#glow)"
-                  />
-                  <polygon
-                    points="0,-72 72,-31 0,10 -72,-31"
-                    fill="url(#cubeTopGrad)"
-                    stroke="#FFFFFF"
-                    stroke-width="3"
-                    stroke-linejoin="round"
-                  />
-                  <polygon
-                    points="-72,-31 0,10 0,92 -72,51"
-                    fill="url(#cubeLeftGrad)"
-                    stroke="#FFFFFF"
-                    stroke-width="3"
-                    stroke-linejoin="round"
-                  />
-                  <polygon
-                    points="0,10 72,-31 72,51 0,92"
-                    fill="url(#cubeRightGrad)"
-                    stroke="#FFFFFF"
-                    stroke-width="3"
-                    stroke-linejoin="round"
-                  />
-                  <polygon
-                    points="6,-52 -16,-28 -2,-28 -8,-10 16,-34 2,-34"
-                    fill="#FFFFFF"
-                    filter="url(#glow)"
-                  />
+                  <polygon points="0,-64 64,-27 0,9 -64,-27" fill="url(#cubeTopGrad)" />
+                  <polygon points="-64,-27 0,9 0,82 -64,46" fill="url(#cubeLeftGrad)" />
+                  <polygon points="0,9 64,-27 64,46 0,82" fill="url(#cubeRightGrad)" />
                 </g>
               </g>
             </svg>
           </div>
-
-          <div class="specimen-metrics">
-            <div class="spec-cell">
-              <span class="spec-k">FORMATS</span>
-              <span class="spec-v">GGUF · SafeTensors</span>
-            </div>
-            <div class="spec-cell">
-              <span class="spec-k">STORAGE</span>
-              <span class="spec-v">OPFS · mmap</span>
-            </div>
-            <div class="spec-cell">
-              <span class="spec-k">APIS</span>
-              <span class="spec-v">OpenAI · MCP</span>
-            </div>
-          </div>
         </div>
+
+        <h1 class="hero-heading">Run AI models locally.</h1>
+        <p class="hero-lead">
+          A local assistant, coding agent, and model server written in Rust. Run GGUF and
+          SafeTensors models on your own hardware, or connect cloud APIs in the same sandbox.
+        </p>
+
+        <div class="hero-actions">
+          <a href="./app/index.html" class="btn btn-primary" id="launchWebBtn">Open Web App</a>
+          <a
+            href="https://github.com/domenukk/ferrislm/releases/latest"
+            target="_blank"
+            rel="noopener"
+            class="btn btn-secondary"
+            id="downloadReleaseBtn"
+            >Download</a
+          >
+        </div>
+
+        <div class="cli-bar">
+          <code class="cli-cmd">cargo install flm-cli &amp;&amp; flm chat</code>
+          <button type="button" class="cli-copy" id="copyCliBtn" aria-label="Copy install command">
+            <span id="copyBtnText">Copy</span>
+          </button>
+        </div>
+
+        <p class="hero-platforms">macOS · Linux · Windows · Android · iOS · Web</p>
       </section>
 
-      <section class="screenshots-section" id="screenshots" aria-label="Application screenshots">
-        <div class="screenshots-header">
-          <span class="spec-kicker">APPLICATION</span>
-          <h2 class="screenshots-title">One interface across desktop, mobile, and browser.</h2>
+      <section class="showcase" id="screenshots" aria-label="Application preview">
+        <div class="showcase-tabs" role="tablist" aria-label="App views">
+          <button
+            type="button"
+            role="tab"
+            class="showcase-tab is-active"
+            id="tab-chat"
+            aria-selected="true"
+            aria-controls="showcase-panel"
+            data-src="assets/screenshots/chat_workbench.png"
+            data-alt="ferrisLM chat and workspace workbench"
+          >
+            Chat
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="showcase-tab"
+            id="tab-models"
+            aria-selected="false"
+            aria-controls="showcase-panel"
+            data-src="assets/screenshots/model_setup.png"
+            data-alt="ferrisLM model manager and storage"
+          >
+            Models
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="showcase-tab"
+            id="tab-tools"
+            aria-selected="false"
+            aria-controls="showcase-panel"
+            data-src="assets/screenshots/settings.png"
+            data-alt="ferrisLM tools, agents, and MCP settings"
+          >
+            Tools &amp; MCP
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="showcase-tab"
+            id="tab-security"
+            aria-selected="false"
+            aria-controls="showcase-panel"
+            data-src="assets/screenshots/permissions.png"
+            data-alt="ferrisLM security and sandbox settings"
+          >
+            Security
+          </button>
         </div>
-        <div class="screenshot-grid">
-          <figure class="screenshot-card">
-            <img
-              src="assets/screenshots/chat_workbench.png"
-              alt="ferrisLM Chat and Workspace Workbench"
-              loading="lazy"
-            />
-            <figcaption>Chat &amp; Workspace Workbench</figcaption>
-          </figure>
-          <figure class="screenshot-card">
-            <img
-              src="assets/screenshots/model_setup.png"
-              alt="ferrisLM Model Manager and Storage"
-              loading="lazy"
-            />
-            <figcaption>Model Manager &amp; Storage</figcaption>
-          </figure>
-          <figure class="screenshot-card">
-            <img
-              src="assets/screenshots/settings.png"
-              alt="ferrisLM Tools, Agents and Embedded Server"
-              loading="lazy"
-            />
-            <figcaption>Tools, Agents &amp; Server</figcaption>
-          </figure>
-          <figure class="screenshot-card">
-            <img
-              src="assets/screenshots/permissions.png"
-              alt="ferrisLM Security and Sandbox Controls"
-              loading="lazy"
-            />
-            <figcaption>Security &amp; Sandbox</figcaption>
-          </figure>
+
+        <figure class="showcase-frame" id="showcase-panel" role="tabpanel" aria-labelledby="tab-chat">
+          <img
+            id="showcaseImage"
+            src="assets/screenshots/chat_workbench.png"
+            alt="ferrisLM chat and workspace workbench"
+            width="1440"
+            height="900"
+          />
+        </figure>
+      </section>
+
+      <section class="features" aria-label="Highlights">
+        <div class="feature">
+          <h2>Small memory footprint</h2>
+          <p>
+            Streams 0.8B to 145B models from disk or browser OPFS with a working set under 1 GB RAM,
+            across Vulkan, Metal, WebGPU, and CPU.
+          </p>
+        </div>
+        <div class="feature">
+          <h2>One tool sandbox</h2>
+          <p>
+            Built-in coding agent, workspace diffs, and per-session permissions that work the same
+            for local weights and remote providers.
+          </p>
+        </div>
+        <div class="feature">
+          <h2>Standard APIs</h2>
+          <p>
+            Expose OpenAI, Anthropic, Gemini, Ollama, and MCP endpoints from a single
+            <code>flm serve</code> command.
+          </p>
         </div>
       </section>
     </main>
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <div class="footer-brand">
-          ferrisLM · MIT OR Apache-2.0 License ·
-          <a href="https://github.com/domenukk/ferrislm" target="_blank" rel="noopener"
-            >github.com/domenukk/ferrislm</a
-          >
-        </div>
-        <div class="footer-links">
+        <span>ferrisLM · MIT or Apache-2.0</span>
+        <nav class="footer-links" aria-label="Footer">
           <a href="./app/index.html" id="footerWebBtn">Web App</a>
           <a href="https://github.com/domenukk/ferrislm/releases" target="_blank" rel="noopener"
             >Releases</a
@@ -722,10 +344,8 @@
           <a href="https://github.com/domenukk/ferrislm#readme" target="_blank" rel="noopener"
             >Docs</a
           >
-          <a href="https://github.com/domenukk/ferrislm" target="_blank" rel="noopener"
-            >GitHub</a
-          >
-        </div>
+          <a href="https://github.com/domenukk/ferrislm" target="_blank" rel="noopener">GitHub</a>
+        </nav>
       </div>
     </footer>
 

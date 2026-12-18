@@ -11,18 +11,23 @@ const PUPILS_ID = "ferrisPupils";
 const TOAST_ID = "specimenToast";
 const HERO_SPECIMEN_ID = "heroSpecimen";
 
+const SHOWCASE_TAB_SELECTOR = ".showcase-tab";
+const SHOWCASE_IMAGE_ID = "showcaseImage";
+const SHOWCASE_PANEL_ID = "showcase-panel";
+const ACTIVE_TAB_CLASS = "is-active";
+
 const PUPIL_CENTER_Y_RATIO = 0.46;
 const MAX_PUPIL_MOVE_X = 9.0;
 const MAX_PUPIL_MOVE_Y = 5.5;
 const PUPIL_FALLOFF_DISTANCE_PX = 280;
 const TILT_FALLOFF_DISTANCE_PX = 600;
-const MAX_TILT_DEG = 4.5;
+const MAX_TILT_DEG = 4.0;
 const STAGE_PERSPECTIVE_PX = 700;
 
 const SNIP_ACTIVE_CLASS = "snip-active";
 const TOAST_VISIBLE_CLASS = "show";
 const TOAST_VISIBLE_DURATION_MS = 1400;
-const SNIP_ACTIVE_DURATION_MS = 700;
+const SNIP_ACTIVE_DURATION_MS = 620;
 
 const MASCOT_GREETINGS: readonly string[] = [
   "Ready to chat",
@@ -34,9 +39,8 @@ const MASCOT_GREETINGS: readonly string[] = [
 const LANDING_SUBDIR_MARKER = "/landing";
 const RELATIVE_APP_HREF_FROM_SUBDIR = "../index.html";
 const RELATIVE_APP_HREF_FROM_ROOT = "./app/index.html";
-const WEB_LAUNCH_LINK_IDS: readonly string[] = ["launchWebBtn", "launchWasmChip", "footerWebBtn"];
+const WEB_LAUNCH_LINK_IDS: readonly string[] = ["launchWebBtn", "footerWebBtn"];
 
-// 1. Copy CLI Installation Command
 function copyCargoCommand(): void {
   navigator.clipboard
     .writeText(CLI_INSTALL_COMMAND)
@@ -61,14 +65,46 @@ function copyCargoCommand(): void {
     });
 }
 
-// 2. Interactive Ferris Mascot: Pupil Cursor Tracking, 3D Tilt & Snip Click
+function initShowcaseTabs(): void {
+  const tabs = Array.from(document.querySelectorAll<HTMLButtonElement>(SHOWCASE_TAB_SELECTOR));
+  const image = document.getElementById(SHOWCASE_IMAGE_ID);
+  const panel = document.getElementById(SHOWCASE_PANEL_ID);
+  if (tabs.length === 0 || !(image instanceof HTMLImageElement)) {
+    return;
+  }
+
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => {
+      const nextSrc = tab.dataset.src;
+      const nextAlt = tab.dataset.alt;
+      if (!nextSrc) {
+        return;
+      }
+      for (const other of tabs) {
+        const isSelected = other === tab;
+        other.classList.toggle(ACTIVE_TAB_CLASS, isSelected);
+        other.setAttribute("aria-selected", isSelected ? "true" : "false");
+      }
+      image.src = nextSrc;
+      if (nextAlt) {
+        image.alt = nextAlt;
+      }
+      if (panel && tab.id) {
+        panel.setAttribute("aria-labelledby", tab.id);
+      }
+    });
+  }
+}
+
 (function (): void {
   const copyCliBtn = document.getElementById(COPY_CLI_BTN_ID);
   if (copyCliBtn) {
     copyCliBtn.addEventListener("click", copyCargoCommand);
   }
 
-  // Automatically resolve the compiled Flutter Web App path whether hosted at:
+  initShowcaseTabs();
+
+  // Resolve the compiled Flutter Web app path whether hosted at:
   // - `/landing/` inside `flutter build web` (`../index.html`)
   // - `/` root on GitHub Pages (`./app/index.html`)
   const isInsideLandingSubdir = window.location.pathname.includes(LANDING_SUBDIR_MARKER);
@@ -92,6 +128,7 @@ function copyCargoCommand(): void {
   }
 
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
+  let greetingIndex = 0;
 
   function handleMouseMove(e: MouseEvent): void {
     if (!stage || !pupils) {
@@ -129,16 +166,12 @@ function copyCargoCommand(): void {
     stage.style.transform = `perspective(${STAGE_PERSPECTIVE_PX}px) rotateX(0deg) rotateY(0deg)`;
   }
 
-  window.addEventListener("mousemove", handleMouseMove, { passive: true });
-  if (heroSpecimen) {
-    heroSpecimen.addEventListener("mouseleave", handleMouseLeave);
-  }
-
-  // Click / Tap: Celebratory Claw Snip & Greeting Toast
-  let greetingIndex = 0;
-  stage.addEventListener("click", () => {
+  function triggerGreeting(): void {
+    if (!stage) {
+      return;
+    }
     stage.classList.remove(SNIP_ACTIVE_CLASS);
-    void stage.offsetWidth; // Force CSS reflow to re-trigger keyframe animation
+    void stage.offsetWidth;
     stage.classList.add(SNIP_ACTIVE_CLASS);
 
     if (toast) {
@@ -156,5 +189,17 @@ function copyCargoCommand(): void {
     setTimeout(() => {
       stage.classList.remove(SNIP_ACTIVE_CLASS);
     }, SNIP_ACTIVE_DURATION_MS);
+  }
+
+  window.addEventListener("mousemove", handleMouseMove, { passive: true });
+  if (heroSpecimen) {
+    heroSpecimen.addEventListener("mouseleave", handleMouseLeave);
+  }
+  stage.addEventListener("click", triggerGreeting);
+  stage.addEventListener("keydown", (e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      triggerGreeting();
+    }
   });
 })();
