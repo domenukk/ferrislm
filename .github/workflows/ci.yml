@@ -277,7 +277,7 @@ jobs:
       - name: Run real-checkpoint ignored tests
         run: |
           python3 scripts/run_ci_cargo_tests.py --locked --workspace --exclude flm-fuzz \
-            --targets lib-bins --test-threads 2 --extra-test-arg --ignored
+            --targets lib-bins --test-threads 2 --extra-test-arg=--ignored
         env:
           FLM_TEST_REAL_WEIGHTS: "1"
           FLM_REQUIRE_GPU: "1"

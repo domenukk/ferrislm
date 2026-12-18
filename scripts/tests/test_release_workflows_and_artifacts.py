@@ -441,6 +441,8 @@ class TestReleaseWorkflowsAndArtifacts(unittest.TestCase):
         for job_id in ("test-no-gpu", "test-lavapipe", "test-macos", "check-windows", "web-e2e"):
             self.assertIn("scripts/gen_tiny_hf_fixture.py models/flm-tiny", ci_jobs[job_id])
         self.assertIn('RUST_MIN_STACK: "8388608"', ci_text)
+        # argparse requires `=` when passing a value starting with `--`.
+        self.assertIn("--extra-test-arg=--ignored", ci_jobs["test-model"])
 
     def test_no_rust_include_macro_references_untracked_files(self) -> None:
         tracked = set(
