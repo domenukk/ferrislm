@@ -409,6 +409,9 @@ def main(argv: list[str] | None = None) -> int:
     env.setdefault("CARGO_PROFILE_DEV_DEBUG", "0")
     env.setdefault("CARGO_PROFILE_TEST_DEBUG", "0")
     env.setdefault("CARGO_INCREMENTAL", "0")
+    # Unoptimized `clap` derive parsing in `flm-cli --bin flm` exceeds libtest's 2 MiB default
+    # worker-thread stack; match the 8 MiB main-thread stack configured in `.cargo/config.toml`.
+    env.setdefault("RUST_MIN_STACK", "8388608")
 
     if args.auto_lavapipe_icd:
         try:

@@ -432,6 +432,16 @@ class TestReleaseWorkflowsAndArtifacts(unittest.TestCase):
         # Windows job uses bash line-continuation when invoking run_ci_cargo_tests.py.
         self.assertIn("shell: bash", ci_jobs["check-windows"])
 
+        # gen_tiny_hf_fixture.py writes nothing to disk unless given an explicit output_dir.
+        ci_text = (REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertIsNone(
+            re.search(r"(?m)scripts/gen_tiny_hf_fixture\.py\s*$", ci_text),
+            "ci.yml must pass `models/flm-tiny` to scripts/gen_tiny_hf_fixture.py so files are written to disk",
+        )
+        for job_id in ("test-no-gpu", "test-lavapipe", "test-macos", "check-windows", "web-e2e"):
+            self.assertIn("scripts/gen_tiny_hf_fixture.py models/flm-tiny", ci_jobs[job_id])
+        self.assertIn('RUST_MIN_STACK: "8388608"', ci_text)
+
     def test_no_rust_include_macro_references_untracked_files(self) -> None:
         tracked = set(
             subprocess.check_output(["git", "ls-files"], cwd=REPO_ROOT, text=True).splitlines()

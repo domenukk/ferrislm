@@ -525,9 +525,11 @@ void main() {
                     initialVt100Args: <String>[
                       '-u',
                       'NONE',
+                      '-i',
+                      'NONE',
                       '-N',
                       '-n',
-                      vimFile
+                      vimFile,
                     ],
                     vt100PollInterval: Duration.zero,
                     vt100ViewKey: vimKey,
@@ -571,15 +573,25 @@ void main() {
         contains('Flutter VT100 Vim OK!'),
       );
 
-      // Tap the touch `Esc` key widget, then send `:wq\r` and verify file saved on disk!
-      await tester.tap(
-        find.byKey(const Key('terminal_vt100_key_esc_vt100_vim_1')),
-      );
-      await pumpVt100(4);
+      // Tap the touch `Esc` key widget, wait for Vim to leave Insert mode, then send `:wq\r`.
+      final Finder escKey =
+          find.byKey(const Key('terminal_vt100_key_esc_vt100_vim_1'));
+      await tester.ensureVisible(escKey);
+      await tester.tap(escKey);
+      for (int attempt = 0; attempt < 30; attempt++) {
+        await pumpVt100(2);
+        await tester.runAsync(() async => vimKey.currentState?.pollNow());
+        await tester.pump();
+        final String frameText =
+            vimKey.currentState?.currentFrame?.plainText() ?? '';
+        if (!frameText.contains('-- INSERT --')) {
+          break;
+        }
+      }
       await tester.runAsync(
         () async => vimKey.currentState?.sendRaw(':wq\r'),
       );
-      for (int attempt = 0; attempt < 25; attempt++) {
+      for (int attempt = 0; attempt < 60; attempt++) {
         await pumpVt100(2);
         await tester.runAsync(() async => vimKey.currentState?.pollNow());
         await tester.pump();
@@ -587,7 +599,12 @@ void main() {
           break;
         }
       }
-      expect(vimKey.currentState?.currentFrame?.processAlive, isFalse);
+      expect(
+        vimKey.currentState?.currentFrame?.processAlive,
+        isFalse,
+        reason:
+            'vim did not exit after Esc + :wq; frame:\n${vimKey.currentState?.currentFrame?.plainText()}',
+      );
       expect(vimKey.currentState?.currentFrame?.exitCode, equals(0));
       expect(File(vimFile).existsSync(), isTrue);
       expect(

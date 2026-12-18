@@ -20,6 +20,7 @@ env:
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
   CARGO_INCREMENTAL: "0"
+  RUST_MIN_STACK: "8388608"
 
 jobs:
   fast:
@@ -45,7 +46,7 @@ jobs:
           sudo apt-get update && sudo apt-get install -y python3-pytest shellcheck spirv-tools
           npm --prefix tests/web_e2e ci
       - name: Generate deterministic tiny HF fixture
-        run: python3 scripts/gen_tiny_hf_fixture.py
+        run: python3 scripts/gen_tiny_hf_fixture.py models/flm-tiny
       - name: Cargo fmt
         run: python3 scripts/cargo_fmt.py -- --check
       - name: Lint-suppression check (no allows, AGENTS.md §5)
@@ -165,7 +166,7 @@ jobs:
         with:
           key: test-no-gpu
       - name: Generate deterministic tiny HF fixture
-        run: python3 scripts/gen_tiny_hf_fixture.py
+        run: python3 scripts/gen_tiny_hf_fixture.py models/flm-tiny
       - name: Run GPU-free crate unit suites (pruning linked test binaries per crate)
         run: |
           python3 scripts/run_ci_cargo_tests.py --locked --use-mold --targets lib-bins --test-threads 2 \
@@ -193,7 +194,7 @@ jobs:
         with:
           key: test-lavapipe
       - name: Generate deterministic tiny HF fixture
-        run: python3 scripts/gen_tiny_hf_fixture.py
+        run: python3 scripts/gen_tiny_hf_fixture.py models/flm-tiny
       - name: Run GPU & runtime crate unit suites on Lavapipe (pruning linked binaries per crate)
         run: |
           python3 scripts/run_ci_cargo_tests.py --locked --use-mold --auto-lavapipe-icd \
@@ -221,7 +222,7 @@ jobs:
         with:
           key: test-macos
       - name: Generate deterministic tiny HF fixture
-        run: python3 scripts/gen_tiny_hf_fixture.py
+        run: python3 scripts/gen_tiny_hf_fixture.py models/flm-tiny
       - name: W3C WGSL, SPIR-V, and Apple Metal conformance check
         run: python3 scripts/check_wgsl_conformance.py
       - name: Run workspace unit suites with Apple GPU (pruning linked binaries per crate)
@@ -244,7 +245,7 @@ jobs:
         with:
           key: check-windows
       - name: Generate deterministic tiny HF fixture
-        run: python scripts/gen_tiny_hf_fixture.py
+        run: python scripts/gen_tiny_hf_fixture.py models/flm-tiny
       # `flm-ffi` is excluded because its `dart-sys` dependency needs a Dart SDK, which the
       # Flutter workflow supplies on its own runner. Every other crate must compile: on Windows
       # the GPU path is `gpu-compute`'s wgpu backend over DX12, since Vulkan is not guaranteed.
@@ -424,7 +425,7 @@ jobs:
           key: web-e2e-wasm32
           workspaces: ". -> target/wasm-build"
       - name: Generate deterministic tiny HF fixture
-        run: python3 scripts/gen_tiny_hf_fixture.py
+        run: python3 scripts/gen_tiny_hf_fixture.py models/flm-tiny
       - name: Run deterministic Browser WebAssembly Tests (Headless Chrome + Real OPFS + Ranged Server)
         run: python3 scripts/test_web.py --ci --auto-lavapipe-icd
       - uses: subosito/flutter-action@v2
