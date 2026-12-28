@@ -13,9 +13,9 @@ use flm_safetensors::{GgufMappedStore, GgufMetadataValue as MV, GgufTensorType a
 
 use crate::{arch::Architecture, constants::KDA_CONV_KERNEL_SIZE};
 
-type GgufMetaMap = BTreeMap<String, MV>;
+pub(super) type GgufMetaMap = BTreeMap<String, MV>;
 
-const GGUF_PERMUTED_QK_ARCHS: &[ArchId] = &[ArchId::LLAMA];
+const GGUF_PERMUTED_QK_ARCHS: &[ArchId] = &[ArchId::LLAMA, ArchId::NANBEIGE];
 const DEFAULT_NORM_EPS_F64: f64 = 1e-5;
 const DEFAULT_ROPE_THETA: f64 = 10_000.0;
 const DEFAULT_BAILING_ROPE_THETA: f64 = 6_000_000.0;
@@ -186,11 +186,19 @@ fn meta_usize_key(meta: &GgufMetaMap, key: &str) -> flm_common::Result<Option<us
         .map_err(|e| Error::Config(format!("{ERR_META_OVERFLOW} '{key}': {e}")))
 }
 
-fn meta_usize_opt(meta: &GgufMetaMap, arch: &str, sfx: &str) -> flm_common::Result<Option<usize>> {
+pub(super) fn meta_usize_opt(
+    meta: &GgufMetaMap,
+    arch: &str,
+    sfx: &str,
+) -> flm_common::Result<Option<usize>> {
     meta_usize_key(meta, &format!("{arch}.{sfx}"))
 }
 
-fn meta_f64_opt(meta: &GgufMetaMap, arch: &str, sfx: &str) -> flm_common::Result<Option<f64>> {
+pub(super) fn meta_f64_opt(
+    meta: &GgufMetaMap,
+    arch: &str,
+    sfx: &str,
+) -> flm_common::Result<Option<f64>> {
     match meta.get(&format!("{arch}.{sfx}")) {
         None => Ok(None),
         Some(MV::F32(v)) => Ok(Some(f64::from(*v))),
@@ -200,7 +208,11 @@ fn meta_f64_opt(meta: &GgufMetaMap, arch: &str, sfx: &str) -> flm_common::Result
     }
 }
 
-fn meta_f32_opt(meta: &GgufMetaMap, arch: &str, sfx: &str) -> flm_common::Result<Option<f32>> {
+pub(super) fn meta_f32_opt(
+    meta: &GgufMetaMap,
+    arch: &str,
+    sfx: &str,
+) -> flm_common::Result<Option<f32>> {
     let key = format!("{arch}.{sfx}");
     match meta.get(&key) {
         None => Ok(None),
@@ -215,7 +227,11 @@ fn meta_f32_opt(meta: &GgufMetaMap, arch: &str, sfx: &str) -> flm_common::Result
     }
 }
 
-fn meta_bool_opt(meta: &GgufMetaMap, arch: &str, sfx: &str) -> flm_common::Result<Option<bool>> {
+pub(super) fn meta_bool_opt(
+    meta: &GgufMetaMap,
+    arch: &str,
+    sfx: &str,
+) -> flm_common::Result<Option<bool>> {
     let key = format!("{arch}.{sfx}");
     match meta.get(&key) {
         None => Ok(None),
@@ -883,6 +899,15 @@ pub fn build_gguf_model_spec(
     if c_arch == super::lfm3::ARCH_LFM3 || adapter.id() == ArchId::LFM3 {
         return super::lfm3::build_lfm3_gguf_spec(arch, d, meta);
     }
+    if adapter.id() == ArchId::NEMOTRON_H {
+        return super::nemotron_h::build_nemotron_h_gguf_spec(arch, d, meta);
+    }
+    if adapter.id() == ArchId::DORY2 {
+        return super::dory2::build_dory2_gguf_spec(arch, d, meta);
+    }
+    if adapter.id() == ArchId::MUSE_GLIMMER {
+        return super::muse_glimmer::build_muse_glimmer_gguf_spec(arch, d, meta);
+    }
     let has_per_layer_hetero = matches!(
         meta.get(&format!("{arch}.{SFX_HEAD_COUNT_KV}")),
         Some(MV::U32Array(_) | MV::I32Array(_) | MV::U64Array(_) | MV::Array(_))
@@ -987,7 +1012,7 @@ pub fn build_gguf_model_spec(
     };
 
     let rope_scaling = parse_gguf_rope_scaling(arch, c_arch, meta)?;
-    let spec = ModelSpec {
+    let mut spec = ModelSpec {
         arch: adapter.id(),
         dims: *d,
         layers,
@@ -1009,6 +1034,7 @@ pub fn build_gguf_model_spec(
         residency: ResidencyPolicy::Resident,
         quirks: ArchQuirks::default(),
     };
+    super::stack_loop::attach_gguf_stack_loop(arch, meta, &mut spec)?;
     spec.validate_streaming()?;
     Ok(spec)
 }
@@ -1016,6 +1042,8 @@ pub fn build_gguf_model_spec(
 /// Infers a realistic [`QuantScheme`] for dense GGUF checkpoints from actual `blk.*.weight` tensor
 /// storage types so 4-bit/sub-4-bit GGUFs (`Q4_K_M`, `Q4_0`, `Q3_K`, `Q2_K`, etc.) are not doubled
 /// to `8.5 bpw` (`Affine8Bit`) during `FitPlan` admission (`L203`).
+///
+/// `IQ1`, `IQ2` and `IQ3` tensors are expanded to 8 bits at load, so they do not count as small here.
 pub(super) fn refine_dense_gguf_quant_scheme(store: &GgufMappedStore, spec: &mut ModelSpec) {
     if !spec.is_dense() {
         return;
@@ -1036,14 +1064,7 @@ pub(super) fn refine_dense_gguf_quant_scheme(store: &GgufMappedStore, spec: &mut
                 | GT::Iq4Nl
                 | GT::Iq4Xs
                 | GT::Q3K
-                | GT::Iq3S
-                | GT::Iq3Xxs
                 | GT::Q2K
-                | GT::Iq2S
-                | GT::Iq2Xs
-                | GT::Iq2Xxs
-                | GT::Iq1S
-                | GT::Iq1M
                 | GT::Tq1_0
                 | GT::Tq2_0
                 | GT::Mxfp4

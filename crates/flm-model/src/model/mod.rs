@@ -24,6 +24,7 @@ pub mod multimodal;
 pub mod profile;
 pub mod qwen4_ext;
 pub mod record;
+mod stack_loop;
 pub mod state;
 mod state_ops;
 pub mod tap;
@@ -324,6 +325,8 @@ pub struct Model {
     pub mtp_layers: Vec<crate::modules::mtp::NativeMtpModule>,
     /// Final `RMSNorm` before LM head.
     pub norm: RmsNorm,
+    /// Optional weightless norm applied to token embeddings (`Muse-Glimmer`).
+    embedding_norm: Option<RmsNorm>,
     /// Language model projection head (4-bit affine).
     pub lm_head: QuantLinear,
     /// Optional low-rank `LoRA` delta bound to the language-model projection head (`L179.A`).
@@ -365,6 +368,8 @@ pub struct Model {
     pub qwen3_tts_code_predictor: Option<Arc<crate::loader::layers::Qwen3TtsCodePredictor>>,
     /// Optional end-to-end `GenericLoopedSchedule` runtime (`SenseNova-Loop`, `Ouro`, `Huginn`, `Track L208.C`).
     pub looped_runtime: Option<Arc<crate::modules::looped_core::generic_loop::ModelLoopedRuntime>>,
+    /// Optional runtime for stacks of single-mixer blocks (`Nemotron-H`).
+    pub mixer_stack: Option<Arc<crate::modules::mixer_stack::MixerStackRuntime>>,
     /// Optional `UltravoxModel` audio `multi_modal_projector` runtime (`Track L208.C`).
     pub ultravox_projector: Option<Arc<crate::loader::layers::UltravoxAudioProjector>>,
     /// Optional explicit multimodal [`crate::modules::vision::VisionPatchProjector`].
@@ -423,6 +428,7 @@ impl Model {
             layers,
             mtp_layers: Vec::new(),
             norm,
+            embedding_norm: None,
             lm_head,
             lm_head_lora: None,
             lora_adapter_digest: [0_u8; 32],
@@ -443,6 +449,7 @@ impl Model {
             flung_runtime: None,
             qwen3_tts_code_predictor: None,
             looped_runtime: None,
+            mixer_stack: None,
             ultravox_projector: None,
             vision_projector: None,
             audio_encoder: None,
@@ -468,28 +475,6 @@ impl Model {
         self
     }
 
-    /// Configure optional final logit `tanh` soft-capping (`tanh(logits / cap) * cap`, `GigaChat-4`).
-    #[must_use]
-    pub const fn with_final_logit_softcapping(mut self, cap: Option<f32>) -> Self {
-        self.final_logit_softcapping = cap;
-        self
-    }
-
-    /// Returns the active positive finite final-logit `tanh` soft-cap threshold (`Some(cap)` with
-    /// `cap.is_finite() && cap > 0.0`), checking [`Self::final_logit_softcapping`] first and falling
-    /// back to `gemma4_ext.final_logit_softcap`. Non-positive or non-finite values are filtered out
-    /// before fallback so `Some(0.0)` never shadows a positive extension soft-cap.
-    #[must_use]
-    pub fn effective_final_logit_softcap(&self) -> Option<f32> {
-        let valid = |c: &f32| c.is_finite() && *c > 0.0;
-        self.final_logit_softcapping.filter(valid).or_else(|| {
-            self.gemma4_ext
-                .as_deref()
-                .and_then(|ext| ext.final_logit_softcap)
-                .filter(valid)
-        })
-    }
-
     /// Returns `true` when GPU prefill must execute via exact per-token GPU decode steps
     /// (models with low-rank `GatedNorm`, `pre_post` sandwich norms, clamped `SwiGLU`,
     /// sigmoid-gated `GatedDeltaNet`, elementwise `MLA` output gates, custom `MLA` `RoPE`
@@ -497,6 +482,8 @@ impl Model {
     #[must_use]
     pub fn requires_per_token_gpu_prefill(&self) -> bool {
         if self.norm.has_lowrank_gate()
+            || self.normalizes_between_loops()
+            || self.embedding_norm.is_some()
             || self.has_runtime_extensions()
             || (self.gemma4_ext.is_none()
                 && self
@@ -566,6 +553,7 @@ impl Model {
     pub fn with_spec(mut self, spec: ModelSpec) -> Self {
         self.hidden_clip = spec.quirks.hidden_clip;
         self.spec = spec;
+        self.sync_muse_glimmer_spec();
         self.sync_spec_to_gqa_layers();
         self.sync_spec_to_mtp_layers();
         self.sync_gemma4_shared_kv_spec();
@@ -715,6 +703,7 @@ impl Model {
             layers: self.layers.clone(),
             mtp_layers: self.mtp_layers.clone(),
             norm: self.norm.clone(),
+            embedding_norm: self.embedding_norm.clone(),
             lm_head: self.lm_head.clone(),
             lm_head_lora: self.lm_head_lora.clone(),
             lora_adapter_digest: self.lora_adapter_digest,
@@ -735,6 +724,7 @@ impl Model {
             flung_runtime: self.flung_runtime.clone(),
             qwen3_tts_code_predictor: self.qwen3_tts_code_predictor.clone(),
             looped_runtime: self.looped_runtime.clone(),
+            mixer_stack: self.mixer_stack.clone(),
             ultravox_projector: self.ultravox_projector.clone(),
             vision_projector: self.vision_projector.clone(),
             audio_encoder: self.audio_encoder.clone(),
@@ -932,16 +922,6 @@ impl Model {
                     flm_common::AttentionKind::Mamba2 | flm_common::AttentionKind::Rwkv7
                 )
             })
-    }
-
-    /// Sum of resident weight bytes across all active decoder layers (`L162.C.1`).
-    #[must_use]
-    pub fn active_layer_weight_bytes(&self) -> usize {
-        self.layers
-            .iter()
-            .filter(|layer| layer.is_active())
-            .map(DecoderLayer::resident_weight_bytes)
-            .sum()
     }
 
     /// Compute the byte size of one expert bundle for this model (`0` for dense models).

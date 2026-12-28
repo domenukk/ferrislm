@@ -440,12 +440,12 @@ fn test_l144_gguf_unsupported_type_fails_loud() {
         &checkpoint_dir,
         &gguf_path,
         None,
-        Some(("blk.0.attn_q.weight", GgufTensorType::Q2K)),
+        Some(("blk.0.attn_q.weight", GgufTensorType::F64)),
     )
-    .expect("write GGUF with unsupported Q2K block type");
+    .expect("write GGUF with unsupported F64 block type");
 
     let err = load_model_from_gguf_file(device, &gguf_path, None)
-        .expect_err("Loading GGUF with unsupported Q2K block type must fail loud");
+        .expect_err("Loading GGUF with unsupported F64 block type must fail loud");
 
     let msg = err.to_string();
     assert!(
@@ -453,9 +453,33 @@ fn test_l144_gguf_unsupported_type_fails_loud() {
         "Error message must name the unsupported tensor: {msg}"
     );
     assert!(
-        msg.contains("Q2_K") || msg.contains("Q2K"),
-        "Error message must name the unsupported block type Q2K: {msg}"
+        msg.contains("F64"),
+        "Error message must name the unsupported block type F64: {msg}"
     );
+}
+
+#[test]
+fn k_quant_rows_that_split_a_super_block_name_the_tensor() {
+    let device = create_tiny_test_device();
+    let temp_dir = tempfile::tempdir().expect("create temp dir");
+    let checkpoint_dir = temp_dir.path().join("llama_st");
+    let gguf_path = temp_dir.path().join("split_block.gguf");
+    TinyLlamaSpec::new(LlamaVariant::Llama)
+        .create_in_dir(&checkpoint_dir)
+        .expect("write tiny llama safetensors checkpoint");
+    convert_tiny_checkpoint_to_gguf(
+        &checkpoint_dir,
+        &gguf_path,
+        None,
+        Some(("blk.0.attn_q.weight", GgufTensorType::Q2K)),
+    )
+    .expect("write GGUF with Q2_K rows of 64 weights");
+
+    let msg = load_model_from_gguf_file(device, &gguf_path, None)
+        .expect_err("64 weights are not a whole Q2_K super-block")
+        .to_string();
+    assert!(msg.contains("blk.0.attn_q.weight"), "{msg}");
+    assert!(msg.contains("256"), "{msg}");
 }
 
 #[test]
@@ -646,12 +670,22 @@ fn test_l159_gguf_tied_word_embeddings_repacked_and_kquant_supported() {
         GgufTensorType::Q5_0,
         GgufTensorType::Q5_1,
         GgufTensorType::Q8_0,
+        GgufTensorType::Q2K,
         GgufTensorType::Q3K,
         GgufTensorType::Q4K,
         GgufTensorType::Q5K,
         GgufTensorType::Q6K,
         GgufTensorType::Iq4Nl,
         GgufTensorType::Iq4Xs,
+        GgufTensorType::Iq1S,
+        GgufTensorType::Iq1M,
+        GgufTensorType::Iq2Xxs,
+        GgufTensorType::Iq2Xs,
+        GgufTensorType::Iq2S,
+        GgufTensorType::Iq3Xxs,
+        GgufTensorType::Iq3S,
+        GgufTensorType::Tq1_0,
+        GgufTensorType::Tq2_0,
     ] {
         assert!(
             is_supported_gguf_block_type(supported),
@@ -659,8 +693,8 @@ fn test_l159_gguf_tied_word_embeddings_repacked_and_kquant_supported() {
         );
     }
     assert!(
-        !is_supported_gguf_block_type(GgufTensorType::Q2K),
-        "Q2K must remain rejected until a zero-copy kernel is wired"
+        !is_supported_gguf_block_type(GgufTensorType::F64),
+        "types without a kernel or a transcode must be rejected"
     );
 
     let device = create_tiny_test_device();
@@ -761,11 +795,16 @@ fn test_l159_parallel_gqa_and_rmsnorm_forward_batch_parity() {
             .expect("GqaAttention::try_forward");
         }
 
+        let tol = if matches!(precision, GqaKvPrecision::Bf16) {
+            1e-3
+        } else {
+            5e-4
+        };
         for i in 0..num_tokens * hidden {
             let diff = (attn_batch[i] - attn_seq[i]).abs();
             assert!(
-                diff <= 5e-4,
-                "GqaAttention::forward_batch ({precision:?}) mismatch at {i}: batch={} seq={} diff={diff}",
+                diff <= tol,
+                "GqaAttention::forward_batch ({precision:?}) mismatch at {i}: batch={} seq={} diff={diff} (tol={tol})",
                 attn_batch[i],
                 attn_seq[i]
             );

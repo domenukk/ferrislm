@@ -127,6 +127,8 @@ pub(super) const PQ2_0_BLOCK_SHIFT: u32 = 7;
 pub(super) const PQ2_0_BLOCK_BYTES: usize = 34;
 
 const PTQ1_0_TYPE_CODE: u32 = 143;
+/// Size of a dimension that does not change a tensor's shape.
+const UNIT_DIM: u64 = 1;
 const PTQ1_0_BLOCK_ELEMS: usize = 128;
 const PTQ1_0_BLOCK_SHIFT: u32 = 7;
 const PTQ1_0_BLOCK_BYTES: usize = 28;
@@ -459,7 +461,7 @@ impl GgufMetadataValue {
 pub struct GgufTensorDesc {
     /// Tensor name (e.g. `blk.0.attn_q.weight`).
     pub name: String,
-    /// Dimensions in GGUF order.
+    /// Dimensions in GGUF order, normalized by dropping trailing unit dimensions.
     pub dimensions: Vec<u64>,
     /// Storage block format.
     pub ggml_type: GgufTensorType,
@@ -482,6 +484,17 @@ pub struct GgufMappedStore {
     data_section_offset: usize,
     metadata: BTreeMap<String, GgufMetadataValue>,
     tensors: BTreeMap<String, GgufTensorDesc>,
+}
+
+/// Drops trailing unit dimensions, keeping at least one, exactly like upstream `ggml_n_dims`.
+///
+/// Some converters write every tensor with all four `ggml` dimensions (`[2048, 6144, 1, 1]`), others
+/// write only the significant ones (`[2048, 6144]`). Both describe the same tensor, so the parser
+/// normalizes them here and no consumer has to match on two spellings of one shape.
+fn trim_trailing_unit_dims(dimensions: &mut Vec<u64>) {
+    while dimensions.len() > 1 && dimensions.last() == Some(&UNIT_DIM) {
+        dimensions.truncate(dimensions.len() - 1);
+    }
 }
 
 struct Cursor<'a> {
@@ -685,6 +698,7 @@ impl<'a> Cursor<'a> {
                 .ok_or_else(|| Error::Tensor("tensor numel overflow".to_owned()))?;
             dimensions.push(d);
         }
+        trim_trailing_unit_dims(&mut dimensions);
         let ggml_type = GgufTensorType::from_u32(self.read_u32()?)?;
         let rel_offset = self.read_u64()?;
         let byte_len = ggml_type.byte_len_for_numel(numel)?;

@@ -112,3 +112,34 @@ fn test_l207_prism_tensor_types_roundtrip_and_reject_legacy_q2_0_group128() -> R
     );
     Ok(())
 }
+
+#[test]
+fn trailing_unit_dimensions_do_not_change_a_shape() -> Result<()> {
+    let payload = [0_u8; 6 * size_of::<f32>()];
+    let shapes: [(&str, &[u64], &[u64]); 5] = [
+        ("matrix_4d", &[2, 3, 1, 1], &[2, 3]),
+        ("matrix_2d", &[2, 3], &[2, 3]),
+        ("vector_4d", &[6, 1, 1, 1], &[6]),
+        ("inner_unit", &[1, 6, 1, 1], &[1, 6]),
+        ("stacked", &[2, 1, 3, 1], &[2, 1, 3]),
+    ];
+    let mut tensors: Vec<(&str, &[u64], GgufTensorType, &[u8])> = shapes
+        .iter()
+        .map(|(name, dims, _)| (*name, *dims, GgufTensorType::F32, payload.as_slice()))
+        .collect();
+    tensors.push(("scalar", &[1, 1, 1, 1], GgufTensorType::F32, &[0; 4]));
+    let raw = build_gguf_v3_bytes(&[], &tensors, GGUF_DEFAULT_ALIGNMENT)?;
+    let store = GgufMappedStore::from_vec(raw)?;
+    for (name, _, expected) in shapes
+        .iter()
+        .copied()
+        .chain([("scalar", &[][..], &[1][..])])
+    {
+        let desc = store
+            .tensors()
+            .get(name)
+            .ok_or_else(|| Error::Tensor(format!("missing {name}")))?;
+        assert_eq!(desc.dimensions, expected, "{name}");
+    }
+    Ok(())
+}

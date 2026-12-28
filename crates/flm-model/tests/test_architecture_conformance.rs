@@ -11,8 +11,8 @@ use flm_common::{ArchId, AttentionSpec, MlpSpec, ModelSpec, ResidencyPolicy, Str
 use flm_model::{
     WeightMap,
     arch::{
-        ARCH_ID_GLM4_MOE, ARCH_ID_LFM2_MOE, ARCH_ID_LLAMA4, ARCH_ID_NEMOTRON_H, ArchError,
-        ArchRegistry, Architecture, Confidence, Detection,
+        ARCH_ID_GLM4_MOE, ARCH_ID_LFM2_MOE, ARCH_ID_LLAMA4, ArchError, ArchRegistry, Architecture,
+        Confidence, Detection,
     },
 };
 use flm_safetensors::SafeTensors;
@@ -88,14 +88,6 @@ fn generate_llama(dir: &Path) -> std::io::Result<(serde_json::Value, PathBuf)> {
 
 fn generate_llama4(dir: &Path) -> std::io::Result<(serde_json::Value, PathBuf)> {
     let spec = TinyLlamaSpec::new(LlamaVariant::Llama4);
-    let model_dir = spec.create_in_dir(dir)?;
-    let config_json: serde_json::Value =
-        serde_json::from_str(&spec.config_json_string()).map_err(std::io::Error::other)?;
-    Ok((config_json, model_dir))
-}
-
-fn generate_nemotron_h(dir: &Path) -> std::io::Result<(serde_json::Value, PathBuf)> {
-    let spec = TinyLlamaSpec::new(LlamaVariant::NemotronH);
     let model_dir = spec.create_in_dir(dir)?;
     let config_json: serde_json::Value =
         serde_json::from_str(&spec.config_json_string()).map_err(std::io::Error::other)?;
@@ -208,12 +200,6 @@ const CONFORMANCE_TARGETS: &[ConformanceTarget] = &[
         generator: generate_llama4,
     },
     ConformanceTarget {
-        arch_id: ARCH_ID_NEMOTRON_H,
-        name: "nemotron_h",
-        is_dense: true,
-        generator: generate_nemotron_h,
-    },
-    ConformanceTarget {
         arch_id: ARCH_ID_LFM2_MOE,
         name: "lfm2_moe",
         is_dense: true,
@@ -259,17 +245,14 @@ const CONFORMANCE_TARGETS: &[ConformanceTarget] = &[
 
 /// Gate C1: Detection claim verification.
 /// Native adapters must claim `Confidence::Exact` (and compatibility-approximation adapters
-/// `llama4`/`nemotron_h`/`lfm2_moe` claim `Confidence::Heuristic`), and auto-detection via
+/// `llama4`/`lfm2_moe` claim `Confidence::Heuristic`), and auto-detection via
 /// `ArchRegistry::resolve(None, config_json)` must uniquely resolve to `target.arch_id`.
 fn check_gate_c1(
     target: &ConformanceTarget,
     adapter: &dyn Architecture,
     config_json: &serde_json::Value,
 ) {
-    let expected_confidence = if matches!(
-        target.arch_id,
-        ARCH_ID_LLAMA4 | ARCH_ID_NEMOTRON_H | ARCH_ID_LFM2_MOE
-    ) {
+    let expected_confidence = if matches!(target.arch_id, ARCH_ID_LLAMA4 | ARCH_ID_LFM2_MOE) {
         Confidence::Heuristic
     } else {
         Confidence::Exact

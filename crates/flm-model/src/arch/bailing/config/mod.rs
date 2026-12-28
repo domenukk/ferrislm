@@ -34,6 +34,12 @@ pub const FIELD_VISION_CONFIG: &str = "vision_config";
 pub const FIELD_ROPE_SCALING: &str = flm_common::spec::FIELD_ROPE_SCALING;
 /// Field name for multimodal `MRoPE` rotary section splits (`mrope_section`).
 pub const FIELD_MROPE_SECTION: &str = "mrope_section";
+/// Switch for residual attention over blocks of earlier layers.
+pub const FIELD_USE_ATTENTION_RESIDUAL: &str = "use_attention_residual";
+/// Switch for expert layers in a reduced latent space.
+pub const FIELD_USE_LATENT_MOE: &str = "use_latent_moe";
+/// Switch for the power-adaptive MLP activation.
+pub const FIELD_USE_POWER_ADAPTIVE_ACTIVATION: &str = "use_power_adaptive_activation";
 /// Field name for `norm_query_embeds` in multimodal VL wrappers.
 pub const FIELD_NORM_QUERY_EMBEDS: &str = "norm_query_embeds";
 /// Field name for `hidden_act` in configuration.
@@ -162,6 +168,8 @@ pub fn is_known_bailing_vl_top_level_field(field_name: &str) -> bool {
 pub const KNOWN_FIELDS: &[&str] = &[
     "architectures",
     "attention_dropout",
+    "attention_residual_block_size",
+    "attn_res_split_attn_mlp",
     "auto_map",
     "dtype",
     "embedding_dropout",
@@ -178,6 +186,8 @@ pub const KNOWN_FIELDS: &[&str] = &[
     "kda_lower_bound",
     "kda_safe_gate",
     "kv_lora_rank",
+    "latent_moe_route_on_latent",
+    "latent_moe_scale_factor",
     "layer_group_size",
     "linear_silu",
     "max_position_embeddings",
@@ -258,6 +268,10 @@ pub const KNOWN_FIELDS: &[&str] = &[
     "vocab_size",
     "quantization",
     "quantization_config",
+    "power_adaptive_m",
+    FIELD_USE_ATTENTION_RESIDUAL,
+    FIELD_USE_LATENT_MOE,
+    FIELD_USE_POWER_ADAPTIVE_ACTIVATION,
 ];
 
 /// String constant for softmax score function in configuration.
@@ -560,6 +574,30 @@ pub struct BailingConfig {
     pub use_qkv_bias: Option<bool>,
     /// Value head dimension.
     pub v_head_dim: usize,
+    /// Residual attention over blocks of earlier layers; only `false` is supported.
+    #[serde(default)]
+    pub use_attention_residual: Option<bool>,
+    /// Block size of residual attention, read only if it is enabled.
+    #[serde(default)]
+    pub attention_residual_block_size: Option<usize>,
+    /// Separate residual attention for MLPs, read only if it is enabled.
+    #[serde(default)]
+    pub attn_res_split_attn_mlp: Option<bool>,
+    /// Expert layers in a reduced latent space; only `false` is supported.
+    #[serde(default)]
+    pub use_latent_moe: Option<bool>,
+    /// Latent expert width divisor, read only if latent experts are enabled.
+    #[serde(default)]
+    pub latent_moe_scale_factor: Option<f64>,
+    /// Latent expert routing, read only if latent experts are enabled.
+    #[serde(default)]
+    pub latent_moe_route_on_latent: Option<bool>,
+    /// Power-adaptive MLP activation; only `false` is supported.
+    #[serde(default)]
+    pub use_power_adaptive_activation: Option<bool>,
+    /// Exponent of the power-adaptive activation, read only if it is enabled.
+    #[serde(default)]
+    pub power_adaptive_m: Option<f64>,
     /// Whether value normalization is applied in linear attention.
     #[serde(default)]
     pub value_norm: Option<bool>,
@@ -710,6 +748,11 @@ const BOOL_FEATURE_CHECKS: &[BoolFeatureCheck] = &[
     (FIELD_VALUE_NORM, |c| c.value_norm),
     (FIELD_SCALE_ROUTER_INPUT, |c| c.scale_router_input),
     (FIELD_NORM_QUERY_EMBEDS, |c| c.norm_query_embeds),
+    (FIELD_USE_ATTENTION_RESIDUAL, |c| c.use_attention_residual),
+    (FIELD_USE_LATENT_MOE, |c| c.use_latent_moe),
+    (FIELD_USE_POWER_ADAPTIVE_ACTIVATION, |c| {
+        c.use_power_adaptive_activation
+    }),
 ];
 
 const USIZE_FEATURE_CHECKS: &[UsizeFeatureCheck] = &[

@@ -6,7 +6,7 @@ mod mlp_head;
 use std::num::NonZeroU32;
 
 use flm_common::LayerIdx;
-use gpu_compute::{Binding, CommandStream, ComputeKernel, Dispatch, TypedBuffer};
+use gpu_compute::{Binding, CommandStream, ComputeKernel, Dispatch, Stage, TypedBuffer};
 
 use super::{
     arena::ScratchArena,
@@ -28,12 +28,13 @@ use crate::{
             STAGE_ROUTER_TOPK,
         },
     },
-    modules::ComputeResultExt,
+    modules::{ComputeResultExt, norm::RmsNorm},
 };
 
 const ERR_ZERO_WORKGROUP_SIZE: &str = "kernel declares a zero-sized workgroup";
 const ERR_BARRIER_FAILED: &str = "compute barrier failed";
 const ERR_DISPATCH_FAILED: &str = "dispatch failed";
+const ERR_HIDDEN_NORM_COPY: &str = "residual stream norm copy failed";
 pub(super) const ERR_NOT_MOE_LAYER: &str = "is not an MoE layer";
 pub(super) const ERR_NOT_MOE_WEIGHTS: &str = "are not MoE weights";
 pub(super) const MAX_GRID_DIM_X: u32 = 65_535;
@@ -888,14 +889,31 @@ impl GraphRecorder<'_, '_> {
         pending_residual: Option<&TypedBuffer<u32>>,
         defer_mlp_residual: bool,
     ) -> flm_common::Result<Option<TypedBuffer<u32>>> {
-        self.barrier()?;
-        self.scratch.reset();
+        let boundary_norm = self.params.weights.norm_after(layer.layer_idx);
+        let pending = self.record_layer_body(
+            layer,
+            weights,
+            state,
+            pending_residual,
+            defer_mlp_residual && boundary_norm.is_none(),
+        )?;
+        if let Some(norm) = boundary_norm {
+            self.record_hidden_norm(norm, self.params.weights.final_norm())?;
+        }
+        Ok(pending)
+    }
 
-        let hidden = usize::try_from(self.hidden_dim)
-            .map_err(|e| dimension_overflow(HIDDEN_SIZE_DIMENSION, e))?;
-        if layer.layer_idx.get() == 0
-            && let Some(embed_mult) = self.params.weights.embedding_multiplier()
-        {
+    /// Before the first layer: apply the embedding multiplier and the weightless embedding norm to
+    /// the freshly gathered embedding in `h`.
+    fn record_embedding_epilogue(
+        &mut self,
+        layer: LayerIdx,
+        hidden: usize,
+    ) -> flm_common::Result<()> {
+        if layer.get() != 0 {
+            return Ok(());
+        }
+        if let Some(embed_mult) = self.params.weights.embedding_multiplier() {
             flm_ops::kernels::elementwise::record_scale_inplace_f32(
                 self.cmd,
                 self.params.h_buf,
@@ -904,6 +922,58 @@ impl GraphRecorder<'_, '_> {
             )?;
             self.barrier()?;
         }
+        if let Some(embedding_norm) = self.params.weights.embedding_norm() {
+            self.record_hidden_norm(&embedding_norm.norm, &embedding_norm.weights)?;
+        }
+        Ok(())
+    }
+
+    /// `h = norm(h)` through the scratch arena, whose contents are discarded.
+    fn record_hidden_norm(
+        &mut self,
+        norm: &RmsNorm,
+        weights: &TypedBuffer<f32>,
+    ) -> flm_common::Result<()> {
+        let hidden = usize::try_from(self.hidden_dim)
+            .map_err(|e| dimension_overflow(HIDDEN_SIZE_DIMENSION, e))?;
+        self.barrier()?;
+        self.scratch.reset();
+        let normed = LayerScratch::alloc(&mut self.scratch, hidden)?.normed;
+        self.scratch.reset();
+        let h_buf = self.params.h_buf;
+        norm.record(
+            self.cmd,
+            self.params.kernels.rmsnorm.as_ref(),
+            h_buf,
+            weights,
+            &normed,
+        )?;
+        let copy_err = |e| flm_common::Error::Compute(format!("{ERR_HIDDEN_NORM_COPY}: {e}"));
+        self.cmd
+            .barrier(Stage::Compute, Stage::Transfer)
+            .map_err(copy_err)?;
+        self.cmd
+            .copy_buffer(&normed, h_buf, normed.size_bytes())
+            .map_err(copy_err)?;
+        self.cmd
+            .barrier(Stage::Transfer, Stage::Compute)
+            .map_err(copy_err)
+    }
+
+    fn record_layer_body(
+        &mut self,
+        layer: &DecoderLayer,
+        weights: &LayerWeights,
+        state: &LayerState,
+        pending_residual: Option<&TypedBuffer<u32>>,
+        defer_mlp_residual: bool,
+    ) -> flm_common::Result<Option<TypedBuffer<u32>>> {
+        self.barrier()?;
+        self.scratch.reset();
+
+        let hidden = usize::try_from(self.hidden_dim)
+            .map_err(|e| dimension_overflow(HIDDEN_SIZE_DIMENSION, e))?;
+        self.record_embedding_epilogue(layer.layer_idx, hidden)?;
         if self.can_fuse_layer_inplace(layer, weights, state, hidden, pending_residual) {
             let inplace_io = BlockIo {
                 in_x: self.params.h_buf,
@@ -1018,17 +1088,7 @@ impl GraphRecorder<'_, '_> {
 
         let hidden = usize::try_from(self.hidden_dim)
             .map_err(|e| dimension_overflow(HIDDEN_SIZE_DIMENSION, e))?;
-        if layer.layer_idx.get() == 0
-            && let Some(embed_mult) = self.params.weights.embedding_multiplier()
-        {
-            flm_ops::kernels::elementwise::record_scale_inplace_f32(
-                self.cmd,
-                self.params.h_buf,
-                hidden,
-                embed_mult,
-            )?;
-            self.barrier()?;
-        }
+        self.record_embedding_epilogue(layer.layer_idx, hidden)?;
         let LayerScratch {
             normed,
             attn_out,

@@ -330,8 +330,9 @@ impl GraphWeights {
         }
         let ctx = model.context.as_ref();
         let mut layers = Vec::with_capacity(model.layers.len());
-        for (base_slot, layer) in base.layers.iter().zip(model.layers.iter()) {
-            match (base_slot, layer.is_active()) {
+        for (idx, (base_slot, layer)) in base.layers.iter().zip(model.layers.iter()).enumerate() {
+            let owns_weights = layer.is_active() && model.weight_layer(idx) == idx;
+            match (base_slot, owns_weights) {
                 (Some(base_lw), true) => {
                     layers.push(Some(overlay_layer(ctx, base_lw, layer)?));
                 }
@@ -352,6 +353,7 @@ impl GraphWeights {
 
         Ok(Self {
             layers,
+            stack_loop: base.stack_loop.clone(),
             final_norm: base.final_norm.clone(),
             final_norm_gate: base.final_norm_gate.clone(),
             lm_head: base.lm_head.clone(),
@@ -361,6 +363,7 @@ impl GraphWeights {
             dummy_clip_counter: base.dummy_clip_counter.clone(),
             gemma4: base.gemma4.as_ref().map(Arc::clone),
             embedding_multiplier: model.embedding_multiplier(),
+            embedding_norm: base.embedding_norm.clone(),
             residual_multiplier: model.residual_multiplier(),
             logit_scale: model.logit_scale(),
             final_logit_softcapping: model.final_logit_softcapping,

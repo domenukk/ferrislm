@@ -777,15 +777,6 @@ fn embed_gather_batch_parallel(
 }
 
 #[inline]
-fn scale_chunk_slice_if_some(buf: &mut [f32], scale: Option<f32>) {
-    if let Some(s) = scale {
-        for val in buf.iter_mut() {
-            *val *= s;
-        }
-    }
-}
-
-#[inline]
 fn add_residual_and_rmsnorm_batch(
     h_batch: &mut [f32],
     delta_batch: &[f32],
@@ -864,7 +855,7 @@ where
             .get_mut(..total_elems)
             .ok_or_else(|| invalid_scratch("scratch h too small"))?;
         embed_gather_batch_parallel(model, tokens, hidden_dim, h_batch)?;
-        scale_chunk_slice_if_some(h_batch, model.embedding_multiplier());
+        model.finish_embedding(h_batch);
     }
     let residual_mult = model.residual_multiplier();
     let has_cv = crate::control_vector::active_control_vectors(model, state).is_some();
@@ -1004,7 +995,7 @@ where
                 }
             }
         }
-        if !has_cv && model.hidden_clip.is_none() {
+        if !has_cv && model.hidden_clip.is_none() && !model.normalizes_after(layer.layer_idx) {
             let next_norm = model
                 .layers
                 .get(layer_idx + 1)

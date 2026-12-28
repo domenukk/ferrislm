@@ -22,6 +22,7 @@ pub mod gguf_blocks;
 /// Lossless GGUF `Q4_0` weights in interleaved 8-row tiles for CPU GEMV/GEMM.
 pub mod gguf_q4_0;
 pub mod gguf_tables;
+pub mod gguf_transcode;
 /// PrismML `prism.hadamard.*` metadata parser and normalized Sylvester Walsh-Hadamard transform.
 pub mod hadamard_prism;
 pub mod iq4_nl;
@@ -110,6 +111,9 @@ pub use format::{
 };
 pub use gguf_blocks::BlockQ8_0;
 pub use gguf_q4_0::{BLOCK_Q4_0_BYTES, Q4_0x8Matrix};
+pub use gguf_transcode::{
+    GgufTranscode, TQ1_0_SCALE_OFFSET, TQ2_0_SCALE_OFFSET, repack_ternary_gguf,
+};
 pub use hadamard_prism::{
     META_PRISM_HADAMARD_AXIS, META_PRISM_HADAMARD_BLOCK_SIZE,
     META_PRISM_HADAMARD_INVERSE_WEIGHT_NAMES, META_PRISM_HADAMARD_PREFIX,

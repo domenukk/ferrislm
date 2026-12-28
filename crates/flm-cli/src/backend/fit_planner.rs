@@ -637,7 +637,9 @@ pub(crate) fn resolve_primary_gguf_model_spec(
         &dims,
         store.metadata(),
     )?;
-    spec.quant = infer_gguf_quant_scheme(&store);
+    // Weights that are expanded at load need more memory than their bits per weight on disk suggest.
+    spec.quant = flm_model::loader::gguf::gguf_transcoded_quant_scheme(&store)
+        .unwrap_or_else(|| infer_gguf_quant_scheme(&store));
     Ok(spec)
 }
 

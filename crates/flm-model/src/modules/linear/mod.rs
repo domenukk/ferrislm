@@ -54,6 +54,15 @@ pub(crate) enum GgufGpuUploadMode {
     DeferStackedMoeExpertMixedAffine8,
 }
 
+#[derive(Clone, Copy)]
+struct GgufFloatAffine8Shape {
+    in_features: usize,
+    out_features: usize,
+    group_size: usize,
+    row_byte_len: usize,
+    groups_per_row: usize,
+}
+
 /// Optional zero-copy backing sub-slice inside an open [`flm_safetensors::GgufMappedStore`] (`L203.F(1)`).
 #[derive(Clone, Copy)]
 pub(crate) struct GgufStoreSubslice<'a> {
@@ -666,6 +675,60 @@ impl QuantLinear {
         Self::from_repacked_tiles_with_upload_mode(tiles, cx, mode)
     }
 
+    fn build_gguf_float_affine8_linear(
+        nm: &str,
+        gt: flm_safetensors::GgufTensorType,
+        raw: &[u8],
+        shape: GgufFloatAffine8Shape,
+        cx: Option<&Arc<dyn ComputeDevice>>,
+        mode: GgufGpuUploadMode,
+    ) -> flm_common::Result<Self> {
+        let wpr = flm_quant::packed_affine8_row_words(shape.in_features);
+        let mut w_q = vec![0_u32; shape.out_features.saturating_mul(wpr)];
+        let mut scales = vec![0.0_f32; shape.out_features.saturating_mul(shape.groups_per_row)];
+        let mut biases = vec![0.0_f32; shape.out_features.saturating_mul(shape.groups_per_row)];
+        let mut row_f32 = vec![0.0_f32; shape.in_features];
+        let sb = scales
+            .chunks_exact_mut(shape.groups_per_row)
+            .zip(biases.chunks_exact_mut(shape.groups_per_row));
+        for ((rb, wr), (sd, bd)) in raw
+            .chunks_exact(shape.row_byte_len)
+            .zip(w_q.chunks_exact_mut(wpr))
+            .zip(sb)
+        {
+            decode_gguf_floats(nm, gt, rb, &mut row_f32)?;
+            flm_quant::quantize_affine8_row(
+                &row_f32,
+                shape.group_size,
+                flm_quant::Estimator::RoundToNearest,
+                wr,
+                sd,
+                bd,
+            )?;
+        }
+        let scales_f16: Vec<u16> = scales
+            .iter()
+            .copied()
+            .map(flm_quant::f32_to_f16_bits)
+            .collect();
+        let biases_f16: Vec<u16> = biases
+            .iter()
+            .copied()
+            .map(flm_quant::f32_to_f16_bits)
+            .collect();
+        let mat = flm_quant::Affine8QuantizedMat {
+            w_q,
+            scales,
+            biases,
+            scales_f16,
+            biases_f16,
+            out_features: shape.out_features,
+            in_features: shape.in_features,
+            group_size: shape.group_size,
+        };
+        Self::from_repacked_tiles_with_upload_mode(RepackedTiles::Affine8(mat), cx, mode)
+    }
+
     pub(crate) fn from_gguf_store_subslice_with_mode(
         store_slice: Option<GgufStoreSubslice<'_>>,
         nm: &str,
@@ -702,7 +765,9 @@ impl QuantLinear {
                 let m = flm_quant::Q4_0x8Matrix::from_gguf_bytes(raw, out_f, in_f)?;
                 return Ok(Self::from_repacked_tiles(RepackedTiles::Q4_0(m)));
             }
-            if let Some(t) = flm_quant::repack_gguf_bytes_tile_4x8(gt, raw, out_f, in_f)? {
+            if let Some(t) = flm_quant::repack_gguf_bytes_tile_4x8(gt, raw, out_f, in_f)
+                .map_err(|e| flm_common::Error::Tensor(format!("GGUF '{nm}': {e}")))?
+            {
                 return Ok(Self::from_repacked_tiles(RepackedTiles::Gguf(t)));
             }
         }
@@ -731,9 +796,6 @@ impl QuantLinear {
             .into_iter()
             .find(|&c| in_f.is_multiple_of(c))
             .ok_or_else(|| flm_common::Error::Tensor(format!("GGUF '{nm}': {ERR_GGUF_SHAPE}")))?;
-        let wpr = flm_quant::packed_row_words(in_f);
-        let gpr =
-            flm_quant::num_groups(in_f, gs).map_err(|e| flm_common::Error::Quant(e.to_string()))?;
         let elem_bytes = if gt == GT::F32 {
             flm_quant::BYTES_PER_U32
         } else {
@@ -745,6 +807,25 @@ impl QuantLinear {
                 "GGUF '{nm}': {ERR_GGUF_SHAPE}"
             )));
         }
+        let gpr =
+            flm_quant::num_groups(in_f, gs).map_err(|e| flm_common::Error::Quant(e.to_string()))?;
+        if gs >= crate::loader::float_quant::MIN_AFFINE8_GROUP_SIZE {
+            return Self::build_gguf_float_affine8_linear(
+                nm,
+                gt,
+                raw,
+                GgufFloatAffine8Shape {
+                    in_features: in_f,
+                    out_features: out_f,
+                    group_size: gs,
+                    row_byte_len: rbl,
+                    groups_per_row: gpr,
+                },
+                cx,
+                mode,
+            );
+        }
+        let wpr = flm_quant::packed_row_words(in_f);
         let mut w_q = vec![0_u32; out_f * wpr];
         let mut s_bf16 = vec![half::bf16::ZERO; out_f * gpr];
         let mut b_bf16 = vec![half::bf16::ZERO; out_f * gpr];

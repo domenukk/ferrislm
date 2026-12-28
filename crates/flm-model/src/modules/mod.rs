@@ -22,6 +22,7 @@ pub mod linear;
 pub mod looped_core;
 pub mod lora;
 pub mod mhc;
+pub mod mixer_stack;
 pub mod mla;
 pub mod moe;
 pub mod mtp;

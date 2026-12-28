@@ -173,10 +173,8 @@ impl Model {
                 for val in h_batch.iter_mut() {
                     *val *= ext.embed_scale;
                 }
-            } else if let Some(embed_mult) = self.embedding_multiplier() {
-                for val in h_batch.iter_mut() {
-                    *val *= embed_mult;
-                }
+            } else {
+                self.finish_embedding(h_batch);
             }
         }
         let residual_mult = self.residual_multiplier();
@@ -207,7 +205,7 @@ impl Model {
                     h_mlp: h_mlp_batch,
                 };
                 layer.forward_token(h_batch, layer_state, residual_mult, &mut token_scratch)?;
-                Self::apply_t1_guard_bound(h_batch, &self.clip_guard_counter, self.hidden_clip);
+                self.finish_layer_residual(flm_common::LayerIdx::new(layer_idx), h_batch);
                 continue;
             }
             layer
@@ -326,9 +324,7 @@ impl Model {
                 }
             }
 
-            for h_tok in h_batch.chunks_exact_mut(hidden_dim) {
-                Self::apply_t1_guard_bound(h_tok, &self.clip_guard_counter, self.hidden_clip);
-            }
+            self.finish_layer_residual(flm_common::LayerIdx::new(layer_idx), h_batch);
         }
 
         self.norm.forward_batch(h_batch, num_tokens, h_norm_batch);

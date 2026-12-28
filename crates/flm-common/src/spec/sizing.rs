@@ -39,7 +39,7 @@ impl ModelSpec {
                 }
                 let gate_up = intermediate
                     .saturating_mul(self.quant.row_bytes(hidden))
-                    .saturating_mul(2);
+                    .saturating_mul(moe.act.num_up_projections());
                 let down = hidden.saturating_mul(self.quant.row_bytes(intermediate));
                 return gate_up.saturating_add(down);
             }
@@ -190,7 +190,15 @@ impl ModelSpec {
                 }
                 Some(AttentionSpec::Mamba2(m)) => {
                     let d_inner = m.num_heads.get().saturating_mul(m.head_dim);
-                    let conv_elems = m.conv_kernel_size.saturating_sub(1).saturating_mul(d_inner);
+                    let conv_channels = self
+                        .quirks
+                        .mixer_stack()
+                        .and_then(|s| s.delta_product)
+                        .map_or(d_inner, |d| d.conv_channels(d_inner));
+                    let conv_elems = m
+                        .conv_kernel_size
+                        .saturating_sub(1)
+                        .saturating_mul(conv_channels);
                     let ssm_elems = d_inner.saturating_mul(m.d_state);
                     total = total.saturating_add(
                         conv_elems
@@ -211,7 +219,7 @@ impl ModelSpec {
                 Some(AttentionSpec::Gqa(_) | AttentionSpec::Mla(_)) | None => {}
             }
         }
-        total
+        total.saturating_mul(self.pending_loop_state_copies())
     }
 
     /// Byte length of one token in the KV cache across all attention layers for the given precision (`L140.A.3`).
@@ -243,7 +251,7 @@ impl ModelSpec {
                 }
             }
         }
-        per_token_bytes
+        per_token_bytes.saturating_mul(self.pending_loop_state_copies())
     }
 
     /// Total memory footprint in bytes for a single session with `context_tokens` length (`L80.C.5`).
@@ -376,14 +384,12 @@ impl ModelSpec {
         let hidden = self.dims.hidden_size;
         match mlp {
             MlpSpec::Dense(dense) => {
-                let gate = dense
+                let gate_up = dense
                     .intermediate
-                    .saturating_mul(self.quant.row_bytes(hidden));
-                let up = dense
-                    .intermediate
-                    .saturating_mul(self.quant.row_bytes(hidden));
+                    .saturating_mul(self.quant.row_bytes(hidden))
+                    .saturating_mul(dense.act.num_up_projections());
                 let down = hidden.saturating_mul(self.quant.row_bytes(dense.intermediate));
-                gate.saturating_add(up).saturating_add(down)
+                gate_up.saturating_add(down)
             }
             MlpSpec::Moe(moe) => {
                 let router_bytes = moe.n_routed.get().saturating_mul(hidden).saturating_mul(2);
@@ -429,7 +435,7 @@ impl ModelSpec {
         total = total.saturating_add(hidden.saturating_mul(size_of::<f32>()));
 
         // 4. Per-layer weights
-        for plan in &self.layers {
+        for plan in self.weight_owning_layers() {
             // Pre & post layer norms
             total = total.saturating_add(hidden.saturating_mul(size_of::<f32>()).saturating_mul(2));
 

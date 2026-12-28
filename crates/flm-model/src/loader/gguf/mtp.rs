@@ -6,7 +6,7 @@ use flm_common::{
     ActKind, AttentionKind, AttentionSpec, CfgIdx, DenseMlpSpec, Error, LayerIdx, LayerPlan,
     MlpKind, MlpSpec, ModelSpec, Result,
 };
-use flm_safetensors::GgufMappedStore;
+use flm_safetensors::{GgufMappedStore, GgufMetadataValue};
 use gpu_compute::ComputeDevice;
 
 use super::{load_gguf_decoder_layer, load_quant_lin_deferred, load_rmsnorm, missing_gguf_tensor};
@@ -18,6 +18,7 @@ use crate::{
 
 const MAX_GGUF_MTP_LAYERS: usize = 16;
 const MTP_FUSION_FACTOR: usize = 2;
+const KEY_NEXTN_LAYERS: &str = "nextn_predict_layers";
 
 fn find_first_tensor<'a>(store: &'a GgufMappedStore, candidates: &[String]) -> Option<&'a str> {
     candidates.iter().find_map(|cand| {
@@ -30,18 +31,46 @@ fn find_first_tensor<'a>(store: &'a GgufMappedStore, candidates: &[String]) -> O
 
 /// Counts contiguous trailing `blk.{k}.nextn.*` MTP blocks counted inside GGUF `block_count`
 /// (e.g. `Qwen3.8-27B` `qwen35.block_count = 65` where `blk.64` holds `nextn.*` MTP tensors).
+///
+/// Some files keep the header of the original model but drop its MTP block. A trailing block without
+/// any tensor therefore also counts if `{arch}.nextn_predict_layers` declares it.
 #[must_use]
 pub fn count_trailing_gguf_nextn_blocks(store: &GgufMappedStore, block_count: usize) -> usize {
+    let declared = declared_nextn_blocks(store);
     let mut trailing = 0usize;
     while trailing < MAX_GGUF_MTP_LAYERS && trailing.saturating_add(1) < block_count {
         let candidate = block_count.saturating_sub(trailing.saturating_add(1));
-        if has_any_gguf_nextn_tensor(store, candidate) {
+        if has_any_gguf_nextn_tensor(store, candidate)
+            || (trailing < declared && !has_any_block_tensor(store, candidate))
+        {
             trailing = trailing.saturating_add(1);
         } else {
             break;
         }
     }
     trailing
+}
+
+/// MTP blocks that `{arch}.nextn_predict_layers` declares, or 0 without that key.
+fn declared_nextn_blocks(store: &GgufMappedStore) -> usize {
+    let value = store
+        .architecture()
+        .and_then(|arch| store.metadata().get(&format!("{arch}.{KEY_NEXTN_LAYERS}")));
+    let Some(GgufMetadataValue::U32(count)) = value else {
+        return 0;
+    };
+    match usize::try_from(*count) {
+        Ok(count) => count,
+        Err(err) => {
+            tracing::warn!(error = %err, count, "GGUF nextn layer count does not fit usize");
+            0
+        }
+    }
+}
+
+fn has_any_block_tensor(store: &GgufMappedStore, blk_idx: usize) -> bool {
+    let prefix = format!("blk.{blk_idx}.");
+    store.tensors().keys().any(|name| name.starts_with(&prefix))
 }
 
 fn has_any_gguf_nextn_tensor(store: &GgufMappedStore, blk_idx: usize) -> bool {
@@ -281,8 +310,9 @@ mod sparse_split_tests {
 
     use super::{
         super::{
-            GT, META_ARCH, MV, admit_gguf_fit_plan_for_budget, build_gguf_model_spec, cerr,
-            load_model_from_gguf_file, load_model_from_gguf_file_with_mask,
+            GT, LoadBudget, META_ARCH, MV, TranscodePlan, admit_gguf_fit_plan_for_budget,
+            build_gguf_model_spec, cerr, load_model_from_gguf_file,
+            load_model_from_gguf_file_with_mask,
         },
         *,
     };
@@ -426,7 +456,13 @@ mod sparse_split_tests {
             &d,
             &kvs("deepseek2", DS_KV).into_iter().collect(),
         )?;
-        let fit = |b, m| admit_gguf_fit_plan_for_budget(b, true, &ds, m);
+        let fit = |b, m| {
+            let budget = LoadBudget {
+                available_bytes: b,
+                shares_host_memory: true,
+            };
+            admit_gguf_fit_plan_for_budget(budget, &ds, m, &TranscodePlan::default())
+        };
         for (b, m) in [(12 * GIB_BYTES, ActiveLayerMask::All), (64 << 20, cm)] {
             assert!(matches!(
                 fit(b, m),

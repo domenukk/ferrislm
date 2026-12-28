@@ -326,6 +326,19 @@ pub struct LoopedModelSpec {
     pub mhc_pre_scale: Option<f32>,
 }
 
+/// `Muse-Glimmer` text-path constants without a counterpart in the generic spec.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct MuseGlimmerSpec {
+    /// Epsilon of the weightless `RMSNorm` applied to every token embedding.
+    pub embedding_norm_eps: f64,
+    /// Epsilon of the norms applied to sub-layer outputs before the residual add.
+    pub post_norm_eps: f64,
+    /// Constant gain of the otherwise scaleless query norm.
+    pub query_gain: f32,
+    /// Bound of the final `tanh` logit cap, applied after `logit_scale`.
+    pub final_logit_softcapping: f32,
+}
+
 /// Optional late-2026 architecture extensions carried inside [`super::ArchQuirks`].
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ArchExtensions {
@@ -374,4 +387,13 @@ pub struct ArchExtensions {
     /// End-to-end multi-pass / variable-depth `GenericLoopedSchedule` specification (`SenseNova-Loop`, `Ouro`, `Huginn`).
     #[serde(default)]
     pub looped_model: Option<LoopedModelSpec>,
+    /// Weight-shared layer block executed a fixed number of times per token (`Nanbeige4.3`).
+    #[serde(default)]
+    pub stack_loop: Option<super::StackLoopSpec>,
+    /// `Muse-Glimmer` embedding norm, sandwich-norm epsilon, query gain, and logit cap.
+    #[serde(default)]
+    pub muse_glimmer: Option<MuseGlimmerSpec>,
+    /// Single-mixer block pattern (`Nemotron-H`, `Dory 2.0`).
+    #[serde(default)]
+    pub mixer_stack: Option<super::MixerStackSpec>,
 }

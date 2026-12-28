@@ -19,7 +19,8 @@ use crate::{
     },
 };
 
-/// Returns `true` if `ggml_type` has zero-copy or kernel execution support (`L144.A.1`, `L207.C`).
+/// Returns `true` if `ggml_type` can be executed (`L144.A.1`, `L207.C`), either by a kernel or after a
+/// lossless transcode at load ([`flm_quant::GgufTranscode`]).
 #[must_use]
 pub const fn is_supported_gguf_block_type(ggml_type: GT) -> bool {
     matches!(
@@ -27,11 +28,12 @@ pub const fn is_supported_gguf_block_type(ggml_type: GT) -> bool {
         GT::F32 | GT::F16 | GT::BF16 | GT::Q4_0 | GT::Q4_1
     ) || matches!(
         ggml_type,
-        GT::Q5_0 | GT::Q5_1 | GT::Q8_0 | GT::Q3K | GT::Q4K
+        GT::Q5_0 | GT::Q5_1 | GT::Q8_0 | GT::Q2K | GT::Q3K | GT::Q4K
     ) || matches!(
         ggml_type,
         GT::Q5K | GT::Q6K | GT::Iq4Nl | GT::Iq4Xs | GT::Mxfp4
     ) || matches!(ggml_type, GT::Q1_0 | GT::Q2_0 | GT::Pq2_0 | GT::Ptq1_0)
+        || flm_quant::GgufTranscode::for_type(ggml_type).is_some()
 }
 
 pub(super) fn check_gguf_type(name: &str, gt: GT) -> Result<()> {

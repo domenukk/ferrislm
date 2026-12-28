@@ -545,6 +545,7 @@ fn activate_scalar(x: f32, act: ActKind) -> f32 {
         ActKind::Gelu | ActKind::GeluTanh => {
             0.5_f32 * x * (1.0_f32 + (0.797_884_6_f32 * (x + 0.044_715_f32 * x * x * x)).tanh())
         }
+        ActKind::SquaredRelu => x.max(0.0).powi(2),
     }
 }
 

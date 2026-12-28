@@ -13,7 +13,7 @@ use std::{
     sync::{Arc, RwLock},
 };
 
-use flm_common::{DType, Error, Result};
+use flm_common::{DType, Error, LayerIdx, Result};
 use flm_model::{
     AttentionModule, MlpModule,
     model::{LayerState, Model, ModelState},
@@ -642,7 +642,6 @@ pub(crate) fn apply_chunk_post_mlp_epilogue(
         .layers
         .get(layer_idx + 1)
         .map_or(&model.norm, |l| &l.input_layernorm);
-    let hidden_dim = model.config.hidden_size;
     let ModelState {
         ref mut h,
         ref mut h_norm,
@@ -661,10 +660,9 @@ pub(crate) fn apply_chunk_post_mlp_epilogue(
         .ok_or_else(|| invalid_scratch("scratch h_mlp too small"))?;
 
     apply_layer_epilogue_add_rmsnorm(h_batch, h_mlp_batch, cv_l, next_norm, h_norm_batch);
-    for h_tok in h_batch.chunks_exact_mut(hidden_dim) {
-        Model::apply_t1_guard_bound(h_tok, &model.clip_guard_counter, model.hidden_clip);
-    }
-    if model.hidden_clip.is_some() {
+    let executed_layer = LayerIdx::new(layer_idx);
+    if model.hidden_clip.is_some() || model.normalizes_after(executed_layer) {
+        model.finish_layer_residual(executed_layer, h_batch);
         next_norm.forward_batch(h_batch, num_tokens, h_norm_batch);
     }
     Ok(())
@@ -767,12 +765,10 @@ fn gather_and_scale_cv_embeddings(
         .get_mut(..total_elems)
         .ok_or_else(|| Error::InvalidShape("scratch h too small".to_owned()))?;
     model.word_embeddings.embed_gather(tokens, None, h_batch)?;
-    let embed_scale = model
-        .gemma4_ext
-        .as_deref()
-        .map(|ext| ext.embed_scale)
-        .or_else(|| model.embedding_multiplier());
-    scale_slice_if_some(h_batch, embed_scale);
+    match model.gemma4_ext.as_deref() {
+        Some(ext) => scale_slice_if_some(h_batch, Some(ext.embed_scale)),
+        None => model.finish_embedding(h_batch),
+    }
     Ok(())
 }
 
@@ -941,14 +937,8 @@ fn forward_with_control_vectors_impl(
             // Fused layer epilogue: h += h_mlp + s * v_l and h_norm = next_norm(h) in a single pass
             apply_layer_epilogue_add_rmsnorm(h_batch, h_mlp_batch, cv_l, next_norm, h_norm_batch);
 
-            if model.hidden_clip.is_some() {
-                for h_tok in h_batch.chunks_exact_mut(hidden_dim) {
-                    Model::apply_t1_guard_bound(
-                        h_tok,
-                        &model.clip_guard_counter,
-                        model.hidden_clip,
-                    );
-                }
+            if model.hidden_clip.is_some() || model.normalizes_after(layer.layer_idx) {
+                model.finish_layer_residual(layer.layer_idx, h_batch);
                 next_norm.forward_batch(h_batch, num_tokens, h_norm_batch);
             }
 

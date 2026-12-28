@@ -490,7 +490,7 @@ fn quantize_group_nibble_fast(
     flm_quant::quantize_element_nibble(x, scale, bias)
 }
 
-fn decode_row_to_f32(dtype: DType, row_bytes: &[u8], out_row: &mut [f32]) {
+pub(super) fn decode_row_to_f32(dtype: DType, row_bytes: &[u8], out_row: &mut [f32]) {
     match dtype {
         DType::BF16 => {
             for (dst, &chunk) in out_row.iter_mut().zip(row_bytes.as_chunks::<2>().0.iter()) {
@@ -1055,6 +1055,19 @@ pub fn load_quant_linear_with_context(
             QuantBuffer::from_safetensors_float(st, &b_name)?,
         )
     } else {
+        if super::float_quant::active_precision()
+            == super::float_quant::FloatOnLoadPrecision::Affine8
+            && let Some(affine8_linear) = super::float_quant::try_quantize_float_tensor_to_affine8(
+                st,
+                &w_name,
+                in_features,
+                out_features,
+                group_size,
+                context,
+            )?
+        {
+            return Ok(affine8_linear);
+        }
         quantize_float_tensor_to_buffers(st, &w_name, in_features, out_features, group_size)?
     };
 

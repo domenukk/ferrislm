@@ -1,29 +1,31 @@
 //! GGUF v3 checkpoint loader and tensor mapper (`L144.A.1`, `L172.C.1`).
 
+mod admission;
 mod config;
+mod dory2;
 mod io;
+mod kda;
 mod lfm3;
 mod mtp;
+mod muse_glimmer;
+mod nemotron_h;
+mod stack_loop;
 mod subblock;
 
 use std::{path::Path, sync::Arc};
 
 use flm_common::{
     AttentionSpec, Error, LayerIdx, LayerPlan, MlpSpec, ModelSpec, NormKind, Result, RoutingSpec,
-    memory_budget::{FitPlan, FitStatus, FitTarget},
-    policy::{DeviceProfile, MemoryArchitecture},
 };
 use flm_quant::GROUP_SIZE;
 use flm_safetensors::{GgufMappedStore, GgufMetadataValue, GgufTensorType};
 use gpu_compute::ComputeDevice;
 
+#[cfg(test)]
+pub(crate) use self::admission::{LoadBudget, admit_gguf_fit_plan_for_budget};
 pub(crate) use self::subblock::gguf_subblock_affine8_sb;
-pub use self::{
-    config::build_gguf_model_spec,
-    io::{discover_sibling_mmproj, is_supported_gguf_block_type, validate_gguf_tensor_types},
-    mtp::count_trailing_gguf_nextn_blocks,
-};
 use self::{
+    admission::TranscodePlan,
     config::canonical_gguf_arch,
     io::{
         advise_gguf_tensor_dontneed, f64_eps_to_f32, load_bytes_with_mode, load_float_vec,
@@ -32,21 +34,23 @@ use self::{
         req_desc,
     },
 };
-use super::{
-    ActiveLayerMask,
-    qwen_linear::{FUSED_QK_BLOCKS, QwenLinearAttnLayout},
+pub use self::{
+    admission::gguf_transcoded_quant_scheme,
+    config::build_gguf_model_spec,
+    io::{discover_sibling_mmproj, is_supported_gguf_block_type, validate_gguf_tensor_types},
+    mtp::count_trailing_gguf_nextn_blocks,
 };
+use super::ActiveLayerMask;
 use crate::{
-    AttentionModule, DecoderLayer, DenseMlp, ExpertBundle, KdaAttention, MlaAttention, MlpModule,
-    Model, ModelConfig, MoeBlock, QuantLinear, RmsNorm,
+    AttentionModule, DecoderLayer, DenseMlp, ExpertBundle, MlaAttention, MlpModule, Model,
+    ModelConfig, MoeBlock, QuantLinear, RmsNorm,
     arch::{
         ArchRegistry, Architecture, TensorNamer, TensorRole, WeightPart,
         namer::default_gguf_tensor_name,
     },
-    constants::{KDA_CONV_KERNEL_SIZE, QUANT_GROUP_SIZE},
+    constants::QUANT_GROUP_SIZE,
     modules::{
         gqa::{GqaAttention, GqaConfig, GqaProjections},
-        kda::{KdaCpuWeights, KdaProjections},
         linear::{GgufGpuUploadMode, GgufStoreSubslice, RepackedTiles},
         mla::MlaProjections,
     },
@@ -57,9 +61,7 @@ type GT = GgufTensorType;
 type TR = TensorRole;
 type MV = GgufMetadataValue;
 type Shape2 = (usize, usize);
-type Span3 = (usize, usize, usize);
 type DevCtx<'a> = Option<&'a Arc<dyn ComputeDevice>>;
-type TripleVec<T> = (Vec<T>, Vec<T>, Vec<T>);
 
 const DEFAULT_NORM_EPS: f32 = 1e-5_f32;
 const NO_LOGIT_SOFTCAP: f32 = 0.0_f32;
@@ -80,10 +82,6 @@ const SFX_EXP_UP_BIAS: &str = "ffn_up_exps.bias";
 const SFX_EXP_GATE_BIAS: &str = "ffn_gate_exps.bias";
 const SFX_EXP_DOWN_BIAS: &str = "ffn_down_exps.bias";
 const SFX_SHEXP_GATE: &str = "ffn_gate_inp_shexp.weight";
-const SFX_SSM_A: &str = ".ssm_a";
-const SFX_SSM_A_WEIGHT: &str = ".ssm_a.weight";
-const ERR_BAD_SSM_A: &str =
-    "GGUF ssm_a tensor must contain strictly negative finite -exp(A_log) values";
 const MID_EXPS: (&str, &str, &str) = ("ffn_up", "ffn_gate", "ffn_down");
 const ALT_ROLES_TABLE: [&str; 25] = [
     "q_a_proj.weight",
@@ -113,7 +111,8 @@ const ALT_ROLES_TABLE: [&str; 25] = [
     "post_attention_norm.weight",
 ];
 
-const ERR_UNSUPPORTED_BLOCK: &str = "has unsupported block type (no zero-copy kernel available)";
+const ERR_UNSUPPORTED_BLOCK: &str =
+    "has unsupported block type (no kernel and no lossless transcode)";
 const ERR_MISSING_TENSOR: &str = "missing required GGUF tensor";
 const ERR_MISSING_SHARD_HINT: &str = "ensure its split .gguf shard is downloaded";
 const ERR_BAD_SHAPE: &str = "invalid GGUF tensor shape or byte length";
@@ -166,107 +165,6 @@ const fn role_alt_gguf_suffixes(role: TR) -> &'static str {
         TR::LayerPostAttentionNorm(_) => ALT_ROLES_TABLE[24],
         _ => EMPTY_STR,
     }
-}
-
-const fn sparse_endpoint_bytes(spec: &ModelSpec, mask: ActiveLayerMask) -> u64 {
-    let row_b = spec.quant.row_bytes(spec.dims.hidden_size);
-    let vocab_b = spec.dims.vocab_size.saturating_mul(row_b) as u64;
-    let norm_b = spec.dims.hidden_size.saturating_mul(size_of::<f32>()) as u64;
-    let (emb, hd, tied) = (
-        mask.includes_embed(),
-        mask.includes_head(),
-        spec.dims.tie_word_embeddings,
-    );
-    match (emb, hd, tied) {
-        (false, false, _) => 0,
-        (true, false, _) => vocab_b,
-        (false, true, _) | (true, true, true) => vocab_b.saturating_add(norm_b),
-        (true, true, false) => vocab_b.saturating_mul(2).saturating_add(norm_b),
-    }
-}
-
-fn local_moe_expert_floor_bytes(spec: &ModelSpec, mask: ActiveLayerMask) -> u64 {
-    let (mut moe_layers, mut routed_sum) = (0usize, 0usize);
-    for plan in &spec.layers {
-        if mask.is_layer_active(plan.layer_idx.get())
-            && let Some(MlpSpec::Moe(moe)) = spec.mlp_cfgs.get(plan.mlp_cfg.get())
-        {
-            moe_layers = moe_layers.saturating_add(1);
-            routed_sum = routed_sum.saturating_add(moe.n_routed.get());
-        }
-    }
-    if moe_layers == 0 {
-        return 0;
-    }
-    let min_s = moe_layers.saturating_mul(spec.num_experts_per_tok() * 2);
-    let slots = min_s.max(flm_common::policy::MIN_SLOTS).min(routed_sum);
-    (slots as u64).saturating_mul(spec.expert_bundle_bytes() as u64)
-}
-
-pub(crate) fn admit_gguf_fit_plan_for_budget(
-    avail: u64,
-    unified: bool,
-    spec: &ModelSpec,
-    mask: ActiveLayerMask,
-) -> Result<()> {
-    let mut p = DeviceProfile::default();
-    p.memory.total_ram_bytes = avail.saturating_mul(2);
-    (
-        p.memory.available_budget_bytes,
-        p.memory.device_local_budget_bytes,
-    ) = (avail, avail);
-    p.memory.architecture = if unified {
-        MemoryArchitecture::Unified
-    } else {
-        MemoryArchitecture::Discrete
-    };
-    let total = spec.layers.len();
-    let active = mask.active_layer_count(total);
-    let remote = total.saturating_sub(active);
-    let plan = match (matches!(mask, ActiveLayerMask::All), active == 0) {
-        (true, _) => FitPlan::solve(&p, spec, &FitTarget::for_model(spec)),
-        (false, true) => {
-            let mut cs = spec.clone();
-            (cs.layers, cs.attn_cfgs, cs.mlp_cfgs) = (Vec::new(), Vec::new(), Vec::new());
-            let mut t = FitTarget::for_model(&cs);
-            (t.resident_weight_bytes, t.remote_layers) =
-                (sparse_endpoint_bytes(spec, mask), remote);
-            FitPlan::solve(&p, &cs, &t)
-        }
-        (false, false) => {
-            let mut t = FitTarget::for_model(spec);
-            t.remote_layers = remote;
-            t.allocated_expert_cache_bytes =
-                (!spec.is_dense()).then(|| local_moe_expert_floor_bytes(spec, mask));
-            FitPlan::solve(&p, spec, &t)
-        }
-    };
-    if let FitStatus::DoesNotFit {
-        shortfall_bytes,
-        required_bytes,
-        available_bytes,
-    } = plan.status
-    {
-        return Err(Error::FeasibilityFloorExceeded {
-            required_bytes,
-            available_bytes,
-            shortfall_bytes,
-        });
-    }
-    Ok(())
-}
-
-fn admit_gguf_fit_plan(
-    context: &dyn ComputeDevice,
-    spec: &ModelSpec,
-    mask: ActiveLayerMask,
-) -> Result<()> {
-    let caps = flm_common::host_capabilities(context);
-    let avail = match caps.device_memory_bytes {
-        0 => flm_stream::read_mem_available_bytes().map_err(gerr)?,
-        b => b,
-    };
-    admit_gguf_fit_plan_for_budget(avail, caps.unified_memory, spec, mask)
 }
 
 struct GgufLayerLoadCtx<'a> {
@@ -427,11 +325,12 @@ fn load_gguf_gqa(ctx: &GgufLayerLoadCtx<'_>, g: &flm_common::GqaSpec) -> Result<
     let (l, h) = (ctx.layer_idx, ctx.spec.dims.hidden_size);
     let (base_q, kv_dim) = (g.q_heads.get() * g.head_dim, g.kv_heads.get() * g.head_dim);
     let q_out = base_q * if g.attn_output_gate { 2 } else { 1 };
-    let raw_q = ctx.lin(TR::GqaQProj(l), h, q_out)?;
-    let q_proj = if g.attn_output_gate {
-        raw_q.deinterleave_heads_2(g.q_heads.get(), g.head_dim)?
-    } else {
-        raw_q
+    let q_proj = match muse_glimmer::load_stacked_query_gate(ctx, h, base_q)? {
+        Some(stacked) => stacked,
+        None if g.attn_output_gate => ctx
+            .lin(TR::GqaQProj(l), h, q_out)?
+            .deinterleave_heads_2(g.q_heads.get(), g.head_dim)?,
+        None => ctx.lin(TR::GqaQProj(l), h, q_out)?,
     };
     let qk_k = g.qk_norm.unwrap_or(ctx.spec.norm.kind);
     let opt_n = |s: &str| {
@@ -494,7 +393,9 @@ fn load_gguf_gqa(ctx: &GgufLayerLoadCtx<'_>, g: &flm_common::GqaSpec) -> Result<
     if let Some(sn) = ctx.find_sfx(SFX_ATTN_SINKS) {
         gqa = gqa.with_attn_sinks(Some(ctx.fv(&sn, g.q_heads.get())?));
     }
-    if let Some(gn) = ctx.find_sfx(lfm3::SFX_GGUF_ATTN_GATE) {
+    if !g.attn_output_gate
+        && let Some(gn) = ctx.find_sfx(lfm3::SFX_GGUF_ATTN_GATE)
+    {
         let gate_proj = ctx.lin_name(&gn, h, g.q_heads.get())?;
         gqa = gqa.with_head_attn_gate_proj(Some(gate_proj));
     }
@@ -504,157 +405,6 @@ fn load_gguf_gqa(ctx: &GgufLayerLoadCtx<'_>, g: &flm_common::GqaSpec) -> Result<
         gqa = gqa.with_rope_spec(layer_rope);
     }
     Ok(gqa)
-}
-
-fn rep_blocks<T: Copy>(src: &[T], bl: usize, (st, cnt, r): Span3) -> Result<Vec<T>> {
-    let mut out = Vec::with_capacity(cnt * bl * r);
-    for b in 0..cnt {
-        let sl = src
-            .get((st + b) * bl..(st + b + 1) * bl)
-            .ok_or_else(|| Error::Tensor(ERR_BAD_HDR.to_owned()))?;
-        for _ in 0..r {
-            out.extend_from_slice(sl);
-        }
-    }
-    Ok(out)
-}
-
-fn tile_blocks<T: Copy>(src: &[T], bl: usize, (st, cnt, r): Span3) -> Result<Vec<T>> {
-    let start = st
-        .checked_mul(bl)
-        .ok_or_else(|| Error::Tensor(ERR_BAD_HDR.to_owned()))?;
-    let span = cnt
-        .checked_mul(bl)
-        .ok_or_else(|| Error::Tensor(ERR_BAD_HDR.to_owned()))?;
-    let end = start
-        .checked_add(span)
-        .ok_or_else(|| Error::Tensor(ERR_BAD_HDR.to_owned()))?;
-    let total = span
-        .checked_mul(r)
-        .ok_or_else(|| Error::Tensor(ERR_BAD_HDR.to_owned()))?;
-    let sl = src
-        .get(start..end)
-        .ok_or_else(|| Error::Tensor(ERR_BAD_HDR.to_owned()))?;
-    let mut out = Vec::with_capacity(total);
-    for _ in 0..r {
-        out.extend_from_slice(sl);
-    }
-    Ok(out)
-}
-
-fn split_qkv<T: Copy>(nm: &str, src: &[T], rows: usize, (nh, hd): Shape2) -> Result<TripleVec<T>> {
-    if rows == 0 || !src.len().is_multiple_of(rows) {
-        return Err(Error::Tensor(format!("GGUF '{nm}': {ERR_BAD_SHAPE}")));
-    }
-    let lay = QwenLinearAttnLayout::from_dims(rows, nh, hd, KDA_CONV_KERNEL_SIZE)?;
-    let (kh, rep, hb) = (
-        lay.key_heads(),
-        lay.expand_factor(),
-        src.len().div_euclid(rows) * hd,
-    );
-    Ok((
-        tile_blocks(src, hb, (0, kh, rep))?,
-        tile_blocks(src, hb, (kh, kh, rep))?,
-        tile_blocks(src, hb, (kh * FUSED_QK_BLOCKS, nh, 1))?,
-    ))
-}
-
-fn load_gguf_kda(ctx: &GgufLayerLoadCtx<'_>, k: &flm_common::KdaSpec) -> Result<KdaAttention> {
-    let (l, h) = (ctx.layer_idx, ctx.spec.dims.hidden_size);
-    let (nh, hd, ck) = (k.num_heads.get(), k.head_dim, k.conv_kernel_size);
-    let pd = nh * hd;
-    let div_len = |nm: &str, tot: usize, d: usize| -> Result<usize> {
-        (d > 0 && tot.is_multiple_of(d))
-            .then(|| tot.div_euclid(d))
-            .ok_or_else(|| Error::Tensor(format!("GGUF '{nm}': {ERR_BAD_SHAPE}")))
-    };
-    let (q_proj, k_proj, v_proj, is_qwen) = if let Some(qn) = ctx.find(TR::KdaQkvProj(l)) {
-        let ((gt, raw), rows) = (
-            req_bytes(ctx.store, &qn)?,
-            div_len(&qn, ctx.numel(&qn)?, h)?,
-        );
-        let (qb, kb, vb) = split_qkv(&qn, raw, rows, (nh, hd))?;
-        advise_gguf_tensor_dontneed(ctx.store, &qn);
-        let mk = |b: &[u8]| ctx.defer_bytes(&qn, gt, b, (h, pd));
-        (mk(&qb)?, mk(&kb)?, mk(&vb)?, true)
-    } else {
-        let [qp, kp, vp] = [TR::KdaQProj(l), TR::KdaKProj(l), TR::KdaVProj(l)];
-        (
-            ctx.lin(qp, h, pd)?,
-            ctx.lin(kp, h, pd)?,
-            ctx.lin(vp, h, pd)?,
-            false,
-        )
-    };
-    let fnm = ctx.req(TR::KdaFProj(l))?;
-    let f_proj = if ctx.numel(&fnm)? == nh * h && hd > 1 {
-        let (gt, raw) = req_bytes(ctx.store, &fnm)?;
-        let rep = rep_blocks(raw, raw.len().div_euclid(nh), (0, nh, hd))?;
-        advise_gguf_tensor_dontneed(ctx.store, &fnm);
-        ctx.defer_bytes(&fnm, gt, &rep, (h, pd))?
-    } else {
-        ctx.lin_name(&fnm, h, pd)?
-    };
-    let projs = KdaProjections {
-        q_proj,
-        k_proj,
-        v_proj,
-        f_proj,
-        b_proj: ctx.lin(TR::KdaBProj(l), h, nh)?,
-        g_proj: ctx.lin(TR::KdaGProj(l), h, pd)?,
-        o_proj: ctx.lin(TR::KdaOProj(l), pd, h)?,
-    };
-    let convs = [TR::KdaQConv(l), TR::KdaKConv(l), TR::KdaVConv(l)].map(|r| ctx.find(r));
-    let (q_conv_weight, k_conv_weight, v_conv_weight) = if let [Some(q), Some(kv), Some(v)] = convs
-    {
-        (
-            ctx.fv(&q, pd * ck)?,
-            ctx.fv(&kv, pd * ck)?,
-            ctx.fv(&v, pd * ck)?,
-        )
-    } else {
-        let cn = ctx.req(TR::KdaConv1d(l))?;
-        let nel = ctx.numel(&cn)?;
-        split_qkv(&cn, &ctx.fv(&cn, nel)?, div_len(&cn, nel, ck)?, (nh, hd))?
-    };
-    let dt_n = ctx.req(TR::KdaDtBias(l))?;
-    let raw_dt = ctx.fv(&dt_n, ctx.numel(&dt_n)?)?;
-    let dt_bias = match raw_dt.len() {
-        len if len == pd => raw_dt,
-        len if len == nh => rep_blocks(&raw_dt, 1, (0, nh, hd))?,
-        _ => return Err(Error::Tensor(format!("GGUF '{dt_n}': {ERR_BAD_SHAPE}"))),
-    };
-    let a_name = ctx.req(TR::KdaALog(l))?;
-    let a_log = convert_gguf_kda_a_log(&a_name, ctx.fv(&a_name, nh)?)?;
-    let weights = KdaCpuWeights {
-        q_conv_weight,
-        k_conv_weight,
-        v_conv_weight,
-        a_log,
-        dt_bias,
-        o_norm: ctx.norm(TR::KdaONorm(l), hd)?,
-    };
-    Ok(KdaAttention::new(projs, weights)
-        .with_qwen_mode(is_qwen)
-        .with_allow_neg_eigval(ctx.spec.quirks.linear_allow_neg_eigval()))
-}
-
-/// Converts GGUF `LLM_TENSOR_SSM_A_NOSCAN` (`blk.{l}.ssm_a` = `-exp(A_log)`) back into
-/// `A_log = ln(-ssm_a)` expected by [`KdaAttention`], leaving `kda_a_log` tensors untouched.
-fn convert_gguf_kda_a_log(name: &str, mut values: Vec<f32>) -> Result<Vec<f32>> {
-    if !name.ends_with(SFX_SSM_A) && !name.ends_with(SFX_SSM_A_WEIGHT) {
-        return Ok(values);
-    }
-    for slot in &mut values {
-        let v = *slot;
-        if !v.is_finite() || v >= 0.0_f32 {
-            return Err(Error::Tensor(format!(
-                "GGUF '{name}': {ERR_BAD_SSM_A} (got {v})"
-            )));
-        }
-        *slot = (-v).ln();
-    }
-    Ok(values)
 }
 
 fn load_gguf_moe(ctx: &GgufLayerLoadCtx<'_>, moe_cfg: &flm_common::MoeSpec) -> Result<MoeBlock> {
@@ -822,7 +572,7 @@ fn load_gguf_decoder_layer_shared(
             }
             AttentionModule::Gqa(gqa)
         }
-        AttentionSpec::Kda(c) => AttentionModule::Kda(load_gguf_kda(&ctx, c)?),
+        AttentionSpec::Kda(c) => AttentionModule::Kda(kda::load_gguf_kda(&ctx, c)?),
         AttentionSpec::Mla(m) => {
             let nh = m.num_heads.get();
             let q_up = nh * (m.qk_nope_head_dim + m.qk_rope_head_dim);
@@ -871,8 +621,13 @@ fn load_gguf_decoder_layer_shared(
         }
         MlpSpec::Moe(c) => MlpModule::Moe(load_gguf_moe(&ctx, c)?),
     };
-    let (post_self_attn_layernorm, post_feedforward_layernorm) =
-        lfm3::load_gguf_sandwich_norms(store.as_ref(), l, h, eps, spec.norm.kind)?;
+    let (post_self_attn_layernorm, post_feedforward_layernorm) = lfm3::load_gguf_sandwich_norms(
+        store.as_ref(),
+        l,
+        h,
+        muse_glimmer::sandwich_norm_eps(spec, eps),
+        spec.norm.kind,
+    )?;
     Ok(DecoderLayer {
         layer_idx: plan.layer_idx,
         plan: *plan,
@@ -887,12 +642,14 @@ fn load_gguf_decoder_layer_shared(
 }
 
 fn resolve_spec(s: &Store, arch: Option<&str>) -> Result<(&'static dyn Architecture, ModelSpec)> {
-    validate_gguf_tensor_types(s)?;
     let raw = s
         .architecture()
         .ok_or_else(|| Error::Config(format!("{ERR_MISSING_ARCH}: '{META_ARCH}'")))?;
     let adapter =
         ArchRegistry::resolve_gguf(canonical_gguf_arch(arch.unwrap_or(raw))).map_err(cerr)?;
+    // Only a known architecture makes the block types worth reporting: an unknown one is the real
+    // reason the file cannot run.
+    validate_gguf_tensor_types(s)?;
     let pn = ArchRegistry::gguf_arch_for_id(adapter.id()).unwrap_or_else(|| adapter.id().0);
     let has_raw_emb = s.metadata().contains_key(&format!("{raw}.{META_EMB_LEN}"));
     let ma = if has_raw_emb { raw } else { pn };
@@ -917,6 +674,8 @@ fn resolve_spec(s: &Store, arch: Option<&str>) -> Result<(&'static dyn Architect
     });
     if has_mxfp4_exps {
         spec.quant = flm_common::QuantScheme::Mxfp4;
+    } else if let Some(expanded) = gguf_transcoded_quant_scheme(s) {
+        spec.quant = expanded;
     } else {
         config::refine_dense_gguf_quant_scheme(s, &mut spec);
     }
@@ -948,7 +707,8 @@ pub fn load_model_from_gguf_store_with_mask(
     mask: ActiveLayerMask,
 ) -> Result<Model> {
     let (adapter, spec) = resolve_spec(store, arch)?;
-    admit_gguf_fit_plan(ctx.as_ref(), &spec, mask)?;
+    let transcodes = TranscodePlan::for_store(store, mask)?;
+    admission::admit_gguf_fit_plan(ctx.as_ref(), &spec, mask, &transcodes)?;
     crate::model::graph_weights::quant::affine8::register_affine8_compute_device(&ctx);
     let namer = adapter.namer();
     let (hidden, vocab) = (spec.dims.hidden_size, spec.dims.vocab_size);
@@ -1022,12 +782,16 @@ pub fn load_model_from_gguf_store_with_mask(
         eps,
         hadamard: hdmd_arc,
     };
+    let is_mixer_stack = spec.quirks.mixer_stack().is_some();
+    let mixer_stack = nemotron_h::load_gguf_mixer_stack(&layer_env)?;
     for p in &spec.layers {
-        layers.push(if mask.is_layer_active(p.layer_idx.get()) {
-            load_gguf_decoder_layer_shared(&layer_env, p, &mut arch_ext)?
-        } else {
-            super::layers::inactive_decoder_layer(p, &cfg)
-        });
+        layers.push(
+            if mask.is_layer_active(p.layer_idx.get()) && !is_mixer_stack {
+                load_gguf_decoder_layer_shared(&layer_env, p, &mut arch_ext)?
+            } else {
+                super::layers::inactive_decoder_layer(p, &cfg)
+            },
+        );
     }
     let mtp_modules = mtp::load_gguf_mtp_modules(store, &ctx, namer, &spec, eps, mask, hdmd_ref)?;
     let plans = spec.layers.clone();
@@ -1035,6 +799,9 @@ pub fn load_model_from_gguf_store_with_mask(
     if arch_ext.has_any_active() {
         model = model.with_arch_ext(arch_ext);
     }
+    model = model
+        .with_unrolled_stack_loop(mask)?
+        .with_mixer_stack(mixer_stack, mask)?;
     if !mtp_modules.is_empty() {
         model = model.with_mtp_layers(mtp_modules);
     }
@@ -1090,4 +857,10 @@ pub fn load_model_from_gguf_file_with_mask(
 }
 
 #[cfg(test)]
+mod kda_tests;
+#[cfg(test)]
+mod moe_transcode_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod transcode_tests;

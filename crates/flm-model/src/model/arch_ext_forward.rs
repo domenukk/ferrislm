@@ -986,6 +986,7 @@ impl Model {
                 .is_some_and(ArchRuntimeExt::has_any_active)
             || self.flung_runtime.is_some()
             || self.looped_runtime.is_some()
+            || self.mixer_stack.is_some()
             || self
                 .layers
                 .iter()
@@ -1053,6 +1054,9 @@ impl Model {
         }
         if let Some(ref looped) = self.looped_runtime {
             return looped.forward_model_tokens(self, tokens, state);
+        }
+        if let Some(ref stack) = self.mixer_stack {
+            return stack.forward_model_tokens(self, tokens, state);
         }
         let hidden_dim = self.config.hidden_size;
         let num_tokens = tokens.len();

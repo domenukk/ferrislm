@@ -742,10 +742,8 @@ pub fn decode_step_with_placement_plan(
                     for val in &mut host_hidden {
                         *val *= ext.embed_scale;
                     }
-                } else if let Some(mult) = model.embedding_multiplier() {
-                    for val in &mut host_hidden {
-                        *val *= mult;
-                    }
+                } else {
+                    model.finish_embedding(&mut host_hidden);
                 }
                 let embed_buf = placement_device_buf(&device_activation_bufs, device, "embed")?;
                 write_host_hidden(embed_buf, &host_hidden, "embed")?;
@@ -799,11 +797,7 @@ pub fn decode_step_with_placement_plan(
                             model.residual_multiplier(),
                             &mut layer_scratch,
                         )?;
-                        Model::apply_t1_guard_bound(
-                            h,
-                            &model.clip_guard_counter,
-                            model.hidden_clip,
-                        );
+                        model.finish_layer_residual(layer.layer_idx, h);
                         Ok(())
                     },
                 )?;

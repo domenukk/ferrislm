@@ -244,7 +244,6 @@ impl ArchRegistry {
             &crate::arch::qwen::adapter::Qwen36_35BArch,
             &crate::arch::llama::adapter::LlamaArch,
             &crate::arch::llama::adapter::Llama4Arch,
-            &crate::arch::llama::adapter::NemotronHArch,
             &crate::arch::llama::adapter::Lfm2MoeArch,
             &crate::arch::llama::adapter::Glm4MoeArch,
             &crate::arch::llama::adapter::MistralArch,
@@ -327,6 +326,10 @@ impl ArchRegistry {
             &crate::arch::dec2026::Qwen3TtsArch,
             &crate::arch::dec2026::UltravoxArch,
             &crate::arch::dec2026::VarloopArch,
+            &crate::arch::nanbeige::NanbeigeArch,
+            &crate::arch::muse_glimmer::MuseGlimmerArch,
+            &crate::arch::nemotron_h::NemotronHArch,
+            &crate::arch::dory2::Dory2Arch,
         ]
     }
 
@@ -622,10 +625,18 @@ impl ArchRegistry {
         ("qwen3_tts", "qwen3_tts", &["qwen3_tts"]),
         ("ultravox", "ultravox", &["ultravox"]),
         ("varloop", "varloop", &["varloop", "ouro", "huginn_raven"]),
+        ("nanbeige", "nanbeige", &["nanbeige"]),
+        (
+            "muse_glimmer",
+            "muse-glimmer",
+            &["muse-glimmer", "muse_glimmer"],
+        ),
         ("llama", "llama", &["llama", "llama3", "llama-3"]),
         ("llama", "idefics3", &["idefics3", "smolvlm", "smolvlm2"]),
         ("llama4", "llama4", &["llama4", "llama-4"]),
         ("nemotron_h", "nemotron", &["nemotron_h", "nemotron"]),
+        ("nemotron_h", "nemotron_h_moe", &["nemotron_h_moe"]),
+        ("dory2", "dory2", &["dory2"]),
         ("lfm2_moe", "lfm2_moe", &["lfm2_moe", "lfm2-moe"]),
         (
             crate::arch::inkling::MODEL_TYPE_INKLING2_LOOP,

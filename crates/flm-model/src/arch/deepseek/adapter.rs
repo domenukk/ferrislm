@@ -647,18 +647,34 @@ impl DeepSeekArch {
         let (effective_map, top_fallback) = resolve_and_validate_deepseek_maps(top_map, self.id())?;
 
         let dims = extract_deepseek_dims(effective_map, top_fallback, self.id())?;
-        let use_mla = optional_bool_strict(effective_map, FIELD_USE_MLA, self.id())?
-            .unwrap_or_else(|| {
-                effective_map
-                    .get(FIELD_KV_LORA_RANK)
-                    .is_some_and(|v| !v.is_null())
-                    || effective_map
-                        .get(FIELD_Q_LORA_RANK)
-                        .is_some_and(|v| !v.is_null())
-                    || effective_map
-                        .get(FIELD_O_LORA_RANK)
-                        .is_some_and(|v| !v.is_null())
-            });
+        let explicit_use_mla = match optional_bool_strict(effective_map, FIELD_USE_MLA, self.id())?
+        {
+            Some(flag) => Some(flag),
+            None => optional_bool_strict(top_map, FIELD_USE_MLA, self.id())?,
+        };
+        let is_legacy_deepseek_v1 = effective_map
+            .get(flm_common::FIELD_MODEL_TYPE)
+            .or_else(|| top_map.get(flm_common::FIELD_MODEL_TYPE))
+            .and_then(Value::as_str)
+            .is_some_and(|mt| mt.eq_ignore_ascii_case(MODEL_TYPE_DEEPSEEK_PREFIX))
+            || top_map
+                .get(flm_common::FIELD_ARCHITECTURES)
+                .and_then(Value::as_array)
+                .is_some_and(|arr| {
+                    arr.iter()
+                        .filter_map(Value::as_str)
+                        .any(|s| s == ARCH_TAG_DEEPSEEK_LEGACY)
+                });
+        let has_mla_rank = effective_map
+            .get(FIELD_KV_LORA_RANK)
+            .is_some_and(|v| !v.is_null())
+            || effective_map
+                .get(FIELD_Q_LORA_RANK)
+                .is_some_and(|v| !v.is_null())
+            || effective_map
+                .get(FIELD_O_LORA_RANK)
+                .is_some_and(|v| !v.is_null());
+        let use_mla = explicit_use_mla.unwrap_or(has_mla_rank || !is_legacy_deepseek_v1);
         let mla_use_nope =
             optional_bool_strict(effective_map, FIELD_MLA_USE_NOPE, self.id())? == Some(true);
         let linear_attn =

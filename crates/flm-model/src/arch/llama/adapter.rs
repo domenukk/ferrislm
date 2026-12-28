@@ -576,7 +576,7 @@ fn parse_llama_or_moe_spec(
     })
 }
 
-fn parse_llama_spec(
+pub(crate) fn parse_llama_spec(
     arch_id: ArchId,
     config_json: &Value,
     is_mistral: bool,
@@ -721,8 +721,6 @@ impl Architecture for MistralArch {
 
 /// Architecture ID for `Llama-4` (`"llama4"`, `L115.C.1`).
 pub const ARCH_ID_LLAMA4: ArchId = ArchId("llama4");
-/// Architecture ID for `Nemotron-H` (`"nemotron_h"`, `L115.C.1`).
-pub const ARCH_ID_NEMOTRON_H: ArchId = ArchId("nemotron_h");
 /// Architecture ID for `LFM2-MoE` (`"lfm2_moe"`, `L115.C.1`).
 pub const ARCH_ID_LFM2_MOE: ArchId = ArchId("lfm2_moe");
 /// Architecture ID for `GLM-4.5-MoE` (`"glm4_moe"`, `L115.C.1`).
@@ -832,30 +830,6 @@ impl Architecture for Llama4Arch {
             }
         }
         Ok(spec)
-    }
-    fn namer(&self) -> &dyn TensorNamer {
-        &LLAMA_NAMER
-    }
-}
-
-/// `Nemotron-H` hybrid Mamba2 + GQA + MoE architecture adapter (`L115.C.1`).
-#[derive(Debug)]
-pub struct NemotronHArch;
-
-impl Architecture for NemotronHArch {
-    fn id(&self) -> ArchId {
-        ARCH_ID_NEMOTRON_H
-    }
-    fn detect(&self, config_json: &Value) -> Detection {
-        detect_by_tags(
-            config_json,
-            "NemotronH",
-            "nemotron_h",
-            Confidence::Heuristic,
-        )
-    }
-    fn spec(&self, config_json: &Value) -> Result<ModelSpec, ArchError> {
-        parse_llama_or_moe_spec(self.id(), config_json, false, true)
     }
     fn namer(&self) -> &dyn TensorNamer {
         &LLAMA_NAMER

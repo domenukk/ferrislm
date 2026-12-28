@@ -1,7 +1,7 @@
 // verification-level: V5
 //! Acceptance test for `L115.C.1`: GPU `Gemma-4` / `Gemma-3n` Per-Layer Embeddings (`PLE`) +
 //! Cross-Layer KV Sharing (`kv_shared_from`) logit parity (`< 1e-5`) with `0 B` duplicate GPU KV cache,
-//! and registration of `Llama4`, `NemotronH`, `Lfm2Moe`, and `Glm4Moe` in [`ArchRegistry`].
+//! and registration of `Llama4`, `Lfm2Moe`, and `Glm4Moe` in [`ArchRegistry`].
 #![cfg(test)]
 
 use std::sync::Arc;
@@ -10,7 +10,7 @@ use flm_common::{AttentionKind, CfgIdx, LayerIdx, LayerPlan, MlpKind, RopeStyle}
 use flm_model::{
     ModelConfig,
     arch::{
-        ARCH_ID_GLM4_MOE, ARCH_ID_LFM2_MOE, ARCH_ID_LLAMA4, ARCH_ID_NEMOTRON_H, ArchRegistry,
+        ARCH_ID_GLM4_MOE, ARCH_ID_LFM2_MOE, ARCH_ID_LLAMA4, ArchRegistry,
         llama4_attn_temperature_scale, llama4_is_nope_layer,
     },
     model::{
@@ -40,12 +40,6 @@ fn test_sota_architectures_registered_in_arch_registry() {
 
     for (req, arch_class, model_type, expected_id) in [
         ("llama4", "Llama4ForCausalLM", "llama4", ARCH_ID_LLAMA4),
-        (
-            "nemotron_h",
-            "NemotronHForCausalLM",
-            "nemotron_h",
-            ARCH_ID_NEMOTRON_H,
-        ),
         (
             "lfm2_moe",
             "Lfm2MoeForCausalLM",

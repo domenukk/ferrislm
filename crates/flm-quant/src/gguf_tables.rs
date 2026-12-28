@@ -1,4 +1,8 @@
 //! Lookup tables and grid definitions for GGUF non-linear quantization formats (`L144.A.2`).
+//!
+//! The codebooks are those of `ggml` (`ggml/src/ggml-common.h` and `ggml/src/ggml-quants.c` in
+//! <https://github.com/ggml-org/llama.cpp>), MIT License, Copyright (c) 2023-2026 The ggml authors.
+//! `tests/test_ggml_block_reference.rs` checks every entry against decodes produced by `ggml` itself.
 
 pub(crate) const KSIGNS_IQ2XS: [u8; 128] = [
     0x00, 0x81, 0x82, 0x03, 0x84, 0x05, 0x06, 0x87, 0x88, 0x09, 0x0a, 0x8b, 0x0c, 0x8d, 0x8e, 0x0f,

@@ -14,12 +14,11 @@ use flm_ops::kernels::bonsai::{
     pack_bonsai_weight_bytes_to_u32,
 };
 use flm_quant::{
-    BYTES_PER_U32, PrismHadamardMetadata,
+    BYTES_PER_U32, GgufTranscode, PrismHadamardMetadata,
     bonsai_ternary::{
         dequant_pq2_0_row, dequant_ptq1_0_row, dequant_q1_0_row, dequant_q2_0_row, qmv_bonsai_f32,
     },
-    hadamard_prism::PrismRotationDirection,
-    matmul,
+    matmul, repack_ternary_gguf,
 };
 use flm_safetensors::{GgufMappedStore, GgufTensorType};
 use gpu_compute::{Binding, ComputeDevice, ComputeKernel, TypedBuffer};
@@ -42,8 +41,10 @@ const BYTES_PER_F32: usize = 4;
 #[cfg(not(target_arch = "wasm32"))]
 const MIN_PARALLEL_BONSAI_ROWS: usize = 64;
 
-/// Returns `true` when `ggml_type` is one of the compact `PrismML` `Ternary-Bonsai` formats
-/// (`Q1_0` (`41`), `Q2_0` (`42`), `PQ2_0` (`142`), `PTQ1_0` (`143`)).
+/// Returns `true` when `ggml_type` is stored as a compact `PrismML` `Ternary-Bonsai` matrix.
+///
+/// That covers `Q1_0` (`41`), `Q2_0` (`42`), `PQ2_0` (`142`) and `PTQ1_0` (`143`), plus `TQ1_0` and
+/// `TQ2_0`, which a value-preserving repack at load turns into one of them.
 #[must_use]
 pub const fn is_bonsai_ternary_type(ggml_type: GgufTensorType) -> bool {
     matches!(
@@ -52,6 +53,9 @@ pub const fn is_bonsai_ternary_type(ggml_type: GgufTensorType) -> bool {
             | GgufTensorType::Q2_0
             | GgufTensorType::Pq2_0
             | GgufTensorType::Ptq1_0
+    ) || matches!(
+        GgufTranscode::for_type(ggml_type),
+        Some(GgufTranscode::Repack(_))
     )
 }
 
@@ -199,6 +203,9 @@ impl BonsaiTernaryMat {
     /// Constructs and validates a compact [`BonsaiTernaryMat`], preserving zero-copy GGUF mapping
     /// whenever `store_slice` matches `raw`.
     ///
+    /// `TQ1_0` and `TQ2_0` have no kernel, so they are repacked into `PTQ1_0` and `Q2_0` first and
+    /// own their bytes instead of mapping them.
+    ///
     /// # Errors
     /// Returns [`Error::Tensor`] or [`Error::InvalidShape`] on unsupported format, shape/byte
     /// mismatch, or missing Hadamard sign vector for `in_features`.
@@ -219,6 +226,21 @@ impl BonsaiTernaryMat {
             return Err(Error::Tensor(format!(
                 "GGUF '{nm}': {ERR_INVALID_SHAPE} ([{out_features}, {in_features}])"
             )));
+        }
+        if matches!(
+            GgufTranscode::for_type(ggml_type),
+            Some(GgufTranscode::Repack(_))
+        ) {
+            let (compact_type, compact) = repack_ternary_gguf(ggml_type, raw)
+                .map_err(|e| Error::Tensor(format!("GGUF '{nm}': {e}")))?;
+            return Self::from_gguf_subslice(
+                None,
+                nm,
+                (compact_type, &compact),
+                (in_features, out_features),
+                hadamard,
+                is_inverse,
+            );
         }
         let row_bytes = ggml_type
             .byte_len_for_numel(in_features)
@@ -650,7 +672,7 @@ impl BonsaiTernaryMat {
         let spec = HadamardRotateSpec {
             block_size: h.block_size,
             has_signs: signs.is_some(),
-            direction: PrismRotationDirection::ForwardInput,
+            direction: h.sign_mode.input_direction(),
         };
         let rot_kernel = get_or_compile_hadamard_kernel(dev, spec)?;
         let x_in_gpu = TypedBuffer::<f32>::storage_from(dev.as_ref(), x_slice)

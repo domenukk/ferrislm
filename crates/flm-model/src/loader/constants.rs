@@ -97,6 +97,8 @@ pub(crate) const TENSOR_GEMMA4_PRE_FFN_NORM: &str =
     "language_model.model.layers.0.pre_feedforward_layernorm.weight";
 pub(crate) const TENSOR_GEMMA4_MODEL_PRE_FFN_NORM: &str =
     "model.layers.0.pre_feedforward_layernorm.weight";
+/// Attention output gate of `Muse-Glimmer`, which shares the sandwich norm names of `Gemma-4`.
+pub(crate) const TENSOR_MUSE_GLIMMER_ATTN_GATE: &str = "model.layers.0.self_attn.gate_proj.weight";
 pub(crate) const TENSOR_MULTIMODAL_EMBED_TOKENS: &str = "language_model.model.embed_tokens.weight";
 
 pub(crate) const METADATA_KEY_ADAPTER_K: &str = "K";

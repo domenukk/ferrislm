@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use flm_quant::{
-    Affine8QuantizedMat, AffineBitsQuantizedMat, BYTES_PER_U32, num_groups,
+    Affine8QuantizedMat, AffineBitsQuantizedMat, BYTES_PER_U32, GgufTranscode, num_groups,
     packed_affine_bits_row_words,
 };
 
@@ -315,7 +315,11 @@ pub(crate) fn build_gguf_affine8_tiles(
     {
         return Err(flm_common::Error::Tensor(ERR_DIM_MISMATCH.to_owned()));
     }
-    let is_16 = matches!(gt, GT::Q6K | GT::Q3K | GT::Q2K);
+    let is_16 = matches!(gt, GT::Q6K | GT::Q3K | GT::Q2K)
+        || matches!(
+            GgufTranscode::for_type(gt),
+            Some(GgufTranscode::Affine8 { group }) if group == SUBBLOCK_16_ELEMS
+        );
     let sb_elems = if is_16 {
         SUBBLOCK_16_ELEMS
     } else {

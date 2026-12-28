@@ -3,9 +3,11 @@
 pub mod bundle;
 mod expert_bundle;
 pub mod extensions;
+mod mixer_stack;
 mod raw;
 mod rope;
 mod sizing;
+mod stack_loop;
 
 use std::fmt;
 
@@ -17,8 +19,11 @@ pub use extensions::{
     ArchExtensions, DeepSeekV4AttnSpec, ErgoExtensionSpec, FlungExtensionSpec, FlungInputNorm,
     FlungMlpType, Gemma4UnifiedSpec, HyperConnectionKind, HyperConnectionSpec,
     IndexedAttentionSpec, Lfm3ConvSpec, Lfm3Modality, LoopedModelSpec,
-    MIN_HYPER_CONNECTION_STREAMS, PerLayerRopeEntry, Qwen3TtsExtensionSpec, Qwen4IndexerSpec,
-    Qwen4PleSpec, UltravoxExtensionSpec, ZeroTailRopeSpec,
+    MIN_HYPER_CONNECTION_STREAMS, MuseGlimmerSpec, PerLayerRopeEntry, Qwen3TtsExtensionSpec,
+    Qwen4IndexerSpec, Qwen4PleSpec, UltravoxExtensionSpec, ZeroTailRopeSpec,
+};
+pub use mixer_stack::{
+    DeltaProductSpec, MixerCfgIndices, MixerKind, MixerStackSpec, StateLoopSpec,
 };
 pub use raw::{
     FIELD_ARCHITECTURES, FIELD_HEAD_DIM, FIELD_HIDDEN_ACT, FIELD_HIDDEN_SIZE,
@@ -34,6 +39,7 @@ pub use rope::{
     parse_hf_per_layer_rope, parse_hf_rope, parse_hf_rope_section,
 };
 use serde::{Deserialize, Serialize};
+pub use stack_loop::{LoopBoundary, StackLoopSpec};
 
 use crate::{
     config::QuantConfig,
@@ -95,10 +101,16 @@ pub const ARCH_GEMMA: &str = "gemma";
 pub const ARCH_GEMMA2: &str = "gemma2";
 /// Architecture constant string for Phi (`"phi"`).
 pub const ARCH_PHI: &str = "phi";
+/// Architecture constant string for `Nanbeige4.3` looped dense GQA (`"nanbeige"`).
+pub const ARCH_NANBEIGE: &str = "nanbeige";
+/// Architecture constant string for `Muse-Glimmer` (`"muse_glimmer"`).
+pub const ARCH_MUSE_GLIMMER: &str = "muse_glimmer";
 /// Architecture constant string for Llama-4 (`"llama4"`).
 pub const ARCH_LLAMA4: &str = "llama4";
 /// Architecture constant string for Nemotron-H (`"nemotron_h"`).
 pub const ARCH_NEMOTRON_H: &str = "nemotron_h";
+/// Architecture constant string for `Dory 2.0` (`"dory2"`).
+pub const ARCH_DORY2: &str = "dory2";
 /// Architecture constant string for LFM2-MoE (`"lfm2_moe"`).
 pub const ARCH_LFM2_MOE: &str = "lfm2_moe";
 /// Architecture constant string for GLM-4.5-MoE (`"glm4_moe"`).
@@ -117,6 +129,8 @@ impl ArchId {
     pub const LLAMA4: Self = Self(ARCH_LLAMA4);
     /// Nemotron-H architecture identifier (`"nemotron_h"`).
     pub const NEMOTRON_H: Self = Self(ARCH_NEMOTRON_H);
+    /// `Dory 2.0` architecture identifier (`"dory2"`).
+    pub const DORY2: Self = Self(ARCH_DORY2);
     /// LFM2-MoE architecture identifier (`"lfm2_moe"`).
     pub const LFM2_MOE: Self = Self(ARCH_LFM2_MOE);
     /// GLM-4.5-MoE architecture identifier (`"glm4_moe"`).
@@ -167,6 +181,10 @@ impl ArchId {
     pub const GEMMA: Self = Self(ARCH_GEMMA);
     /// Gemma2 architecture identifier (`"gemma2"`).
     pub const GEMMA2: Self = Self(ARCH_GEMMA2);
+    /// `Nanbeige4.3` looped dense GQA architecture identifier (`"nanbeige"`).
+    pub const NANBEIGE: Self = Self(ARCH_NANBEIGE);
+    /// `Muse-Glimmer` architecture identifier (`"muse_glimmer"`).
+    pub const MUSE_GLIMMER: Self = Self(ARCH_MUSE_GLIMMER);
     /// Phi-2 / Phi-3 architecture identifier (`"phi"`).
     pub const PHI: Self = Self(ARCH_PHI);
 
@@ -190,6 +208,7 @@ impl ArchId {
             ARCH_LLAMA => Some(Self::LLAMA),
             ARCH_LLAMA4 => Some(Self::LLAMA4),
             ARCH_NEMOTRON_H => Some(Self::NEMOTRON_H),
+            ARCH_DORY2 => Some(Self::DORY2),
             ARCH_LFM2_MOE => Some(Self::LFM2_MOE),
             ARCH_GLM4_MOE => Some(Self::GLM4_MOE),
             ARCH_MISTRAL => Some(Self::MISTRAL),
@@ -216,6 +235,8 @@ impl ArchId {
             ARCH_GEMMA => Some(Self::GEMMA),
             ARCH_GEMMA2 => Some(Self::GEMMA2),
             ARCH_PHI => Some(Self::PHI),
+            ARCH_NANBEIGE => Some(Self::NANBEIGE),
+            ARCH_MUSE_GLIMMER => Some(Self::MUSE_GLIMMER),
             _ => None,
         }
     }
@@ -651,6 +672,19 @@ pub enum ActKind {
     Swiglu,
     /// GELU with tanh approximation.
     GeluTanh,
+    /// Ungated $\text{ReLU}(x)^2$ feed-forward with an up and a down projection only.
+    SquaredRelu,
+}
+
+impl ActKind {
+    /// Projections from the hidden to the intermediate width: gate and up, or up alone.
+    #[must_use]
+    pub const fn num_up_projections(self) -> usize {
+        match self {
+            Self::SquaredRelu => 1,
+            Self::Silu | Self::Gelu | Self::Swiglu | Self::GeluTanh => 2,
+        }
+    }
 }
 
 /// Part of a quantised or unquantised tensor weight bundle.

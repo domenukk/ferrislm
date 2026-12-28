@@ -35,6 +35,11 @@ pub const SMOKE_NUM_LAYERS: usize = 2;
 /// Default model hidden dimension for smoke matrix models.
 pub const SMOKE_HIDDEN_SIZE: usize = 64;
 
+const ARCH_GPT_OSS: &str = "gpt_oss";
+const ARCH_INKLING2_LOOP: &str = "inkling2_loop";
+const ARCH_SENSENOVA_LOOP: &str = "sensenova_loop";
+const ARCH_GIGACHAT4: &str = "gigachat4";
+
 /// Default intermediate projection dimension for smoke matrix models.
 pub const SMOKE_INTERMEDIATE_SIZE: usize = 128;
 
@@ -128,24 +133,40 @@ impl SmokeArchFamily {
     /// Resolves the corresponding [`SmokeArchFamily`] for an [`ArchId`].
     #[must_use]
     pub fn for_arch_id(arch: ArchId) -> Option<Self> {
+        match arch {
+            ArchId::AION
+            | ArchId::INFIX
+            | ArchId::KOLIBRI
+            | ArchId::OLMICRO
+            | ArchId::FLUNG
+            | ArchId::NEO_CHAT
+            | ArchId::ULTRAVOX
+            | ArchId::VARLOOP => return Some(Self::Llama),
+            ArchId::MINICPM5_MOE | ArchId::ERGO => return Some(Self::Mistral),
+            ArchId::QWEN4_MOE | ArchId::QWEN3_TTS => return Some(Self::Qwen2),
+            ArchId::LFM3 => return Some(Self::Mamba2),
+            _ => {}
+        }
         match arch.as_str() {
             "bailing" | "bailing_moe_v3" => Some(Self::Bailing),
-            "deepseek2" | "deepseek" | "deepseek3" | "deepseek_v3" => Some(Self::DeepSeek2),
-            "llama" | "llama4" | "nemotron_h" | "lfm2_moe" | "glm4_moe" | "phi3" | "granite"
-            | "olmo2" | "smollm3" | "exaone4" | "glm4" | "cohere2" | "ernie4-5" | "minimax-m2"
-            | "kimi-k3" | "dots1" | "seed-oss" | "plamo2" | "bitnet" => Some(Self::Llama),
-            "mistral" | "mixtral" | "mistral3" | "mistral4" | "phimoe" | "granite-moe"
-            | "olmoe" | "exaone-moe" | "cohere2moe" | "ernie4-5-moe" | "hunyuan-moe" => {
-                Some(Self::Mistral)
+            "deepseek2" | "deepseek" | "deepseek3" | "deepseek_v3" | ARCH_GIGACHAT4 => {
+                Some(Self::DeepSeek2)
             }
+            "llama" | "nanbeige" | "muse_glimmer" | "llama4" | "lfm2_moe" | "glm4_moe" | "phi3"
+            | "granite" | "olmo2" | "smollm3" | "exaone4" | "glm4" | "cohere2" | "ernie4-5"
+            | "minimax-m2" | "kimi-k3" | "dots1" | "seed-oss" | "plamo2" | "bitnet"
+            | ARCH_INKLING2_LOOP | ARCH_SENSENOVA_LOOP => Some(Self::Llama),
+            "mistral" | "mixtral" | "mistral3" | "mistral4" | "phimoe" | "granite-moe"
+            | "olmoe" | "exaone-moe" | "cohere2moe" | "ernie4-5-moe" | "hunyuan-moe"
+            | ARCH_GPT_OSS => Some(Self::Mistral),
             "gemma" | "gemma2" => Some(Self::Gemma),
             "qwen2" | "qwen3" | "qwen3_moe" | "qwen3_5_moe" | "qwen3_6_35b" => Some(Self::Qwen2),
             "bert" | "modern-bert" | "nomic-bert" | "nomic-bert-moe" | "jina-bert-v2"
             | "jina-bert-v3" | "eurobert" | "neo-bert" | "gemma-embedding" | "llama-embed"
             | "t5encoder" => Some(Self::Bert),
             "rwkv6" | "rwkv7" => Some(Self::Rwkv),
-            "mamba2" | "jamba" | "falcon-h1" | "granite-hybrid" | "qwen3next" | "kimi-linear"
-            | "lfm2" => Some(Self::Mamba2),
+            "mamba2" | "nemotron_h" | "dory2" | "jamba" | "falcon-h1" | "granite-hybrid"
+            | "qwen3next" | "kimi-linear" | "lfm2" => Some(Self::Mamba2),
             _ => None,
         }
     }

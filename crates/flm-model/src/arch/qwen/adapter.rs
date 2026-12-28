@@ -155,6 +155,9 @@ const KNOWN_QWEN_FIELDS: &[&str] = &[
     "v_head_dim",
     "vision_model_type",
     super::deepstack::FIELD_DEEPSTACK_VISUAL_INDEXES,
+    // Output widths an embedding model was trained to be truncated to by the caller; the full
+    // embedding does not depend on it.
+    "matryoshka_dimensions",
 ];
 
 const FIELD_TEXT_CONFIG: &str = "text_config";

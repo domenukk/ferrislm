@@ -223,6 +223,24 @@ impl ArchQuirks {
     pub fn looped_model(&self) -> Option<&LoopedModelSpec> {
         self.extensions().and_then(|e| e.looped_model.as_ref())
     }
+
+    /// Optional single-mixer block pattern (`Nemotron-H`).
+    #[must_use]
+    pub fn mixer_stack(&self) -> Option<&super::MixerStackSpec> {
+        self.extensions().and_then(|e| e.mixer_stack.as_ref())
+    }
+
+    /// Optional `Muse-Glimmer` text-path constants.
+    #[must_use]
+    pub fn muse_glimmer(&self) -> Option<&super::MuseGlimmerSpec> {
+        self.extensions().and_then(|e| e.muse_glimmer.as_ref())
+    }
+
+    /// Optional weight-shared layer block executed a fixed number of times per token.
+    #[must_use]
+    pub fn stack_loop(&self) -> Option<&super::StackLoopSpec> {
+        self.extensions().and_then(|e| e.stack_loop.as_ref())
+    }
 }
 
 impl Default for ArchQuirks {

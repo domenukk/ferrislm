@@ -639,7 +639,7 @@ impl ModelState {
     /// Create state matching a loaded [`Model`].
     #[must_use]
     pub fn for_model(model: &Model) -> Self {
-        let layers = model
+        let mut layers = model
             .layers
             .iter()
             .enumerate()
@@ -655,7 +655,10 @@ impl ModelState {
                     LayerState::for_layer(layer)
                 }
             })
-            .collect();
+            .collect::<Vec<_>>();
+        if let Some(ref stack) = model.mixer_stack {
+            stack.init_states(&mut layers);
+        }
         Self::with_layers(layers)
     }
 

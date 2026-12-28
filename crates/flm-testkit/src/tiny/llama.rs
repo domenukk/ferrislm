@@ -13,8 +13,6 @@ pub enum LlamaVariant {
     Llama,
     /// Meta Llama-4 (`iRoPE`) model.
     Llama4,
-    /// NVIDIA Nemotron-H hybrid model.
-    NemotronH,
     /// Liquid AI LFM2-MoE model.
     Lfm2Moe,
     /// Zhipu GLM-4.5-MoE model.
@@ -73,7 +71,6 @@ impl TinyLlamaSpec {
         let arch_name = match self.variant {
             LlamaVariant::Llama => "LlamaForCausalLM",
             LlamaVariant::Llama4 => "Llama4ForCausalLM",
-            LlamaVariant::NemotronH => "NemotronHForCausalLM",
             LlamaVariant::Lfm2Moe => "Lfm2MoeForCausalLM",
             LlamaVariant::Glm4Moe => "Glm4MoeForCausalLM",
             LlamaVariant::Mistral => "MistralForCausalLM",

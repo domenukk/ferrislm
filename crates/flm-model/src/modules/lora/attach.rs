@@ -116,11 +116,15 @@ pub fn attach_lora_adapters(model: &mut Model, lora_st: &SafeTensors) -> Result<
     }
     let mut total_attached = 0;
 
+    let stack_loop = model.unrolled_stack_loop().copied();
     for layer in &mut model.layers {
         if !layer.is_active() {
             continue;
         }
-        let l = layer.layer_idx.get();
+        let l = match stack_loop {
+            Some(stack) => stack.physical_layer(layer.layer_idx.get()),
+            None => layer.layer_idx.get(),
+        };
         match &mut layer.attention {
             AttentionModule::Kda(kda) => {
                 total_attached += attach_lora_to_kda(kda, lora_st, l)?;

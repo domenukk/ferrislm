@@ -198,18 +198,14 @@ impl ModelExecutionSession {
                 )));
             }
             model.word_embeddings.dequant_row(tok_idx, h);
-            if let Some(embed_mult) = model.embedding_multiplier() {
-                for val in h.iter_mut() {
-                    *val *= embed_mult;
-                }
-            }
+            model.finish_embedding(h);
 
             for (layer_idx, (layer, layer_state)) in
                 model.layers.iter().zip(layers.iter_mut()).enumerate()
             {
                 if self.residency.is_none() || matches!(layer.mlp, MlpModule::Dense(_)) {
                     layer.forward_token(h, layer_state, residual_mult, &mut layer_scratch)?;
-                    Model::apply_t1_guard_bound(h, &model.clip_guard_counter, model.hidden_clip);
+                    model.finish_layer_residual(LayerIdx::new(layer_idx), h);
                     continue;
                 }
 
@@ -317,7 +313,7 @@ impl ModelExecutionSession {
                     *h_val += mlp_val * res_scale;
                 }
 
-                Model::apply_t1_guard_bound(h, &model.clip_guard_counter, model.hidden_clip);
+                model.finish_layer_residual(LayerIdx::new(layer_idx), h);
             }
 
             if pos == tokens.len() - 1 {

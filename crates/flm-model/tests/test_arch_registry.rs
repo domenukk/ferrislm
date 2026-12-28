@@ -263,6 +263,13 @@ fn test_l12_16_unsupported_features() {
         ("value_norm", serde_json::json!(true), "true"),
         ("num_kv_heads_for_linear_attn", serde_json::json!(4), "4"),
         ("scale_router_input", serde_json::json!(true), "true"),
+        ("use_attention_residual", serde_json::json!(true), "true"),
+        ("use_latent_moe", serde_json::json!(true), "true"),
+        (
+            "use_power_adaptive_activation",
+            serde_json::json!(true),
+            "true",
+        ),
     ];
 
     for (field_name, field_val, expected_val_str) in test_cases {
@@ -287,6 +294,57 @@ fn test_l12_16_unsupported_features() {
             _ => panic!("Expected UnsupportedFeature for '{field_name}', got: {err:?}"),
         }
     }
+}
+
+/// `Ling-3.3-flash` declares the parameters of features it switches off; the reference reads them only
+/// behind their switches.
+#[test]
+fn bailing_accepts_parameters_of_disabled_features() -> Result<(), ArchError> {
+    let mut json = base_bailing_config();
+    let plain = ArchRegistry::resolve(None, &json)?.spec(&json)?;
+    let disabled = serde_json::json!({
+        "use_attention_residual": false,
+        "attention_residual_block_size": 0,
+        "attn_res_split_attn_mlp": false,
+        "use_latent_moe": false,
+        "latent_moe_scale_factor": 4.0,
+        "latent_moe_route_on_latent": false,
+        "use_power_adaptive_activation": false,
+        "power_adaptive_m": 2.5,
+    });
+    if let (Some(config), Some(extra)) = (json.as_object_mut(), disabled.as_object()) {
+        config.extend(extra.clone());
+    }
+    assert_eq!(ArchRegistry::resolve(None, &json)?.spec(&json)?, plain);
+    Ok(())
+}
+
+/// `matryoshka_dimensions` (`WeMM-Embedding`) only advertises truncation widths.
+#[test]
+fn qwen_ignores_advertised_truncation_widths() -> Result<(), ArchError> {
+    let mut json = serde_json::json!({
+        "architectures": ["Qwen3ForCausalLM"],
+        "model_type": "qwen3",
+        "hidden_size": 64,
+        "intermediate_size": 128,
+        "num_hidden_layers": 2,
+        "num_attention_heads": 4,
+        "num_key_value_heads": 2,
+        "head_dim": 16,
+        "rms_norm_eps": 1e-6,
+        "rope_theta": 10_000.0,
+        "max_position_embeddings": 512,
+        "vocab_size": 128,
+    });
+    let plain = ArchRegistry::resolve(None, &json)?.spec(&json)?;
+    if let Some(config) = json.as_object_mut() {
+        config.insert(
+            "matryoshka_dimensions".to_owned(),
+            serde_json::json!([16, 32, 64]),
+        );
+    }
+    assert_eq!(ArchRegistry::resolve(None, &json)?.spec(&json)?, plain);
+    Ok(())
 }
 
 #[test]

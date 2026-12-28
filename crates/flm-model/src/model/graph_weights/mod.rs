@@ -47,7 +47,7 @@ pub use types::{QuantSchemeTag, TensorRole, WeightRef};
 
 use crate::{
     model::{AttentionModule, DecoderLayer, MlpModule, Model},
-    modules::norm::GpuLowRankNormGate,
+    modules::norm::{GpuLowRankNormGate, RmsNorm},
 };
 
 /// Device-resident weights of one decoder layer.
@@ -108,11 +108,43 @@ impl LayerWeights {
     }
 }
 
+/// A looped layer stack: how executed layers map to uploaded ones, and the norm between passes.
+#[derive(Debug, Clone)]
+struct LoopedStack {
+    spec: flm_common::spec::StackLoopSpec,
+    final_norm: RmsNorm,
+}
+
+/// Weightless token-embedding norm with its unit weights on the device.
+#[derive(Debug, Clone)]
+pub struct EmbeddingNorm {
+    /// Host description (dimension and epsilon).
+    pub norm: RmsNorm,
+    /// Unit norm weights.
+    pub weights: TypedBuffer<f32>,
+}
+
+impl EmbeddingNorm {
+    fn upload(ctx: &dyn ComputeDevice, model: &Model) -> flm_common::Result<Option<Self>> {
+        model
+            .embedding_norm()
+            .map(|norm| {
+                Ok(Self {
+                    norm: norm.clone(),
+                    weights: upload_norm(ctx, norm, WeightRef::model(TRole::WordEmbeddings))?,
+                })
+            })
+            .transpose()
+    }
+}
+
 /// Every weight the decode graph dispatches against, resident on the device.
 #[derive(Debug)]
 pub struct GraphWeights {
     /// Per-layer weights, indexed by [`flm_common::LayerIdx`] (`None` when masked out by [`crate::loader::ActiveLayerMask`]).
     layers: Vec<Option<LayerWeights>>,
+    /// Looped layer stack whose repeated passes alias the first pass's weights.
+    stack_loop: Option<LoopedStack>,
     /// Final `RMSNorm` scale.
     final_norm: TypedBuffer<f32>,
     /// Optional low-rank `GatedNorm` weights attached to `final_norm`.
@@ -133,6 +165,8 @@ pub struct GraphWeights {
     embedding_multiplier: Option<f32>,
     /// Optional residual sub-layer multiplier (`Granite` / `MiniCPM`, `L179.C`).
     residual_multiplier: Option<f32>,
+    /// Weightless token-embedding norm with its unit weights on the device (`Muse-Glimmer`).
+    embedding_norm: Option<EmbeddingNorm>,
     /// Optional final `lm_head` logit scale (`Granite` / `Cohere-2` / `MiniCPM`, `L179.C`).
     logit_scale: Option<f32>,
     /// Optional final logit softcapping threshold (`tanh(logits / cap) * cap`, `GigaChat4` / `Gemma`).
@@ -169,8 +203,8 @@ impl GraphWeights {
     ) -> flm_common::Result<Vec<Option<LayerWeights>>> {
         let mut slot_bases = Vec::with_capacity(model.layers.len());
         let mut current_slot_base = 0u32;
-        for layer in &model.layers {
-            if layer.is_active() {
+        for (idx, layer) in model.layers.iter().enumerate() {
+            if layer.is_active() && model.weight_layer(idx) == idx {
                 let base = current_slot_base;
                 if let MlpModule::Moe(moe_block) = &layer.mlp {
                     let layer_experts = u32::try_from(moe_block.experts.len()).map_err(|e| {
@@ -360,6 +394,10 @@ impl GraphWeights {
 
         Ok(Self {
             layers,
+            stack_loop: model.unrolled_stack_loop().map(|spec| LoopedStack {
+                spec: *spec,
+                final_norm: model.norm.clone(),
+            }),
             final_norm,
             final_norm_gate,
             lm_head,
@@ -369,6 +407,7 @@ impl GraphWeights {
             dummy_clip_counter,
             gemma4,
             embedding_multiplier: model.embedding_multiplier(),
+            embedding_norm: EmbeddingNorm::upload(ctx, model)?,
             residual_multiplier: model.residual_multiplier(),
             logit_scale: model.logit_scale(),
             final_logit_softcapping: model.final_logit_softcapping,
@@ -383,18 +422,38 @@ impl GraphWeights {
         Self::upload_with_residency(model, ExpertResidency::Static)
     }
 
+    const fn weight_layer(&self, logical: usize) -> usize {
+        match &self.stack_loop {
+            Some(stack) => stack.spec.physical_layer(logical),
+            None => logical,
+        }
+    }
+
+    /// The norm applied to the residual stream after `layer`, if `layer` ends a non-final pass of
+    /// a looped layer stack. Its device weights are [`Self::final_norm`].
+    #[must_use]
+    pub fn norm_after(&self, layer: LayerIdx) -> Option<&RmsNorm> {
+        self.stack_loop
+            .as_ref()
+            .filter(|s| s.spec.normalizes_after(layer.get()))
+            .map(|s| &s.final_norm)
+    }
+
     /// Weights of `layer`.
     ///
     /// # Errors
     /// Returns [`flm_common::Error`] if the cache was built for a different layer count or `layer` is inactive.
     pub fn layer(&self, layer: LayerIdx) -> flm_common::Result<&LayerWeights> {
-        let slot = self.layers.get(layer.get()).ok_or_else(|| {
-            flm_common::Error::Config(format!(
-                "layer {} has no device weights: the cache holds {} layers",
-                layer.get(),
-                self.layers.len()
-            ))
-        })?;
+        let slot = self
+            .layers
+            .get(self.weight_layer(layer.get()))
+            .ok_or_else(|| {
+                flm_common::Error::Config(format!(
+                    "layer {} has no device weights: the cache holds {} layers",
+                    layer.get(),
+                    self.layers.len()
+                ))
+            })?;
         slot.as_ref().ok_or_else(|| {
             flm_common::Error::Config(format!(
                 "layer {} is inactive on this node (loaded with sparse ActiveLayerMask)",
@@ -463,6 +522,12 @@ impl GraphWeights {
         self.final_logit_softcapping
     }
 
+    /// Optional weightless token-embedding norm (`Muse-Glimmer`).
+    #[must_use]
+    pub const fn embedding_norm(&self) -> Option<&EmbeddingNorm> {
+        self.embedding_norm.as_ref()
+    }
+
     /// Dedicated dummy fire counter buffer `[0u32]` for Trap T1 clip guard fallback.
     #[must_use]
     pub const fn dummy_clip_counter(&self) -> &TypedBuffer<u32> {
@@ -522,9 +587,8 @@ impl GraphWeights {
     /// so discrete-GPU `GTT` TDR slicing does not overestimate per-submit `PCIe` traffic).
     #[must_use]
     pub fn streamed_device_bytes(&self) -> u64 {
-        let layers: u64 = self
-            .layers
-            .iter()
+        let layers: u64 = (0..self.layers.len())
+            .filter_map(|l| self.layers.get(self.weight_layer(l)))
             .flatten()
             .map(LayerWeights::device_bytes)
             .fold(0, u64::saturating_add);

@@ -605,7 +605,7 @@ fn apply_gemma4_range_layer_ple_and_clip(
 /// Executes layer `layer_idx` over `[num_tokens, hidden_size]` activations and optionally records
 /// per-token [`flm_model::modules::kda::KdaSpeculativeStepSnapshot`]s for KDA rollback (`L162.F.4`).
 ///
-/// Applies `model.embedding_multiplier()` at `layer_idx == 0` (matching GPU `GraphRecorder::record_layer(0)`)
+/// Applies `model.finish_embedding` at `layer_idx == 0` (matching GPU `GraphRecorder::record_layer(0)`)
 /// and scales both attention and MLP residual branches by `model.residual_multiplier()`.
 ///
 /// # Errors
@@ -646,10 +646,8 @@ pub fn forward_single_layer_tokens_with_kda_snapshots(
             h.len()
         )));
     }
-    if layer_idx == 0
-        && let Some(embed_mult) = model.embedding_multiplier()
-    {
-        scale_slice_inplace(h, embed_mult);
+    if layer_idx == 0 {
+        model.finish_embedding(h);
     }
     scratch.resize_to(expected_len);
     let LayerScratch {
@@ -687,9 +685,7 @@ pub fn forward_single_layer_tokens_with_kda_snapshots(
         scale_slice_inplace(h_mlp, mult);
     }
     add_slice_inplace(h, h_mlp);
-    for h_tok in h.chunks_exact_mut(hidden_size) {
-        Model::apply_t1_guard_bound(h_tok, &model.clip_guard_counter, model.hidden_clip);
-    }
+    model.finish_layer_residual(layer.layer_idx, h);
     Ok(())
 }
 

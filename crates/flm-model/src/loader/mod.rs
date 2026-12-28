@@ -3,6 +3,7 @@
 pub(crate) mod affine_bits;
 pub mod constants;
 pub mod dummy;
+pub(crate) mod float_quant;
 pub mod gguf;
 pub mod gqa;
 mod host_resident;
@@ -30,7 +31,7 @@ use self::constants::{
     SUBSTR_ROUTED_EXPERTS, SUBSTR_SWITCH_MLP, TENSOR_GEMMA4_MODEL_PRE_FFN_NORM,
     TENSOR_GEMMA4_PRE_FFN_NORM, TENSOR_LANGUAGE_MODEL_LM_HEAD,
     TENSOR_LANGUAGE_MODEL_LM_HEAD_WEIGHT, TENSOR_LM_HEAD, TENSOR_LM_HEAD_WEIGHT,
-    TENSOR_WORD_EMBEDDINGS,
+    TENSOR_MUSE_GLIMMER_ATTN_GATE, TENSOR_WORD_EMBEDDINGS,
 };
 pub use self::{
     dummy::make_dummy_model,
@@ -82,8 +83,9 @@ struct LayerLoadParams<'a> {
 /// Returns `true` only when the checkpoint carries Gemma-4's characteristic pre-feedforward norm.
 #[must_use]
 pub(crate) fn is_gemma4_checkpoint(st: &SafeTensors) -> bool {
-    st.desc(TENSOR_GEMMA4_PRE_FFN_NORM).is_some()
-        || st.desc(TENSOR_GEMMA4_MODEL_PRE_FFN_NORM).is_some()
+    (st.desc(TENSOR_GEMMA4_PRE_FFN_NORM).is_some()
+        || st.desc(TENSOR_GEMMA4_MODEL_PRE_FFN_NORM).is_some())
+        && st.desc(TENSOR_MUSE_GLIMMER_ATTN_GATE).is_none()
 }
 
 fn load_attention_module(
@@ -858,10 +860,13 @@ fn load_masked_decoder_layers(
     retention: PageCacheRetention,
 ) -> Result<(Vec<DecoderLayer>, crate::model::ArchRuntimeExt)> {
     let is_gemma4_lm = is_gemma4_checkpoint(layer_params.safetensors);
+    let is_mixer_stack = layer_params
+        .spec
+        .is_some_and(|s| s.quirks.mixer_stack().is_some());
     let mut layers = Vec::with_capacity(plans.len());
     let mut arch_ext = crate::model::ArchRuntimeExt::empty(plans.len());
     for plan in plans {
-        let layer = if mask.is_layer_active(plan.layer_idx.get()) {
+        let layer = if mask.is_layer_active(plan.layer_idx.get()) && !is_mixer_stack {
             let loaded = load_decoder_layer(plan, layer_params, &mut arch_ext)?;
             if !is_gemma4_lm
                 && (retention == PageCacheRetention::EvictAfterUpload || should_evict_page_cache())
@@ -964,6 +969,8 @@ pub(crate) fn load_model_with_spec_and_mask_and_raw_config(
     let (dense_inter, moe_inter, shared_inter, num_experts) =
         extract_spec_mlp_dims_for_loader(spec);
     let eps = resolve_loader_rms_norm_eps(spec.norm.eps);
+    let float_quant_scope =
+        float_quant::FloatQuantScope::for_safetensors_load(spec, context.as_ref(), quant_gs);
     let pin_scope = stream_trunk_on_cpu.then(|| {
         host_resident::HostPinScope::for_streamed_trunk(spec, safetensors, quant_gs, mask)
     });
@@ -1072,7 +1079,9 @@ pub(crate) fn load_model_with_spec_and_mask_and_raw_config(
         upload_context,
         arch_ext,
     )?;
-    let model = attach_optional_checkpoint_towers(model, &endpoint_req, num_layers)?;
+    let model = attach_optional_checkpoint_towers(model, &endpoint_req, num_layers)?
+        .with_unrolled_stack_loop(mask)?;
+    drop(float_quant_scope);
     tracing::debug!(
         active_layer_weight_bytes = model.active_layer_weight_bytes(),
         "Loaded model decoder layers under ActiveLayerMask"

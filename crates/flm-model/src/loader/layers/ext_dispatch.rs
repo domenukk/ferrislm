@@ -28,8 +28,9 @@ use super::{
     },
     build_custom_zero_tail_rope, load_deepseek_v4_attn, load_ergo_attention, load_ergo_dense_mlp,
     load_ergo_layer_norms, load_ergo_moe, load_lfm3_layer_norms, load_lfm3_short_conv,
-    load_mhc_model_ext, load_qwen4_indexer_layers, load_qwen4_ple_layers,
-    maybe_repack_resident_quant_linear,
+    load_mhc_model_ext, load_muse_glimmer_attention, load_muse_glimmer_norms,
+    load_qwen4_indexer_layers, load_qwen4_ple_layers, maybe_repack_resident_quant_linear,
+    nemotron_h,
     qwen3_tts::load_qwen3_tts_code_predictor_if_present,
     ultravox::load_ultravox_projector_if_present,
 };
@@ -58,6 +59,10 @@ const TENSOR_LANGUAGE_EMBED_TOKENS: &str = "language.model.embed_tokens";
 const TENSOR_LANGUAGE_EMBED_TOKENS_WEIGHT: &str = "language.model.embed_tokens.weight";
 const TENSOR_LANGUAGE_NORM_WEIGHT: &str = "language.model.norm.weight";
 const PREFIX_LANGUAGE_LAYERS: &str = "language.model.layers.";
+const TENSOR_BACKBONE_EMBEDDINGS: &str = "backbone.embeddings";
+const TENSOR_BACKBONE_EMBEDDINGS_WEIGHT: &str = "backbone.embeddings.weight";
+const TENSOR_BACKBONE_NORM_WEIGHT: &str = "backbone.norm_f.weight";
+const TENSOR_MODEL_NORM_F_WEIGHT: &str = "model.norm_f.weight";
 const TENSOR_FLUNG_EMBED_WEIGHT: &str = "embed_table.weight";
 const TENSOR_FLUNG_OUTPUT_PROJ: &str = "output_head.proj";
 const TENSOR_FLUNG_OUTPUT_PROJ_WEIGHT: &str = "output_head.proj.weight";
@@ -86,6 +91,9 @@ pub(crate) fn resolve_trunk_embed_and_norm_names(st: &SafeTensors) -> (&'static 
     if st.desc(TENSOR_LANGUAGE_EMBED_TOKENS_WEIGHT).is_some() {
         return (TENSOR_LANGUAGE_EMBED_TOKENS, TENSOR_LANGUAGE_NORM_WEIGHT);
     }
+    if st.desc(TENSOR_BACKBONE_EMBEDDINGS_WEIGHT).is_some() {
+        return (TENSOR_BACKBONE_EMBEDDINGS, TENSOR_BACKBONE_NORM_WEIGHT);
+    }
     let embed_name = if st.desc(TENSOR_MULTIMODAL_EMBED_TOKENS).is_some() {
         TENSOR_LANGUAGE_MODEL_EMBED_TOKENS
     } else if st
@@ -113,6 +121,8 @@ pub(crate) fn resolve_trunk_embed_and_norm_names(st: &SafeTensors) -> (&'static 
         TENSOR_BARE_NORM_WEIGHT
     } else if st.desc(TENSOR_LANGUAGE_MODEL_NORM_WEIGHT).is_some() {
         TENSOR_LANGUAGE_MODEL_NORM_WEIGHT
+    } else if st.desc(TENSOR_MODEL_NORM_F_WEIGHT).is_some() {
+        TENSOR_MODEL_NORM_F_WEIGHT
     } else {
         TENSOR_NORM_WEIGHT
     };
@@ -173,6 +183,7 @@ pub(crate) fn uses_custom_extended_validation(spec: &ModelSpec) -> bool {
             | ArchId::KOLIBRI
             | ArchId::OLMICRO
             | ArchId::VARLOOP
+            | ArchId::NEMOTRON_H
     ) || (spec.arch == ArchId::DEEPSEEK_V3
         && spec
             .layers
@@ -344,6 +355,15 @@ pub(crate) fn load_standard_or_lfm3_norms(
         ));
     }
     let norm_kind = spec.map_or(flm_common::NormKind::RmsNorm, |s| s.norm.kind);
+    if let Some(glimmer) = spec.and_then(|s| s.quirks.muse_glimmer()) {
+        let norms = load_muse_glimmer_norms(st, l, hidden, eps, glimmer)?;
+        return Ok((
+            norms.input,
+            Some(norms.post_self_attn),
+            norms.pre_ffn,
+            Some(norms.post_ffn),
+        ));
+    }
     if let Some(lfm3) = spec.and_then(|s| s.quirks.lfm3()) {
         return load_lfm3_layer_norms(st, l, hidden, eps, norm_kind, lfm3.use_sandwich_norm);
     }
@@ -416,6 +436,11 @@ pub(crate) fn try_load_extended_attention(
             },
         );
         return Ok(Some(AttentionModule::Gqa(placeholder)));
+    }
+    if let Some(glimmer) = spec.quirks.muse_glimmer() {
+        let dims = (hidden, quant_gs, eps);
+        let gqa = load_muse_glimmer_attention(st, plan, spec, glimmer, dims, context)?;
+        return Ok(Some(AttentionModule::Gqa(gqa)));
     }
     if let Some(lfm3) = spec.quirks.lfm3()
         && plan.attention == AttentionKind::Mamba2
@@ -532,6 +557,11 @@ pub(crate) fn attach_late_2026_model_extensions(
             )));
         }
         model = model.with_looped_runtime(looped_rt);
+    }
+    if let Some(mixer_stack) = nemotron_h::load_mixer_stack(st, spec, (quant_gs, eps))? {
+        model = model
+            .with_unrolled_stack_loop(mask)?
+            .with_mixer_stack(Some(Arc::new(mixer_stack)), mask)?;
     }
     if let Some(mhc_ext) = load_mhc_model_ext(st.as_ref(), spec, mask, eps)? {
         model = model.with_mhc_ext(mhc_ext);

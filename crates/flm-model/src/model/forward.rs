@@ -115,6 +115,28 @@ impl Model {
         self.clip_guard_counter.store(0, Ordering::Relaxed);
     }
 
+    /// Configure optional final logit `tanh` soft-capping (`tanh(logits / cap) * cap`, `GigaChat-4`).
+    #[must_use]
+    pub const fn with_final_logit_softcapping(mut self, cap: Option<f32>) -> Self {
+        self.final_logit_softcapping = cap;
+        self
+    }
+
+    /// Returns the active positive finite final-logit `tanh` soft-cap threshold (`Some(cap)` with
+    /// `cap.is_finite() && cap > 0.0`), checking [`Self::final_logit_softcapping`] first and falling
+    /// back to `gemma4_ext.final_logit_softcap`. Non-positive or non-finite values are filtered out
+    /// before fallback so `Some(0.0)` never shadows a positive extension soft-cap.
+    #[must_use]
+    pub fn effective_final_logit_softcap(&self) -> Option<f32> {
+        let valid = |c: &f32| c.is_finite() && *c > 0.0;
+        self.final_logit_softcapping.filter(valid).or_else(|| {
+            self.gemma4_ext
+                .as_deref()
+                .and_then(|ext| ext.final_logit_softcap)
+                .filter(valid)
+        })
+    }
+
     /// Applies architecture logit scaling (`Granite` `1 / logits_scaling`, `Cohere-2` `logit_scale`,
     /// `MiniCPM` `dim_model_base / hidden_size`) and optional `final_logit_softcapping`
     /// (`tanh(v / cap) * cap` on `GigaChat-4` / `Gemma-4`) in-place when enabled.
@@ -202,7 +224,6 @@ impl Model {
     ) -> flm_common::Result<()> {
         let hidden_dim = self.config.hidden_size;
         state.ensure_scratch_capacity(hidden_dim);
-        let embed_mult = self.embedding_multiplier();
         let res_mult = self.residual_multiplier();
         {
             let ModelState {
@@ -231,11 +252,7 @@ impl Model {
 
             self.word_embeddings
                 .embed_gather(core::slice::from_ref(&token), None, h_cur)?;
-            if let Some(mult) = embed_mult {
-                for v in h_cur.iter_mut() {
-                    *v *= mult;
-                }
-            }
+            self.finish_embedding(h_cur);
             for (layer_idx, layer) in self.layers.iter().enumerate() {
                 if !layer.is_active() {
                     continue;
@@ -268,7 +285,7 @@ impl Model {
                     prev_topk,
                     prev_prev_topk,
                 );
-                Self::apply_t1_guard_bound(h_cur, &self.clip_guard_counter, self.hidden_clip);
+                self.finish_layer_residual(flm_common::LayerIdx::new(layer_idx), h_cur);
             }
             last_hidden_slice.copy_from_slice(h_cur);
             self.norm.forward(h_cur, layer_scratch.h_norm);
@@ -307,7 +324,6 @@ impl Model {
         let total_elems = tokens.len().saturating_mul(hidden_dim);
         state.ensure_scratch_capacity(total_elems);
 
-        let embed_mult = self.embedding_multiplier();
         let residual_mult = self.residual_multiplier();
         let ModelState {
             ref mut layers,
@@ -338,11 +354,7 @@ impl Model {
         for (&tok, out_norm_row) in tokens.iter().zip(h_norm_batch.chunks_exact_mut(hidden_dim)) {
             self.word_embeddings
                 .embed_gather(core::slice::from_ref(&tok), None, h_cur)?;
-            if let Some(mult) = embed_mult {
-                for v in h_cur.iter_mut() {
-                    *v *= mult;
-                }
-            }
+            self.finish_embedding(h_cur);
             for (layer_idx, layer) in self.layers.iter().enumerate() {
                 if !layer.is_active() {
                     continue;
@@ -373,7 +385,7 @@ impl Model {
                     prev_topk,
                     prev_prev_topk,
                 );
-                Self::apply_t1_guard_bound(h_cur, &self.clip_guard_counter, self.hidden_clip);
+                self.finish_layer_residual(flm_common::LayerIdx::new(layer_idx), h_cur);
             }
             self.norm.forward(h_cur, out_norm_row);
         }

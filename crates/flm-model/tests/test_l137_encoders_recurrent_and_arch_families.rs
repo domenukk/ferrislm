@@ -10,7 +10,7 @@
 //!    `mistral3`, `mistral4`, `bitnet`, `dots1`, `seed-oss`, `plamo2`).
 //! 3. `RecurrentLayerState` trait (`step_token`, `step_chunk`, `snapshot_bytes`, `restore_bytes`,
 //!    `reset`, `state_bytes`) for `KdaRecurrentState` (`qwen3next` / `qwen35` / `kimi-linear`),
-//!    `Mamba2SsdState` (`mamba2` / `jamba` / `falcon-h1` / `granite-hybrid` / `nemotron-h`), and
+//!    `Mamba2SsdState` (`mamba2` / `jamba` / `falcon-h1` / `granite-hybrid`), and
 //!    `Rwkv7State` (`rwkv6` / `rwkv7` / `lfm2`).
 #![cfg(test)]
 
@@ -26,12 +26,12 @@ use flm_model::{
         ARCH_ID_HUNYUAN_MOE, ARCH_ID_JAMBA, ARCH_ID_JINA_BERT_V2, ARCH_ID_JINA_BERT_V3,
         ARCH_ID_KIMI_K3, ARCH_ID_KIMI_LINEAR, ARCH_ID_LFM2, ARCH_ID_LFM2_MOE, ARCH_ID_LLAMA_EMBED,
         ARCH_ID_MAMBA2, ARCH_ID_MINIMAX_M2, ARCH_ID_MISTRAL3, ARCH_ID_MISTRAL4,
-        ARCH_ID_MODERN_BERT, ARCH_ID_NEMOTRON_H, ARCH_ID_NEO_BERT, ARCH_ID_NOMIC_BERT,
-        ARCH_ID_NOMIC_BERT_MOE, ARCH_ID_OLMO2, ARCH_ID_OLMOE, ARCH_ID_PHI3, ARCH_ID_PHIMOE,
-        ARCH_ID_PLAMO2, ARCH_ID_QWEN3_NEXT, ARCH_ID_RWKV6, ARCH_ID_RWKV7, ARCH_ID_SEED_OSS,
-        ARCH_ID_SMOLLM3, ARCH_ID_T5_ENCODER, ArchRegistry, BITNET_NAMER, BitNetTernaryScheme,
-        ENCODER_NAMER, TensorNamer, TensorRole, WeightPart, cohere2_logit_scale,
-        extract_encoder_metadata, extract_granite_scaling, smollm3_is_nope_layer,
+        ARCH_ID_MODERN_BERT, ARCH_ID_NEO_BERT, ARCH_ID_NOMIC_BERT, ARCH_ID_NOMIC_BERT_MOE,
+        ARCH_ID_OLMO2, ARCH_ID_OLMOE, ARCH_ID_PHI3, ARCH_ID_PHIMOE, ARCH_ID_PLAMO2,
+        ARCH_ID_QWEN3_NEXT, ARCH_ID_RWKV6, ARCH_ID_RWKV7, ARCH_ID_SEED_OSS, ARCH_ID_SMOLLM3,
+        ARCH_ID_T5_ENCODER, ArchRegistry, BITNET_NAMER, BitNetTernaryScheme, ENCODER_NAMER,
+        TensorNamer, TensorRole, WeightPart, cohere2_logit_scale, extract_encoder_metadata,
+        extract_granite_scaling, smollm3_is_nope_layer,
     },
     modules::{
         AttentionMaskMode, KdaRecurrentState, Mamba2SsdState, PoolingMode, RecurrentLayerState,
@@ -938,21 +938,6 @@ fn test_recurrent_and_hybrid_adapters_resolve_and_build_specs() {
                 "num_hidden_layers": 4,
                 "num_attention_heads": 4,
                 "vocab_size": 512
-            }),
-        ),
-        (
-            ARCH_ID_NEMOTRON_H,
-            "nemotron-h",
-            "mamba2_ssd",
-            json!({
-                "architectures": ["NemotronHForCausalLM"],
-                "model_type": "nemotron_h",
-                "hidden_size": 64,
-                "intermediate_size": 128,
-                "num_hidden_layers": 4,
-                "num_attention_heads": 4,
-                "vocab_size": 512,
-                "max_position_embeddings": 4096
             }),
         ),
         (

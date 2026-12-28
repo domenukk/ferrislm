@@ -19,6 +19,7 @@ use crate::modules::{
 };
 
 mod deepseek_v4;
+pub(crate) mod dory2;
 mod ergo;
 pub(crate) mod ext_dispatch;
 mod gguf_projection;
@@ -28,6 +29,8 @@ mod lfm3;
 mod mhc;
 mod mla;
 mod moe;
+mod muse_glimmer;
+pub(crate) mod nemotron_h;
 pub mod qwen3_tts;
 mod qwen4_ext;
 pub mod ultravox;
@@ -49,6 +52,7 @@ pub(crate) use lfm3::{build_custom_zero_tail_rope, load_lfm3_layer_norms, load_l
 pub(crate) use mhc::load_mhc_model_ext;
 pub(crate) use mla::load_mla;
 pub(crate) use moe::{MoeLoadParams, load_moe};
+pub(crate) use muse_glimmer::{load_muse_glimmer_attention, load_muse_glimmer_norms};
 pub use qwen3_tts::Qwen3TtsCodePredictor;
 pub(crate) use qwen4_ext::{load_qwen4_indexer_layers, load_qwen4_ple_layers};
 pub use ultravox::UltravoxAudioProjector;
@@ -351,6 +355,7 @@ const HEAD_AND_NORM_PREFIXES: &[&str] = &[
     "output_norm.",
     "ln_f.",
     "backbone.norm_f.",
+    "model.norm_f.",
     "transformer.ln_f.",
 ];
 

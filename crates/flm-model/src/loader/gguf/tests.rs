@@ -8,6 +8,7 @@ use gpu_compute::{CommandStream, TypedBuffer};
 
 use super::{
     config::{build_gguf_model_spec, canonical_gguf_arch},
+    kda::{SFX_SSM_A, SFX_SSM_A_WEIGHT},
     *,
 };
 #[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
@@ -406,7 +407,7 @@ fn build_quantized_hybrid_gguf_store(hidden_32: bool) -> Result<Arc<Store>> {
 }
 
 #[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
-fn run_single_token_gpu_forward(model: &Model, token: u32) -> Result<Vec<f32>> {
+pub(super) fn run_single_token_gpu_forward(model: &Model, token: u32) -> Result<Vec<f32>> {
     let gw = model.ensure_graph_weights()?;
     let kernels = flm_ops::KernelRegistry::new(Arc::clone(&model.context))?;
     let mut state = model.create_state();
@@ -604,28 +605,6 @@ fn test_load_gguf_decoder_layer_moe_mla_kda_forward() -> Result<()> {
 }
 
 #[test]
-fn test_convert_gguf_kda_a_log_inverts_neg_exp_and_rejects_non_negative() -> Result<()> {
-    let raw_neg_exp = vec![-(-3.203_125_f32).exp(), -4.5_f32.exp()];
-    let converted = convert_gguf_kda_a_log("blk.0.ssm_a", raw_neg_exp)?;
-    let expected = [-3.203_125_f32, 4.5_f32];
-    for (&got, &want) in converted.iter().zip(&expected) {
-        assert!((got - want).abs() < 1e-5_f32, "got={got} want={want}");
-    }
-
-    let passthrough = convert_gguf_kda_a_log("blk.1.kda_a_log", vec![-2.0_f32, 1.5_f32])?;
-    assert_eq!(passthrough, vec![-2.0_f32, 1.5_f32]);
-
-    for bad in [0.0_f32, 0.25_f32, f32::NAN, f32::NEG_INFINITY] {
-        let res = convert_gguf_kda_a_log("blk.0.ssm_a", vec![-0.5_f32, bad]);
-        assert!(
-            matches!(res, Err(Error::Tensor(_))),
-            "expected Error::Tensor for non-negative/non-finite ssm_a element {bad}"
-        );
-    }
-    Ok(())
-}
-
-#[test]
 fn test_count_trailing_gguf_nextn_blocks_separates_mtp() -> Result<()> {
     let f32_one = 1.0_f32.to_le_bytes();
     let dims = [1_u64];
@@ -649,61 +628,65 @@ fn test_count_trailing_gguf_nextn_blocks_separates_mtp() -> Result<()> {
 }
 
 #[test]
-fn test_l203f3_split_qkv_tiles_qk_heads_for_gguf_reordered_v_heads() -> Result<()> {
-    // Case 1: kh=2, nh=4, rep=2, hd=2 (matches qwen3.5-9b-q4km rep=2 V-head tiling)
-    // Layout: [q0(2), q1(2), k0(2), k1(2), v0(2), v1(2), v2(2), v3(2)] -> rows = 16
-    let src_rep2: Vec<u16> = vec![
-        10, 11, // q0
-        20, 21, // q1
-        30, 31, // k0
-        40, 41, // k1
-        100, 101, // v0
-        110, 111, // v1
-        120, 121, // v2
-        130, 131, // v3
-    ];
-    let (q2, k2, v2) = split_qkv("blk.0.attn_qkv.weight", &src_rep2, 16, (4, 2))?;
-    assert_eq!(
-        q2,
-        vec![10, 11, 20, 21, 10, 11, 20, 21],
-        "rep=2 Q must be tiled [q0, q1, q0, q1], not interleaved [q0, q0, q1, q1]"
+fn lfm3_short_conv_loads_tensors_written_with_four_dimensions() -> Result<()> {
+    const HIDDEN: usize = 64;
+    const KERNEL: usize = 3;
+    const PROJECTIONS: usize = 3;
+    let zeros = |len: usize| vec![0_u8; len * size_of::<f32>()];
+    let (in_proj, conv, out_proj) = (
+        zeros(HIDDEN * HIDDEN * PROJECTIONS),
+        zeros(HIDDEN * KERNEL),
+        zeros(HIDDEN * HIDDEN),
     );
-    assert_eq!(
-        k2,
-        vec![30, 31, 40, 41, 30, 31, 40, 41],
-        "rep=2 K must be tiled [k0, k1, k0, k1]"
-    );
-    assert_eq!(v2, vec![100, 101, 110, 111, 120, 121, 130, 131]);
+    let store = Arc::new(Store::from_vec(flm_safetensors::build_gguf_v3_bytes(
+        &[],
+        &[
+            (
+                "blk.0.shortconv.in_proj.weight",
+                &[64, 192, 1, 1],
+                GT::F32,
+                &in_proj,
+            ),
+            (
+                "blk.0.shortconv.conv.weight",
+                &[3, 64, 1, 1],
+                GT::F32,
+                &conv,
+            ),
+            (
+                "blk.0.shortconv.out_proj.weight",
+                &[64, 64, 1, 1],
+                GT::F32,
+                &out_proj,
+            ),
+        ],
+        32,
+    )?)?);
+    let device: Arc<dyn ComputeDevice> = Arc::new(flm_ops::CpuDevice::new());
+    let (_, weights) = lfm3::load_gguf_lfm3_short_conv(&store, &device, 0, HIDDEN, KERNEL, None)?;
+    assert_eq!(weights.in_proj.out_features, HIDDEN * PROJECTIONS);
+    assert_eq!(weights.out_proj.out_features, HIDDEN);
+    Ok(())
+}
 
-    // Case 2: kh=2, nh=6, rep=3, hd=2 (matches qwen3.8-27b-q6k rep=3 V-head tiling)
-    // Layout: [q0(2), q1(2), k0(2), k1(2), v0..v5(12)] -> rows = 20
-    let src_rep3: Vec<u16> = vec![
-        10, 11, // q0
-        20, 21, // q1
-        30, 31, // k0
-        40, 41, // k1
-        100, 101, 110, 111, 120, 121, 130, 131, 140, 141, 150, 151,
-    ];
-    let (q3, k3, v3) = split_qkv("blk.0.attn_qkv.weight", &src_rep3, 20, (6, 2))?;
-    assert_eq!(
-        q3,
-        vec![10, 11, 20, 21, 10, 11, 20, 21, 10, 11, 20, 21],
-        "rep=3 Q must be tiled [q0, q1, q0, q1, q0, q1]"
-    );
-    assert_eq!(
-        k3,
-        vec![30, 31, 40, 41, 30, 31, 40, 41, 30, 31, 40, 41],
-        "rep=3 K must be tiled [k0, k1, k0, k1, k0, k1]"
-    );
-    assert_eq!(
-        v3,
-        vec![100, 101, 110, 111, 120, 121, 130, 131, 140, 141, 150, 151]
-    );
-
-    // Ensure rep_blocks remains interleaved for per-head scalar broadcasts (ssm_alpha / ssm_dt.bias).
-    let per_head_scalars = [1_u16, 2, 3, 4];
-    let broadcast = rep_blocks(&per_head_scalars, 1, (0, 4, 2))?;
-    assert_eq!(broadcast, vec![1, 1, 2, 2, 3, 3, 4, 4]);
+#[test]
+fn declared_mtp_block_without_tensors_is_not_a_decoder_layer() -> Result<()> {
+    let payload = [0_u8; 16];
+    let count = |kv: &[(&str, MV)], tensor: &str| -> Result<usize> {
+        let store = Store::from_vec(flm_safetensors::build_gguf_v3_bytes(
+            kv,
+            &[(tensor, &[4], GT::F32, &payload)],
+            32,
+        )?)?;
+        Ok(count_trailing_gguf_nextn_blocks(&store, 3))
+    };
+    let arch = (TEST_META_ARCH, MV::String("qwen35".to_owned()));
+    let declared = [arch.clone(), ("qwen35.nextn_predict_layers", MV::U32(1))];
+    assert_eq!(count(&declared, "blk.1.attn_norm.weight")?, 1);
+    // An undeclared missing block is a broken file and must keep failing later.
+    assert_eq!(count(&[arch], "blk.1.attn_norm.weight")?, 0);
+    // A block with decoder tensors is a decoder layer, whatever the header says.
+    assert_eq!(count(&declared, "blk.2.attn_norm.weight")?, 0);
     Ok(())
 }
 

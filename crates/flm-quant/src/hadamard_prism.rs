@@ -9,6 +9,10 @@
 //! - Inverse output rotation (for inverse-folded weights in `prism.hadamard.inverse_weight_names`,
 //!   e.g. `token_embd.weight`):
 //!   `y = signs * ((H_B / sqrt(B)) * x)` (normalized Sylvester FWHT first, then element-wise signs).
+//!
+//! `sign_mode = "explicit-post"` stores `W_f = W * H * D` instead of `W * D * H`, so the signs multiply
+//! the input after the transform: `y = signs * ((H_B / sqrt(B)) * x)`. That mode is defined by
+//! `runtime/llama-cpp-explicit-post.patch` in `LoyalAI/loyal-6gb`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -31,7 +35,7 @@ pub const META_PRISM_HADAMARD_BLOCK_SIZE: &str = "prism.hadamard.block_size";
 pub const META_PRISM_HADAMARD_TRANSFORM: &str = "prism.hadamard.transform";
 /// GGUF KV key for transform axis (`"input-last-dimension"`).
 pub const META_PRISM_HADAMARD_AXIS: &str = "prism.hadamard.axis";
-/// GGUF KV key for sign mode (`"identity"` or `"explicit"`).
+/// GGUF KV key for sign mode (`"identity"`, `"explicit"` or `"explicit-post"`).
 pub const META_PRISM_HADAMARD_SIGN_MODE: &str = "prism.hadamard.sign_mode";
 /// GGUF KV key listing tensor names requiring forward input rotation.
 pub const META_PRISM_HADAMARD_WEIGHT_NAMES: &str = "prism.hadamard.weight_names";
@@ -41,6 +45,8 @@ pub const META_PRISM_HADAMARD_INVERSE_WEIGHT_NAMES: &str = "prism.hadamard.inver
 pub const META_PRISM_HADAMARD_SIGN_WIDTHS: &str = "prism.hadamard.sign_widths";
 /// GGUF KV key storing concatenated explicit `±1` sign values in `sign_widths` order.
 pub const META_PRISM_HADAMARD_SIGN_VALUES: &str = "prism.hadamard.sign_values";
+/// GGUF KV key set when folded `ssm_out` weights keep the checkpoint's grouped value-head order.
+pub const META_PRISM_HADAMARD_GDN_V_GROUPED: &str = "prism.hadamard.gdn_v_grouped";
 /// Companion GGUF tensor name prefix for explicit sign tensors (`prism.hadamard.signs.{width}`).
 pub const TENSOR_PRISM_HADAMARD_SIGNS_PREFIX: &str = "prism.hadamard.signs.";
 
@@ -52,6 +58,8 @@ pub const PRISM_AXIS_INPUT_LAST_DIM: &str = "input-last-dimension";
 pub const PRISM_SIGN_MODE_IDENTITY: &str = "identity";
 /// Canonical sign mode for explicit `±1` sign vectors.
 pub const PRISM_SIGN_MODE_EXPLICIT: &str = "explicit";
+/// Sign mode for explicit `±1` sign vectors applied after the transform.
+pub const PRISM_SIGN_MODE_EXPLICIT_POST: &str = "explicit-post";
 
 /// Minimum supported Sylvester Hadamard block size (`16`).
 pub const PRISM_HADAMARD_MIN_BLOCK_SIZE: usize = 16;
@@ -138,6 +146,9 @@ pub enum PrismHadamardSignMode {
     /// Explicit per-width `±1` diagonal sign vectors provided in GGUF KV or companion tensors.
     #[serde(rename = "explicit")]
     Explicit,
+    /// Explicit per-width `±1` sign vectors applied after the transform instead of before it.
+    #[serde(rename = "explicit-post")]
+    ExplicitPost,
 }
 
 impl PrismHadamardSignMode {
@@ -149,6 +160,7 @@ impl PrismHadamardSignMode {
         match raw {
             PRISM_SIGN_MODE_IDENTITY => Ok(Self::Identity),
             PRISM_SIGN_MODE_EXPLICIT => Ok(Self::Explicit),
+            PRISM_SIGN_MODE_EXPLICIT_POST => Ok(Self::ExplicitPost),
             other => Err(Error::Config(format!(
                 "unsupported {META_PRISM_HADAMARD_SIGN_MODE} value '{other}'"
             ))),
@@ -161,6 +173,25 @@ impl PrismHadamardSignMode {
         match self {
             Self::Identity => PRISM_SIGN_MODE_IDENTITY,
             Self::Explicit => PRISM_SIGN_MODE_EXPLICIT,
+            Self::ExplicitPost => PRISM_SIGN_MODE_EXPLICIT_POST,
+        }
+    }
+
+    /// Returns `true` when the checkpoint must provide sign vectors.
+    #[must_use]
+    pub const fn has_signs(self) -> bool {
+        match self {
+            Self::Identity => false,
+            Self::Explicit | Self::ExplicitPost => true,
+        }
+    }
+
+    /// Order of the sign flip and the transform for the inputs of folded weights.
+    #[must_use]
+    pub const fn input_direction(self) -> PrismRotationDirection {
+        match self {
+            Self::Identity | Self::Explicit => PrismRotationDirection::ForwardInput,
+            Self::ExplicitPost => PrismRotationDirection::InverseOutput,
         }
     }
 }
@@ -187,8 +218,10 @@ pub struct PrismHadamardMetadata {
     pub transform: PrismHadamardTransform,
     /// Transform axis (`InputLastDimension`).
     pub axis: PrismHadamardAxis,
-    /// Sign diagonal mode (`Identity` or `Explicit`).
+    /// Sign diagonal mode.
     pub sign_mode: PrismHadamardSignMode,
+    /// Folded `ssm_out` weights expect their value heads grouped by key head instead of tiled.
+    pub gdn_v_grouped: bool,
     /// Weight tensor names requiring forward input rotation.
     pub weight_names: BTreeSet<String>,
     /// Weight tensor names requiring inverse output rotation (e.g. `token_embd.weight`).
@@ -203,7 +236,7 @@ impl PrismHadamardMetadata {
     /// Parses `prism.hadamard.*` metadata from a GGUF metadata KV map.
     ///
     /// Returns `Ok(None)` when no `prism.hadamard.*` keys exist in `metadata`.
-    /// When `sign_mode == Explicit` and `prism.hadamard.sign_values` is absent (for checkpoints
+    /// When `sign_mode` needs signs and `prism.hadamard.sign_values` is absent (for checkpoints
     /// storing companion `prism.hadamard.signs.{width}` tensors instead), use
     /// [`Self::from_gguf_store`] so companion tensors are loaded and validated.
     ///
@@ -278,12 +311,29 @@ impl PrismHadamardMetadata {
                 .into_iter()
                 .collect();
 
+        // The order of signs and transform for inverse lookups in this mode is not defined upstream.
+        if sign_mode == PrismHadamardSignMode::ExplicitPost && !inverse_weight_names.is_empty() {
+            return Err(Error::Config(format!(
+                "{META_PRISM_HADAMARD_SIGN_MODE}={PRISM_SIGN_MODE_EXPLICIT_POST} does not define {META_PRISM_HADAMARD_INVERSE_WEIGHT_NAMES}"
+            )));
+        }
+        let gdn_v_grouped = match metadata.get(META_PRISM_HADAMARD_GDN_V_GROUPED) {
+            Some(GgufMetadataValue::Bool(flag)) => *flag,
+            Some(other) => {
+                return Err(Error::Config(format!(
+                    "{META_PRISM_HADAMARD_GDN_V_GROUPED} must be bool, got {other:?}"
+                )));
+            }
+            None => false,
+        };
+
         let sign_widths = opt_meta_usize_array(metadata, META_PRISM_HADAMARD_SIGN_WIDTHS)?;
         let mut signs_by_width = BTreeMap::new();
-        if sign_mode == PrismHadamardSignMode::Explicit {
+        let sign_wire = sign_mode.as_str();
+        if sign_mode.has_signs() {
             if sign_widths.is_empty() {
                 return Err(Error::Config(format!(
-                    "{META_PRISM_HADAMARD_SIGN_MODE}=explicit requires non-empty {META_PRISM_HADAMARD_SIGN_WIDTHS}"
+                    "{META_PRISM_HADAMARD_SIGN_MODE}={sign_wire} requires non-empty {META_PRISM_HADAMARD_SIGN_WIDTHS}"
                 )));
             }
             for &w in &sign_widths {
@@ -329,7 +379,7 @@ impl PrismHadamardMetadata {
                 }
             } else {
                 return Err(Error::Config(format!(
-                    "{META_PRISM_HADAMARD_SIGN_MODE}=explicit missing {META_PRISM_HADAMARD_SIGN_VALUES} and no GGUF store provided for companion sign tensors"
+                    "{META_PRISM_HADAMARD_SIGN_MODE}={sign_wire} missing {META_PRISM_HADAMARD_SIGN_VALUES} and no GGUF store provided for companion sign tensors"
                 )));
             }
         }
@@ -341,6 +391,7 @@ impl PrismHadamardMetadata {
             transform,
             axis,
             sign_mode,
+            gdn_v_grouped,
             weight_names,
             inverse_weight_names,
             sign_widths,
@@ -368,7 +419,7 @@ impl PrismHadamardMetadata {
     pub fn signs_for_width(&self, width: usize) -> Result<Option<&[f32]>> {
         match self.sign_mode {
             PrismHadamardSignMode::Identity => Ok(None),
-            PrismHadamardSignMode::Explicit => self
+            PrismHadamardSignMode::Explicit | PrismHadamardSignMode::ExplicitPost => self
                 .signs_by_width
                 .get(&width)
                 .map(|v| Some(v.as_slice()))
@@ -380,22 +431,39 @@ impl PrismHadamardMetadata {
         }
     }
 
-    /// Applies the exact forward input rotation (`(H_B / sqrt(B)) * (signs * row)`) for `row` in place.
+    /// Rotates an input `row` in place so that a folded weight can consume it.
+    ///
+    /// Signs come first, then the transform; [`PrismHadamardSignMode::ExplicitPost`] swaps the two.
     ///
     /// # Errors
     /// Propagates missing sign vectors or invalid dimensions.
     pub fn rotate_input_row_inplace(&self, row: &mut [f32]) -> Result<()> {
         let signs = self.signs_for_width(row.len())?;
-        prism_rotate_input_row_inplace(row, self.block_size, signs)
+        match self.sign_mode.input_direction() {
+            PrismRotationDirection::ForwardInput => {
+                prism_rotate_input_row_inplace(row, self.block_size, signs)
+            }
+            PrismRotationDirection::InverseOutput => {
+                prism_unrotate_inverse_row_inplace(row, self.block_size, signs)
+            }
+        }
     }
 
-    /// Applies the exact inverse output rotation (`signs * ((H_B / sqrt(B)) * row)`) for `row` in place.
+    /// Undoes the folding of a weight `row` in place, the exact inverse of
+    /// [`Self::rotate_input_row_inplace`].
     ///
     /// # Errors
     /// Propagates missing sign vectors or invalid dimensions.
     pub fn unrotate_inverse_row_inplace(&self, row: &mut [f32]) -> Result<()> {
         let signs = self.signs_for_width(row.len())?;
-        prism_unrotate_inverse_row_inplace(row, self.block_size, signs)
+        match self.sign_mode.input_direction() {
+            PrismRotationDirection::ForwardInput => {
+                prism_unrotate_inverse_row_inplace(row, self.block_size, signs)
+            }
+            PrismRotationDirection::InverseOutput => {
+                prism_rotate_input_row_inplace(row, self.block_size, signs)
+            }
+        }
     }
 }
 
@@ -852,6 +920,97 @@ mod tests {
             );
         }
         Ok(())
+    }
+
+    fn sign_mode_metadata(sign_mode: &str, inverse: &[&str]) -> Result<PrismHadamardMetadata> {
+        let text = |v: &str| GgufMetadataValue::String(v.to_owned());
+        let names = |v: &[&str]| {
+            GgufMetadataValue::StringArray(v.iter().map(|n| (*n).to_owned()).collect())
+        };
+        let signs = (0..32).map(|i| if i % 5 < 2 { -1 } else { 1 }).collect();
+        let metadata = [
+            (META_PRISM_HADAMARD_VERSION, GgufMetadataValue::U32(1)),
+            (META_PRISM_HADAMARD_BLOCK_SIZE, GgufMetadataValue::U32(16)),
+            (
+                META_PRISM_HADAMARD_TRANSFORM,
+                text(PRISM_TRANSFORM_NORMALIZED_SYLVESTER),
+            ),
+            (META_PRISM_HADAMARD_AXIS, text(PRISM_AXIS_INPUT_LAST_DIM)),
+            (META_PRISM_HADAMARD_SIGN_MODE, text(sign_mode)),
+            (
+                META_PRISM_HADAMARD_WEIGHT_NAMES,
+                names(&["blk.0.ffn_up.weight"]),
+            ),
+            (META_PRISM_HADAMARD_INVERSE_WEIGHT_NAMES, names(inverse)),
+            (
+                META_PRISM_HADAMARD_SIGN_WIDTHS,
+                GgufMetadataValue::I32Array(vec![32]),
+            ),
+            (
+                META_PRISM_HADAMARD_SIGN_VALUES,
+                GgufMetadataValue::I32Array(signs),
+            ),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), value))
+        .collect();
+        PrismHadamardMetadata::from_gguf_metadata(&metadata)?
+            .ok_or_else(|| Error::Config("metadata has no Hadamard keys".to_owned()))
+    }
+
+    /// `row * M` for `M = H * D` (`explicit-post`) or `M = D * H` (`explicit`), from the matrix
+    /// definition of the normalized Sylvester transform.
+    fn fold_by_definition(row: &[f32], block: usize, signs: &[f32], signs_after: bool) -> Vec<f32> {
+        let norm = 1.0 / idx_f32(block).sqrt();
+        (0..row.len())
+            .map(|col| {
+                let start = col - col % block;
+                (start..start + block)
+                    .map(|src| {
+                        let parity = ((src - start) & (col - start)).count_ones() % 2;
+                        let hadamard = if parity == 0 { norm } else { -norm };
+                        let sign = if signs_after { signs[col] } else { signs[src] };
+                        row[src] * hadamard * sign
+                    })
+                    .sum()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn folded_weights_and_rotated_inputs_reproduce_the_primal_product() -> Result<()> {
+        let weight: Vec<f32> = (0..32).map(|i| (idx_f32(i) * 0.7).sin()).collect();
+        let input: Vec<f32> = (0..32).map(|i| (idx_f32(i) * 1.3).cos()).collect();
+        let dot = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f32>();
+        for (sign_mode, signs_after) in [
+            (PRISM_SIGN_MODE_EXPLICIT, false),
+            (PRISM_SIGN_MODE_EXPLICIT_POST, true),
+        ] {
+            let meta = sign_mode_metadata(sign_mode, &[])?;
+            let signs = meta
+                .signs_for_width(weight.len())?
+                .ok_or_else(|| Error::Config("no signs".to_owned()))?;
+            let folded = fold_by_definition(&weight, meta.block_size, signs, signs_after);
+
+            let mut rotated = input.clone();
+            meta.rotate_input_row_inplace(&mut rotated)?;
+            let error = (dot(&folded, &rotated) - dot(&weight, &input)).abs();
+            assert!(error < 1e-5, "{sign_mode}: product is off by {error}");
+
+            let mut unfolded = folded;
+            meta.unrotate_inverse_row_inplace(&mut unfolded)?;
+            for (got, want) in unfolded.iter().zip(&weight) {
+                assert!((got - want).abs() < 1e-5, "{sign_mode}: {got} vs {want}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn explicit_post_rejects_inverse_lookup_tables() {
+        let err = sign_mode_metadata(PRISM_SIGN_MODE_EXPLICIT_POST, &["token_embd.weight"])
+            .expect_err("the mode does not define inverse lookups");
+        assert!(err.to_string().contains("inverse_weight_names"), "{err}");
     }
 
     #[test]
