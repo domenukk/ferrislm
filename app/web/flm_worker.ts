@@ -33,6 +33,9 @@ import {
   RESP_TYPE_TRAJECTORY_WAKEUP_ENQUEUED,
   UI_BRIDGE_READY_TIMEOUT_MS,
   WASM_BINARY_PATH,
+  WASM_CACHE_KEY_PREFIX,
+  WASM_CACHE_NAME,
+  WASM_META_PATH,
   WORKER_LOG_PREFIX,
   createWorkerInstanceId,
   formatErrorDetail,
@@ -167,6 +170,82 @@ function failPendingModulePorts(err: unknown): void {
   }
 }
 
+const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/i;
+
+async function fetchWasmSha256(): Promise<string | null> {
+  try {
+    const resp = await fetch(WASM_META_PATH, { cache: "no-cache" });
+    if (!resp.ok) {
+      return null;
+    }
+    const parsed: unknown = await resp.json();
+    if (!isRecordObject(parsed) || !isString(parsed.wasm_sha256)) {
+      return null;
+    }
+    const sha = parsed.wasm_sha256.trim().toLowerCase();
+    return SHA256_HEX_PATTERN.test(sha) ? sha : null;
+  } catch (err: unknown) {
+    console.debug(`${WORKER_LOG_PREFIX} Skipping ${WASM_META_PATH} cache lookup:`, err);
+    return null;
+  }
+}
+
+async function openWasmCache(): Promise<Cache | null> {
+  if (typeof caches === JS_TYPE.UNDEFINED || !isFunction(caches.open)) {
+    return null;
+  }
+  try {
+    return await caches.open(WASM_CACHE_NAME);
+  } catch (err: unknown) {
+    console.warn(`${WORKER_LOG_PREFIX} Unable to open WASM CacheStorage:`, err);
+    return null;
+  }
+}
+
+async function storeAndPruneWasmCache(
+  cache: Cache,
+  cacheKey: string,
+  responseClone: Response,
+): Promise<void> {
+  try {
+    await cache.put(cacheKey, responseClone);
+    const keepUrl = new URL(cacheKey, self.location.href).href;
+    const keys = await cache.keys();
+    for (const req of keys) {
+      if (req.url !== keepUrl) {
+        await cache.delete(req);
+      }
+    }
+  } catch (err: unknown) {
+    console.warn(`${WORKER_LOG_PREFIX} Failed caching WASM binary:`, err);
+  }
+}
+
+async function fetchWasmResponse(): Promise<Response> {
+  const sha = await fetchWasmSha256();
+  const cache = sha !== null ? await openWasmCache() : null;
+  const cacheKey = sha !== null ? `${WASM_CACHE_KEY_PREFIX}${sha}` : null;
+  if (cache !== null && cacheKey !== null) {
+    try {
+      const cached = await cache.match(cacheKey);
+      if (cached !== undefined && cached.ok) {
+        return cached;
+      }
+    } catch (err: unknown) {
+      console.warn(`${WORKER_LOG_PREFIX} WASM CacheStorage read failed:`, err);
+    }
+  }
+  const resp =
+    sha !== null ? await fetch(WASM_BINARY_PATH, { cache: "no-cache" }) : await fetch(WASM_BINARY_PATH);
+  if (!resp.ok) {
+    throw new Error(`Failed to fetch ${WASM_BINARY_PATH}: HTTP ${resp.status}`);
+  }
+  if (cache !== null && cacheKey !== null) {
+    void storeAndPruneWasmCache(cache, cacheKey, resp.clone());
+  }
+  return resp;
+}
+
 async function loadAndCompileWasmModule(): Promise<WebAssembly.Module | null> {
   if (compiledWasmModule !== null) {
     return compiledWasmModule;
@@ -176,24 +255,25 @@ async function loadAndCompileWasmModule(): Promise<WebAssembly.Module | null> {
   }
   if (compiledModulePromise === null) {
     compiledModulePromise = (async () => {
-      try {
-        if (isFunction(WebAssembly.compileStreaming)) {
-          const streamed = await WebAssembly.compileStreaming(fetch(WASM_BINARY_PATH));
+      const resp = await fetchWasmResponse();
+      const fallbackResp = isFunction(WebAssembly.compileStreaming) ? resp.clone() : null;
+      if (isFunction(WebAssembly.compileStreaming)) {
+        try {
+          const streamed = await WebAssembly.compileStreaming(Promise.resolve(resp));
+          void fallbackResp?.body?.cancel().catch((cancelErr: unknown) => {
+            console.debug(`${WORKER_LOG_PREFIX} Fallback WASM stream cancel warning:`, cancelErr);
+          });
           compiledWasmModule = streamed;
           flushCompiledModulePorts(streamed);
           return streamed;
+        } catch (streamErr: unknown) {
+          console.warn(
+            `${WORKER_LOG_PREFIX} compileStreaming failed, retrying with ArrayBuffer compile:`,
+            streamErr,
+          );
         }
-      } catch (streamErr: unknown) {
-        console.warn(
-          `${WORKER_LOG_PREFIX} compileStreaming failed, retrying with ArrayBuffer compile:`,
-          streamErr,
-        );
       }
-      const resp = await fetch(WASM_BINARY_PATH);
-      if (!resp.ok) {
-        throw new Error(`Failed to fetch ${WASM_BINARY_PATH}: HTTP ${resp.status}`);
-      }
-      const bytes = await resp.arrayBuffer();
+      const bytes = await (fallbackResp ?? resp).arrayBuffer();
       const compiled = await WebAssembly.compile(bytes);
       compiledWasmModule = compiled;
       flushCompiledModulePorts(compiled);

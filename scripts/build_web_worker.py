@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -24,6 +26,27 @@ WASM_OPT_RELEASE_PASSES: tuple[str, ...] = (
     "--disable-gc",
 )
 DEFAULT_BINARYEN_CORES = "4"
+WASM_META_FILENAME = "flm_web_meta.json"
+WASM_RELEASE_OPT_LEVEL = "s"
+WASM_RELEASE_PANIC_STRATEGY = "abort"
+WASM_RELEASE_CODEGEN_UNITS = "4"
+
+
+def write_wasm_metadata(wasm_file: Path, out_dir: Path) -> Path:
+    """Write `flm_web_meta.json` containing the SHA-256 digest and size of `wasm_file`."""
+    digest = hashlib.sha256()
+    total_bytes = 0
+    with wasm_file.open("rb") as fh:
+        while chunk := fh.read(1024 * 1024):
+            digest.update(chunk)
+            total_bytes += len(chunk)
+    meta_path = out_dir / WASM_META_FILENAME
+    payload = {
+        "wasm_sha256": digest.hexdigest(),
+        "wasm_bytes": total_bytes,
+    }
+    meta_path.write_text(json.dumps(payload, sort_keys=True) + "\n", encoding="utf-8")
+    return meta_path
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -140,6 +163,10 @@ def main(argv: list[str] | None = None) -> int:
         # Preserve `.wasm` `target_features` custom section for `wasm-bindgen` (`[profile.release]`
         # sets `strip = "symbols"` for native binaries; `wasm-opt` strips debug/producers below).
         env.setdefault("CARGO_PROFILE_RELEASE_STRIP", "none")
+        # Optimize wasm32 worker binary for download/compile size without affecting native builds.
+        env.setdefault("CARGO_PROFILE_RELEASE_OPT_LEVEL", WASM_RELEASE_OPT_LEVEL)
+        env.setdefault("CARGO_PROFILE_RELEASE_PANIC", WASM_RELEASE_PANIC_STRATEGY)
+        env.setdefault("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", WASM_RELEASE_CODEGEN_UNITS)
 
     if shutil.which("wasm-pack"):
         # Pass `--no-opt` to `wasm-pack` itself because `wasm-pack 0.13.x` invokes cached
@@ -228,10 +255,12 @@ def main(argv: list[str] | None = None) -> int:
         if opt_rc != 0:
             return opt_rc
 
+    meta_file = write_wasm_metadata(expected_wasm, out_dir)
+
     build_web_pkg = repo_root / "app" / "build" / "web" / "pkg"
     if (repo_root / "app" / "build" / "web").is_dir():
         build_web_pkg.mkdir(parents=True, exist_ok=True)
-        for artifact in (expected_wasm, expected_js):
+        for artifact in (expected_wasm, expected_js, meta_file):
             shutil.copy2(artifact, build_web_pkg / artifact.name)
         build_web_root = repo_root / "app" / "build" / "web"
         for worker_src in sorted((repo_root / "app" / "web").glob("flm_worker*.js")):

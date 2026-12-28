@@ -52,11 +52,15 @@ class TestBuildWebWorkerOptimization(unittest.TestCase):
             fake_wasm_opt.chmod(0o755)
 
             recorded_cmds: list[list[str]] = []
+            recorded_envs: list[dict[str, str]] = []
 
             def fake_run(
-                cmd: list[str], **_kwargs: object
+                cmd: list[str], **kwargs: object
             ) -> subprocess.CompletedProcess[bytes]:
                 recorded_cmds.append(list(cmd))
+                raw_env = kwargs.get("env")
+                if isinstance(raw_env, dict):
+                    recorded_envs.append({str(k): str(v) for k, v in raw_env.items()})
                 if cmd[0] == "wasm-pack":
                     (pkg_dir / "flm_web_bg.wasm").write_bytes(SAMPLE_WASM_BYTES)
                     (pkg_dir / "flm_web.js").write_text("export default init;\n", encoding="utf-8")
@@ -80,6 +84,14 @@ class TestBuildWebWorkerOptimization(unittest.TestCase):
             self.assertEqual(Path(recorded_cmds[1][0]), fake_wasm_opt)
             self.assertIn("--all-features", recorded_cmds[1])
             self.assertEqual((pkg_dir / "flm_web_bg.wasm").read_bytes(), OPTIMIZED_WASM_BYTES)
+            self.assertEqual(recorded_envs[0].get("CARGO_PROFILE_RELEASE_OPT_LEVEL"), "s")
+            self.assertEqual(recorded_envs[0].get("CARGO_PROFILE_RELEASE_PANIC"), "abort")
+            self.assertEqual(recorded_envs[0].get("CARGO_PROFILE_RELEASE_CODEGEN_UNITS"), "4")
+            import hashlib
+            import json
+            meta = json.loads((pkg_dir / "flm_web_meta.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["wasm_sha256"], hashlib.sha256(OPTIMIZED_WASM_BYTES).hexdigest())
+            self.assertEqual(meta["wasm_bytes"], len(OPTIMIZED_WASM_BYTES))
 
     def test_dev_flag_skips_wasm_opt_and_passes_dev_to_wasm_pack(self) -> None:
         with tempfile.TemporaryDirectory() as raw_tmp:
