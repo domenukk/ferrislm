@@ -257,7 +257,8 @@ jobs:
         shell: bash
         run: |
           python scripts/run_ci_cargo_tests.py --locked --workspace --exclude flm-ffi --exclude flm-fuzz \
-            --targets lib-bins --test-threads 2
+            --exclude gpu-compute --targets lib-bins --test-threads 2
+          cargo test --locked -p gpu-compute --lib --no-default-features --features wgpu,half,wgsl -- --test-threads=2
       - name: Run hygiene gate on Windows
         run: python scripts/lint_hygiene.py
 
