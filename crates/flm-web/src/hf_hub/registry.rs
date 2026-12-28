@@ -13,7 +13,7 @@ use super::{
     },
 };
 use crate::{
-    download::{DEFAULT_CHUNK_SIZE_BYTES, DownloadProgress, RollingSha256Verifier},
+    download::{DownloadProgress, RollingSha256Verifier},
     error::{Result, WebError},
     manifest::VerifiedManifest,
     opfs_handle::{
@@ -25,7 +25,7 @@ use crate::{
     verified_dir::sanitize_directory_prefix,
 };
 
-/// Substring reported by Web File System API `DOMException` when a target OPFS entry is already absent.
+const VERIFIER_SEED_CHUNK_BYTES: usize = 1024 * 1024;
 const OPFS_NOT_FOUND_ERROR_MARKER: &str = "NotFoundError";
 
 /// Returns `true` when two repository or model identifiers normalize to the same non-empty OPFS
@@ -141,7 +141,13 @@ impl HfHubBrowserClient {
                     .read_all_bytes_ephemeral(&key)
                     .await?;
                 let json_str = String::from_utf8_lossy(&buf);
-                let parsed = VerifiedManifest::from_json_str(&json_str)?;
+                let parsed = match VerifiedManifest::from_json_str(&json_str) {
+                    Ok(m) => m,
+                    Err(err) => {
+                        tracing::warn!(%err, key = %key, "Ignoring unreadable verified manifest");
+                        continue;
+                    }
+                };
                 for (path, record) in parsed.files {
                     if path.starts_with(&repo_prefix)
                         && !is_protected_by_other_prefixes(&path, &protected_other_prefixes)
@@ -291,7 +297,7 @@ impl HfHubBrowserClient {
             let mut verified_files = 0usize;
             let mut total_bytes = 0u64;
             for file_key in &record.opfs_files {
-                if let Some(sz) = query_opfs_file_size(file_key).await?
+                if let Some(sz) = self.opfs_multiplexer().file_size_or_query(file_key).await?
                     && sz > 0
                 {
                     verified_files = verified_files.saturating_add(1);
@@ -920,7 +926,7 @@ pub(crate) fn seed_verifier_from_handle(
     existing_len: u64,
     verifier: &mut RollingSha256Verifier,
 ) -> Result<()> {
-    let mut buf = vec![0u8; DEFAULT_CHUNK_SIZE_BYTES];
+    let mut buf = vec![0u8; VERIFIER_SEED_CHUNK_BYTES];
     let mut offset = 0u64;
     while offset < existing_len {
         let rem = existing_len.saturating_sub(offset);

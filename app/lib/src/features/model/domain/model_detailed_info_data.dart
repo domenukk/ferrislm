@@ -516,6 +516,8 @@ class ModelDetailedInfoData {
               : (verdict != null &&
                       verdict.showsDiagnostic &&
                       verdict.status !=
+                          BrowserModelVerdictStatus.probePending &&
+                      verdict.status !=
                           BrowserModelVerdictStatus.persistenceRefused
                   ? verdict.status.displayTitle
                   : (fitness != null && fitness.badgeLabel.trim().isNotEmpty

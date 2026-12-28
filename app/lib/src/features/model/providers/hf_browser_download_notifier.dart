@@ -10,16 +10,11 @@ export '../../../core/services/webgpu_worker_providers.dart'
 
 /// Lifecycle phase of a browser HuggingFace-to-local-browser-cache model download.
 enum HfBrowserDownloadStatus {
-  idle(wireName: 'idle', displayLabel: 'Ready to Download'),
-  downloading(
-    wireName: 'downloading',
-    displayLabel: 'Streaming to Browser Cache...',
-  ),
+  idle(wireName: 'idle', displayLabel: 'Ready'),
+  downloading(wireName: 'downloading', displayLabel: 'Downloading…'),
   verifiedInOpfs(
-    wireName: 'verified_in_opfs',
-    displayLabel: 'Cached in Browser Storage (Ready for WebGPU)',
-  ),
-  failed(wireName: 'failed', displayLabel: 'Browser Download Failed');
+      wireName: 'verified_in_opfs', displayLabel: 'Ready in browser'),
+  failed(wireName: 'failed', displayLabel: 'Download failed');
 
   const HfBrowserDownloadStatus({
     required this.wireName,
@@ -201,8 +196,7 @@ const List<HfHubModelEntry> defaultHubExplorerCatalog = <HfHubModelEntry>[
     diskBytes: 2830000000,
     contextLengthLabel: '128K ctx',
     license: 'Apache-2.0',
-    summary:
-        'Vision-language instruct model for image and multi-frame video understanding, document OCR, reasoning, and tool calling.',
+    summary: '4B vision-language model for images, video, and tool calling.',
     likes: 920,
     downloads: 190000,
     trendingScore: 92.0,
@@ -222,8 +216,7 @@ const List<HfHubModelEntry> defaultHubExplorerCatalog = <HfHubModelEntry>[
     diskBytes: 3034300695,
     contextLengthLabel: '128K ctx',
     license: 'Apache-2.0',
-    summary:
-        'Fast everyday 4B instruct model with reasoning and tool calling, sized comfortably for in-browser WebGPU.',
+    summary: '4B instruct model with reasoning and tool calling.',
     likes: 1180,
     downloads: 310000,
     trendingScore: 91.0,
@@ -245,8 +238,7 @@ const List<HfHubModelEntry> defaultHubExplorerCatalog = <HfHubModelEntry>[
     diskBytes: 4650000000,
     contextLengthLabel: '32K ctx',
     license: 'Apache-2.0',
-    summary:
-        'End-to-end multimodal model accepting text, images, audio, and video inputs with streaming text and speech generation.',
+    summary: '7B multimodal model for text, images, audio, and video.',
     likes: 1150,
     downloads: 230000,
     trendingScore: 89.0,
@@ -267,8 +259,7 @@ const List<HfHubModelEntry> defaultHubExplorerCatalog = <HfHubModelEntry>[
     diskBytes: 19510000000,
     contextLengthLabel: '256K ctx',
     license: 'Apache-2.0',
-    summary:
-        'Sparse mixture-of-experts model with 35B total and 3B active parameters per token across hybrid linear-attention and GQA layers.',
+    summary: '35B sparse MoE model (3B active per token).',
     likes: 1120,
     downloads: 290000,
     trendingScore: 82.0,
@@ -288,8 +279,7 @@ const List<HfHubModelEntry> defaultHubExplorerCatalog = <HfHubModelEntry>[
     diskBytes: 4180000000,
     contextLengthLabel: '128K ctx',
     license: 'Apache-2.0',
-    summary:
-        'Instruction-tuned multimodal Gemma 4 model with per-layer input embeddings, vision and Conformer audio encoders, and 140+ languages.',
+    summary: 'Multimodal Gemma 4 model with vision, audio, and 140+ languages.',
     likes: 740,
     downloads: 280000,
     trendingScore: 76.0,
@@ -309,8 +299,7 @@ const List<HfHubModelEntry> defaultHubExplorerCatalog = <HfHubModelEntry>[
     diskBytes: 1620000000,
     contextLengthLabel: '128 mel · 99 langs',
     license: 'MIT',
-    summary:
-        'Pruned Whisper Large-v3 automatic speech recognition and translation model trained on 5M hours of multilingual audio.',
+    summary: 'Speech recognition and translation model for 99 languages.',
     likes: 1420,
     downloads: 910000,
     trendingScore: 65.0,
@@ -549,9 +538,10 @@ class HfBrowserDownloadState {
       (allowBestEffortStorage &&
           verdict.status == BrowserModelVerdictStatus.persistenceRefused);
 
-  /// Whether a browser WebGPU/storage capability verdict banner should be shown.
+  /// Whether an actionable browser WebGPU/storage diagnostic banner should be shown.
   bool get shouldShowVerdictBanner =>
       verdict.showsDiagnostic &&
+      verdict.status != BrowserModelVerdictStatus.probePending &&
       !(allowBestEffortStorage &&
           verdict.status == BrowserModelVerdictStatus.persistenceRefused);
 

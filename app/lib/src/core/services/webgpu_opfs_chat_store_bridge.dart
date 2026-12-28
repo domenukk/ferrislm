@@ -44,7 +44,7 @@ abstract final class OpfsChatStoreWire {
 /// (`opfs://chat/conversations_state.json`) so browser conversations and multi-megabyte
 /// trajectories never hit the 5 MiB `window.localStorage` quota (`L181.C`).
 final class WebGpuOpfsChatStoreBridge {
-  static const Duration initialHydrationTimeout = Duration(seconds: 3);
+  static const Duration initialHydrationTimeout = Duration(seconds: 15);
   static const String _defaultBranch = 'main';
   static const String _defaultPreset = 'assistant';
 

@@ -222,6 +222,14 @@ class TestPackWebExternalOutDir(unittest.TestCase):
             30_000,
             "WORKER_MODULE_SHARE_WAIT_MS must exceed cold-CDN WASM download time to avoid duplicate fetches",
         )
+        dismiss_match = re.search(r"var\s+LOADER_FALLBACK_DISMISS_MS\s*=\s*(\d+)\s*;", index_html)
+        self.assertIsNotNone(dismiss_match, "LOADER_FALLBACK_DISMISS_MS missing from app/web/index.html")
+        assert dismiss_match is not None
+        self.assertGreaterEqual(
+            int(dismiss_match.group(1)),
+            15_000,
+            "LOADER_FALLBACK_DISMISS_MS must keep the boot loader visible while main.dart.js loads on cold CDN",
+        )
         self.assertIn("notifyWorkerModuleFailed", index_html)
         self.assertIn("payload && payload.error", index_html)
         self.assertIn("workerFailed", index_html)

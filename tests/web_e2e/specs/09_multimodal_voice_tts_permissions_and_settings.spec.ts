@@ -369,7 +369,7 @@ test.describe("In-Depth Browser E2E: JIT Permissions, Multimodal Camera/Video/Au
 
     // 4. Verify live Settings Search bar filters across all 6 categories
     const searchInput = page.getByRole("textbox", {
-      name: /Search settings, tools, models, or privacy/i,
+      name: /Search settings/i,
     });
     if (await searchInput.isVisible()) {
       await searchInput.click();

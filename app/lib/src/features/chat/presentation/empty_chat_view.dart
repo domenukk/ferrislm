@@ -147,9 +147,16 @@ class EmptyChatView extends ConsumerStatefulWidget {
     return formatted.join(' ');
   }
 
-  /// Friendly welcome greeting shown when no model is installed or connected yet.
+  /// Short welcome prompt shown when no model is installed or connected yet.
   static const String welcomeSetupSubtitle =
-      'Welcome! Download a local model or browse Hugging Face to start chatting.';
+      'Download a model to start chatting.';
+
+  /// Quiet status text shown on Web while the worker reads cached OPFS models.
+  static const String checkingSavedModelsLabel = 'Checking saved models…';
+
+  /// Key for the quiet Web startup cache-check indicator.
+  static const String checkingSavedModelsKey =
+      'empty_chat_checking_saved_models';
 
   /// Direct link label opening the Hugging Face Hub Explorer tab.
   static const String browseHuggingFaceLabel = 'Browse Hugging Face';
@@ -239,6 +246,15 @@ class _EmptyChatViewState extends ConsumerState<EmptyChatView> {
     final ModelFitnessEvaluator fitnessEvaluator =
         ref.watch(modelFitnessEvaluatorProvider);
 
+    final bool isCheckingSavedWebModels = !hasReadyModel &&
+        kIsWeb &&
+        modelState.catalogueState == ModelCatalogueLoadState.loading &&
+        modelState.models.isEmpty &&
+        !(hfDownloadState?.isDownloading ?? false) &&
+        !(hfDownloadState?.isVerifiedInOpfs ?? false) &&
+        !((hfDownloadState?.shouldShowVerdictBanner ?? false) &&
+            !(hfDownloadState?.isEffectivelyRunnable ?? true));
+
     _listenForModelDownloadCompletion();
 
     return Center(
@@ -269,24 +285,49 @@ class _EmptyChatViewState extends ConsumerState<EmptyChatView> {
                 ),
               ),
               if (!hasReadyModel) ...<Widget>[
-                const SizedBox(height: LayoutConstants.spacingSmall),
-                Text(
-                  EmptyChatView.welcomeSetupSubtitle,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    height: 1.35,
+                if (isCheckingSavedWebModels) ...<Widget>[
+                  const SizedBox(height: LayoutConstants.spacingMedium),
+                  Row(
+                    key: const Key(EmptyChatView.checkingSavedModelsKey),
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      SizedBox(
+                        width: 14.0,
+                        height: 14.0,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.0,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(width: LayoutConstants.spacingSmall),
+                      Text(
+                        EmptyChatView.checkingSavedModelsLabel,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: LayoutConstants.spacingLarge),
-                _buildSetupAction(
-                  context,
-                  theme,
-                  modelState,
-                  hfDownloadState,
-                  probe,
-                  fitnessEvaluator,
-                ),
+                ] else ...<Widget>[
+                  const SizedBox(height: LayoutConstants.spacingSmall),
+                  Text(
+                    EmptyChatView.welcomeSetupSubtitle,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      height: 1.35,
+                    ),
+                  ),
+                  const SizedBox(height: LayoutConstants.spacingLarge),
+                  _buildSetupAction(
+                    context,
+                    theme,
+                    modelState,
+                    hfDownloadState,
+                    probe,
+                    fitnessEvaluator,
+                  ),
+                ],
               ],
             ],
           ),

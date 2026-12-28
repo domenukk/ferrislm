@@ -615,5 +615,32 @@ final modelManagerProvider =
       }
     },
   );
+  if (backend is WebGpuWorkerBackendService) {
+    ref.listen<BrowserModelVerdictStatus>(
+      hfBrowserDownloadProvider.select(
+        (HfBrowserDownloadState s) => s.verdict.status,
+      ),
+      (BrowserModelVerdictStatus? _, BrowserModelVerdictStatus next) {
+        if (notifier.mounted &&
+            notifier._currentState.catalogueState ==
+                ModelCatalogueLoadState.failed &&
+            next != BrowserModelVerdictStatus.probePending &&
+            next != BrowserModelVerdictStatus.workerUnavailable) {
+          unawaited(notifier.refreshCatalogue());
+        }
+      },
+    );
+    ref.listen<HfBrowserDownloadStatus>(
+      hfBrowserDownloadProvider.select((HfBrowserDownloadState s) => s.status),
+      (HfBrowserDownloadStatus? _, HfBrowserDownloadStatus next) {
+        if (notifier.mounted &&
+            next == HfBrowserDownloadStatus.verifiedInOpfs &&
+            notifier._currentState.catalogueState ==
+                ModelCatalogueLoadState.failed) {
+          unawaited(notifier.refreshCatalogue());
+        }
+      },
+    );
+  }
   return notifier;
 });

@@ -792,8 +792,20 @@ impl HfHubBrowserClient {
         } else {
             None
         };
+        let expected_total = if let Some(sz) = ctx.expected_size {
+            sz
+        } else {
+            tracing::trace!("expected_size not known ahead of stream");
+            0
+        };
         let mut rolling_verifier = RollingSha256Verifier::new(ROLLING_SHA256_CHUNK_BYTES);
         if start_offset > 0 {
+            on_progress(DownloadProgress::Downloading {
+                done_bytes: start_offset,
+                total_bytes: expected_total.max(start_offset),
+                bytes_per_s: 0.0,
+                eta_secs: None,
+            });
             seed_verifier_from_handle(ctx.handle, start_offset, &mut rolling_verifier)?;
             persist_part_meta_checkpoint_with_etag(ctx, start_offset, active_etag.as_deref()).await;
         }
@@ -801,12 +813,6 @@ impl HfHubBrowserClient {
         let mut current_offset = start_offset;
         let mut attempt = 0usize;
         let timer = DownloadTimer::new(start_offset);
-        let expected_total = if let Some(sz) = ctx.expected_size {
-            sz
-        } else {
-            tracing::trace!("expected_size not known ahead of stream");
-            0
-        };
 
         loop {
             check_or_wait_download_controls(ctx.controls, &ctx.spec.repo_id, current_offset)

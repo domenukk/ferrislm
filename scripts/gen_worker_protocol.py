@@ -980,42 +980,42 @@ enum WorkerChatRole {{
 enum BrowserModelVerdictStatus {{
   runnable(
     wireName: 'runnable',
-    displayTitle: 'Runnable on WebGPU Adapter',
+    displayTitle: 'WebGPU ready',
     blocksDownload: false,
   ),
   probePending(
     wireName: 'probe_pending',
-    displayTitle: 'Capability Probe Pending',
+    displayTitle: 'Checking WebGPU',
     blocksDownload: false,
   ),
   needsMoreStorage(
     wireName: 'needs_more_storage',
-    displayTitle: 'Insufficient Browser OPFS Storage Quota',
+    displayTitle: 'Not enough browser storage',
     blocksDownload: true,
   ),
   insufficientAdapterLimits(
     wireName: 'insufficient_adapter_limits',
-    displayTitle: 'WebGPU Adapter Limits Insufficient',
+    displayTitle: 'GPU limits too low',
     blocksDownload: true,
   ),
   persistenceRefused(
     wireName: 'persistence_refused',
-    displayTitle: 'Persistent Storage Refused',
+    displayTitle: 'Temporary browser storage',
     blocksDownload: true,
   ),
   noWebGpuAdapter(
     wireName: 'no_webgpu_adapter',
-    displayTitle: 'No WebGPU Adapter Available',
+    displayTitle: 'WebGPU unavailable',
     blocksDownload: true,
   ),
   unsupportedBrowser(
     wireName: 'unsupported_browser',
-    displayTitle: 'Unsupported Browser Environment',
+    displayTitle: 'Unsupported browser',
     blocksDownload: true,
   ),
   workerUnavailable(
     wireName: 'worker_unavailable',
-    displayTitle: 'WebGPU Worker Unavailable',
+    displayTitle: 'Engine unavailable',
     blocksDownload: true,
   );
   const BrowserModelVerdictStatus({{required this.wireName, required this.displayTitle, required this.blocksDownload,}});
@@ -1028,14 +1028,14 @@ enum BrowserModelVerdictStatus {{
 @immutable class BrowserModelVerdict {{
   /// Reason shown while the worker has not yet answered a capability probe.
   static const String probePendingReason =
-      'The WebGPU worker has not reported a capability probe yet; storage and adapter limits are enforced by the worker during download.';
+      'Checking WebGPU and browser storage.';
   final BrowserModelVerdictStatus status;
   final String reason;
   final int? requiredBytes;
   final int? availableBytes;
   const BrowserModelVerdict({{required this.status, required this.reason, this.requiredBytes, this.availableBytes,}});
   const BrowserModelVerdict.runnable({{
-    this.reason = 'WebGPU adapter and OPFS storage preconditions reported as satisfied.',
+    this.reason = 'WebGPU and browser storage are ready.',
   }})  : status = BrowserModelVerdictStatus.runnable,
         requiredBytes = null,
         availableBytes = null;
@@ -1053,7 +1053,7 @@ enum BrowserModelVerdictStatus {{
         requiredBytes: requiredBytes,
         availableBytes: availableBytes,
         reason:
-            'Worker reports the model requires $requiredBytes bytes of OPFS storage, but only $availableBytes bytes are available.',
+            'Needs $requiredBytes bytes of browser storage, but only $availableBytes bytes are available.',
       );
   const BrowserModelVerdict.insufficientAdapterLimits({{required this.reason}})
       : status = BrowserModelVerdictStatus.insufficientAdapterLimits,
@@ -1061,19 +1061,18 @@ enum BrowserModelVerdictStatus {{
         availableBytes = null;
   const BrowserModelVerdict.persistenceRefused({{
     this.reason =
-        'The browser or user refused persistent storage; cached model weights could be evicted.',
+        'The browser may clear cached models when disk space is low.',
   }})  : status = BrowserModelVerdictStatus.persistenceRefused,
         requiredBytes = null,
         availableBytes = null;
   const BrowserModelVerdict.noWebGpuAdapter({{
-    this.reason =
-        'No WebGPU adapter (navigator.gpu) was detected in this browser.',
+    this.reason = 'No WebGPU adapter found in this browser.',
   }})  : status = BrowserModelVerdictStatus.noWebGpuAdapter,
         requiredBytes = null,
         availableBytes = null;
   const BrowserModelVerdict.unsupportedBrowser({{
     this.reason =
-        'Browser lacks OPFS FileSystemSyncAccessHandle or Dedicated Web Worker support.',
+        'Requires a browser with local storage and Web Worker support.',
   }})  : status = BrowserModelVerdictStatus.unsupportedBrowser,
         requiredBytes = null,
         availableBytes = null;

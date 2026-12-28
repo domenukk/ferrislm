@@ -8,6 +8,7 @@
     <meta name="description" content="ferrisLM - Local AI assistant" />
 
     <!-- iOS meta tags & icons -->
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="ferrisLM" />
@@ -118,7 +119,7 @@
       (function () {
         var EVENT_FIRST_FRAME = "flutter-first-frame";
         var LOADER_FADE_MS = 180;
-        var LOADER_FALLBACK_DISMISS_MS = 3500;
+        var LOADER_FALLBACK_DISMISS_MS = 30000;
         var WORKER_SCRIPT_MARKER = "flm_worker.js";
         var MODULE_PORT_HANDSHAKE_KIND = "__flm_bind_wasm_module_port";
         var MODULE_PORT_READY_KIND = "__flm_wasm_module_ready";

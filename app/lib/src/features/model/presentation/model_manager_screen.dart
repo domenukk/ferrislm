@@ -365,10 +365,7 @@ class _ModelManagerScreenState extends ConsumerState<ModelManagerScreen> {
         UiSearchBar(
           searchFieldKey: const Key('model_manager_search_field'),
           clearButtonKey: const Key('model_manager_search_clear_button'),
-          hintText:
-              MediaQuery.sizeOf(context).width < LayoutConstants.phoneBreakpoint
-                  ? 'Search models by name, family, or quant...'
-                  : StringConstants.searchModelsPlaceholder,
+          hintText: StringConstants.searchModelsPlaceholder,
           query: _searchQuery,
           onQueryChanged: (q) {
             setState(() => _searchQuery = q);
@@ -887,9 +884,9 @@ class _MyModelsEmptyStateCard extends StatelessWidget {
 
   static const Key cardKey = Key('model_manager_empty_installed_card');
   static const Key browseCtaKey = Key('model_manager_empty_browse_hf_button');
-  static const String _title = 'No models downloaded yet';
+  static const String _title = 'No models yet';
   static const String _subtitle =
-      'Browse Hugging Face to download a local model, or connect a cloud endpoint from the + menu.';
+      'Download a model from Hugging Face or add a remote endpoint.';
   static const String _browseCtaLabel = 'Browse Hugging Face';
   static const double _iconSize = 28.0;
 

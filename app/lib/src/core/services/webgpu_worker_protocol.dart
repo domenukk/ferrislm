@@ -58,7 +58,8 @@ abstract final class WebGpuWorkerProtocol {
       'No model selected: choose or download a model before starting a turn.';
 
   /// Maximum time to wait for the worker's `cached_models_list` reply before failing `listModels`.
-  static const Duration cachedModelsListTimeout = Duration(seconds: 10);
+  /// Matches the 60 s cold-CDN WASM fetch and compile budget used in `app/web/index.html`.
+  static const Duration cachedModelsListTimeout = Duration(seconds: 60);
 
   /// Minimum valid byte size (`1 MiB`) for any non-test production Hub LLM checkpoint in OPFS.
   static const int minValidProductionModelBytes = 1024 * 1024;
@@ -888,6 +889,8 @@ class WebGpuGlobalEventDispatcher {
   final HfBrowserDownloadNotifier downloadNotifier;
   final void Function() onEngineInitFailed;
   final void Function(String? modelName)? onEngineInitialized;
+  final void Function(WorkerResponseCachedModelsList response)?
+      onCachedModelsList;
   final bool Function(int requestId)? isCancelledDownloadRequest;
 
   const WebGpuGlobalEventDispatcher({
@@ -895,6 +898,7 @@ class WebGpuGlobalEventDispatcher {
     required this.downloadNotifier,
     required this.onEngineInitFailed,
     this.onEngineInitialized,
+    this.onCachedModelsList,
     this.isCancelledDownloadRequest,
   });
 
@@ -984,6 +988,7 @@ class WebGpuGlobalEventDispatcher {
             }
           }
         case WorkerResponseCachedModelsList():
+          onCachedModelsList?.call(parsed);
         case WorkerResponseModelDeleted():
         case WorkerResponseMarkdownDocument():
         case WorkerResponseHighlightedCode():

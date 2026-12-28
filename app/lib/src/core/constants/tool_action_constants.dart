@@ -232,8 +232,7 @@ abstract final class ToolActionConstants {
   static const String capabilityCheckProbingKey = 'capability_check_probing';
   static const String capabilityCheckErrorKey = 'capability_check_error';
   static const String capabilityCheckRetryKey = 'capability_check_retry';
-  static const String probingComputeCapabilities =
-      'Checking device compute capabilities…';
+  static const String probingComputeCapabilities = 'Checking device…';
   static const String capabilityProbeFailedPrefix = 'Capability probe failed: ';
   static const String retryAction = 'Retry';
   static const String diskBudgetCardKey = 'disk_budget_card';

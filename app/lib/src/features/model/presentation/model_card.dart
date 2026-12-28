@@ -230,6 +230,7 @@ class ModelCard extends ConsumerWidget {
               ],
               if (!model.isReady &&
                   verdict.showsDiagnostic &&
+                  verdict.status != BrowserModelVerdictStatus.probePending &&
                   !(allowBestEffortStorage &&
                       verdict.status ==
                           BrowserModelVerdictStatus

@@ -695,7 +695,10 @@ void main() {
               'Browsers disable WebGPU and local model storage'),
           findsOneWidget,
         );
-        expect(find.text('No WebGPU Adapter Available'), findsNothing);
+        expect(
+          find.text(BrowserModelVerdictStatus.noWebGpuAdapter.displayTitle),
+          findsNothing,
+        );
 
         for (final String secureUrl in <String>[
           'https://devbox.example.com:8443/',
@@ -711,7 +714,10 @@ void main() {
               ),
             ),
           );
-          expect(find.text('No WebGPU Adapter Available'), findsOneWidget);
+          expect(
+            find.text(BrowserModelVerdictStatus.noWebGpuAdapter.displayTitle),
+            findsOneWidget,
+          );
           expect(find.text('HTTPS Required for WebGPU'), findsNothing);
         }
       },
@@ -836,6 +842,115 @@ void main() {
         );
         expect(readyItem.isReady, isTrue);
         expect(service.downloadNotifier.currentState.isVerifiedInOpfs, isTrue);
+      },
+    );
+
+    test(
+      'Cold-start timeouts cover slow WASM load, probePending hides banner, late cached list recovers, and downloadModel reuses ready Web model',
+      () async {
+        expect(
+          WebGpuWorkerProtocol.cachedModelsListTimeout,
+          greaterThanOrEqualTo(const Duration(seconds: 60)),
+        );
+        expect(
+          WebGpuWorkerBackendService.defaultProbeTimeout,
+          greaterThanOrEqualTo(const Duration(seconds: 60)),
+        );
+
+        const HfBrowserDownloadState pendingState = HfBrowserDownloadState.idle(
+          verdict: BrowserModelVerdict.probePending(),
+        );
+        expect(pendingState.shouldShowVerdictBanner, isFalse);
+
+        const HfBrowserDownloadState missingGpuState =
+            HfBrowserDownloadState.idle(
+          verdict: BrowserModelVerdict.noWebGpuAdapter(),
+        );
+        expect(missingGpuState.shouldShowVerdictBanner, isTrue);
+
+        // Late cached_models_list arriving after an initial failure hydrates downloadNotifier.
+        final KnownHubAlias target = KnownHubAliases.all.first;
+        bool failNextList = true;
+        final List<int> downloadRequests = <int>[];
+        final InMemoryWorkerRpcTransport transport = InMemoryWorkerRpcTransport(
+          onRequest: (Map<String, dynamic> req, emit) {
+            final String? type = req[kWorkerProtocolTypeKey] as String?;
+            final int reqId = (req['request_id'] as num?)?.toInt() ?? 0;
+            if (type == WorkerRequestWireType.listCachedOpfsModels.wireName) {
+              if (failNextList) {
+                emit(
+                  WorkerResponseMessage.error(
+                    requestId: reqId,
+                    error: 'simulated timeout',
+                  ).toJson(),
+                );
+              } else {
+                emit(
+                  WorkerResponseMessage.cachedModelsList(
+                    requestId: reqId,
+                    models: <WorkerOpfsCachedModelEntry>[
+                      WorkerOpfsCachedModelEntry(
+                        repoId: target.repo,
+                        totalBytes: target.weightBytes,
+                        verifiedFiles: 6,
+                      ),
+                    ],
+                  ).toJson(),
+                );
+              }
+            } else if (type == WorkerRequestWireType.downloadHfModel.wireName) {
+              downloadRequests.add(reqId);
+            }
+          },
+        );
+        final WebGpuWorkerBackendService service = WebGpuWorkerBackendService(
+          transport: transport,
+          probeTimeout: const Duration(milliseconds: 20),
+        );
+        addTearDown(service.dispose);
+
+        final ProviderContainer container = ProviderContainer(
+          overrides: <Override>[
+            webGpuWorkerBackendServiceProvider.overrideWithValue(service),
+            backendServiceProvider.overrideWithValue(service),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final ModelManagerNotifier notifier =
+            container.read(modelManagerProvider.notifier);
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(
+          container.read(modelManagerProvider).catalogueState,
+          equals(ModelCatalogueLoadState.failed),
+        );
+
+        // Simulate late cached_models_list arriving after timeout; notifier must hydrate and retry.
+        failNextList = false;
+        transport.emitResponse(
+          WorkerResponseMessage.cachedModelsList(
+            requestId: 999,
+            models: <WorkerOpfsCachedModelEntry>[
+              WorkerOpfsCachedModelEntry(
+                repoId: target.repo,
+                totalBytes: target.weightBytes,
+                verifiedFiles: 6,
+              ),
+            ],
+          ).toJson(),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        expect(service.downloadNotifier.currentState.isVerifiedInOpfs, isTrue);
+        expect(
+          container.read(modelManagerProvider).catalogueState,
+          equals(ModelCatalogueLoadState.loaded),
+        );
+        expect(container.read(modelManagerProvider).hasReadyModel, isTrue);
+
+        // Calling downloadModel on the already-ready Web model must not issue a redundant download RPC.
+        notifier.downloadModel(target.alias);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(downloadRequests, isEmpty);
       },
     );
   });

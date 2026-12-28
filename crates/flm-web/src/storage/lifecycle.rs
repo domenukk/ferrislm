@@ -5,7 +5,7 @@ use std::sync::{Arc, OnceLock};
 use super::{OpfsHandleMultiplexer, OpfsIoPriority, WORKER_RC_HANDLES, format_scoped_model_prefix};
 use crate::{
     error::{Result, WebError},
-    opfs_handle::{OpfsSyncHandle, open_opfs_file},
+    opfs_handle::{OpfsSyncHandle, open_opfs_file, query_opfs_file_size},
 };
 
 static SHARED_WORKER_MULTIPLEXER: OnceLock<Arc<OpfsHandleMultiplexer>> = OnceLock::new();
@@ -56,6 +56,45 @@ impl OpfsHandleMultiplexer {
         }
         let opened = open_opfs_file(file_name, create).await?;
         Ok(self.register_sync_handle_returning_arc(file_name, opened))
+    }
+
+    /// Return the byte size of an already-cached open handle without calling `fileHandle.getFile()`.
+    #[must_use]
+    pub fn cached_handle_size(&self, file_name: &str) -> Option<u64> {
+        let handle = match self.lookup_and_touch_cached(file_name) {
+            Ok(Some(h)) => h,
+            Ok(None) => return None,
+            Err(err) => {
+                tracing::debug!(file = %file_name, error = %err, "Failed looking up cached OPFS handle size");
+                return None;
+            }
+        };
+        match handle.get_size() {
+            Ok(size) => Some(size),
+            Err(err) => {
+                tracing::debug!(file = %file_name, error = %err, "Failed querying cached OPFS handle size");
+                None
+            }
+        }
+    }
+
+    /// Return `file_name`'s byte size from a cached sync handle when open, avoiding Chromium's
+    /// `NoModificationAllowedError` on `fileHandle.getFile()`, otherwise querying OPFS metadata.
+    ///
+    /// # Errors
+    /// Returns [`WebError::Opfs`] if querying OPFS metadata fails.
+    #[cfg_attr(
+        target_arch = "wasm32",
+        expect(
+            clippy::future_not_send,
+            reason = "JsFuture is not Send on wasm32 single-threaded runtime"
+        )
+    )]
+    pub(crate) async fn file_size_or_query(&self, file_name: &str) -> Result<Option<u64>> {
+        if let Some(size) = self.cached_handle_size(file_name) {
+            return Ok(Some(size));
+        }
+        query_opfs_file_size(file_name).await
     }
 
     /// Read the complete contents of a metadata or manifest file through this multiplexer and release

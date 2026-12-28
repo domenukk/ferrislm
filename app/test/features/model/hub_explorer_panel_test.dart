@@ -544,7 +544,7 @@ void main() {
       );
       expect(
         wideSearch.decoration?.hintText,
-        'Search Hugging Face Hub (edge0-35b, qwen, gemma, inkling) or owner/repo...',
+        'Search Hugging Face or owner/repo...',
       );
 
       // Switch to Vision -> only vision-moe-8b remains.

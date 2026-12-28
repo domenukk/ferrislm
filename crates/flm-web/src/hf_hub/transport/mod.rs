@@ -13,6 +13,8 @@ use flm_get::{
 };
 pub use flm_get::{compute_retry_after_delay_ms, parse_rfc9110_http_date_epoch_ms};
 pub(crate) use range_io::OPFS_PART_CHECKPOINT_INTERVAL_BYTES;
+#[cfg(test)]
+pub(crate) use range_io::is_strong_etag;
 #[cfg(target_arch = "wasm32")]
 pub(crate) use range_io::stream_step_wasm;
 #[cfg(not(target_arch = "wasm32"))]

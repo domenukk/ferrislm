@@ -176,11 +176,6 @@ class CapabilityCheckBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(LayoutConstants.radiusMedium),
-        border: Border.all(
-          color: fgColor.withValues(
-            alpha: ThemeConstants.capabilityBorderAlpha,
-          ),
-        ),
       ),
       child: Row(
         children: <Widget>[

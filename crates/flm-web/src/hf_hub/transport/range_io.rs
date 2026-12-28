@@ -15,6 +15,17 @@ use super::{
 use super::{extract_retry_after_from_http_headers, format_range_header};
 use crate::error::{Result, WebError};
 
+/// Weak `ETag` prefix disallowed by RFC 9110 §13.1.5 in `If-Range` validators.
+const WEAK_ETAG_PREFIX: &str = "W/";
+
+/// Returns `true` when `raw` is a non-empty strong `ETag` suitable for HTTP `If-Range`.
+pub(crate) fn is_strong_etag(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    !trimmed.is_empty()
+        && !trimmed
+            .get(..WEAK_ETAG_PREFIX.len())
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(WEAK_ETAG_PREFIX))
+}
 /// Interval in bytes (`4 MiB`) between durable OPFS `.part` flushes and `.part.meta` sidecar updates during streaming.
 pub(crate) const OPFS_PART_CHECKPOINT_INTERVAL_BYTES: u64 = 4 * 1024 * 1024;
 
@@ -229,7 +240,7 @@ pub(crate) fn fetch_http_bytes_native_with_config(
         && let Some(etag) = req_spec
             .cached_etag
             .map(str::trim)
-            .filter(|e| !e.is_empty())
+            .filter(|e| is_strong_etag(e))
     {
         req.push_str("If-Range: ");
         req.push_str(etag);
@@ -352,7 +363,7 @@ pub(crate) async fn open_wasm_range_reader(
             .map_err(|err| WebError::Download(format!("Failed to set Range header: {err:?}")))?;
     }
     let sent_if_range = if start_offset > 0
-        && let Some(etag_val) = cached_etag.map(str::trim).filter(|s| !s.is_empty())
+        && let Some(etag_val) = cached_etag.map(str::trim).filter(|s| is_strong_etag(s))
     {
         headers
             .set(HEADER_IF_RANGE, etag_val)

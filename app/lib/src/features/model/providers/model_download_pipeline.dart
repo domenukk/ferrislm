@@ -567,6 +567,15 @@ extension _ModelDownloadPipelineExt on ModelManagerNotifier {
     if (alreadyDownloading) {
       return;
     }
+    if (_backend is WebGpuWorkerBackendService) {
+      final ModelItem? existingReady = _currentState.models
+          .where((ModelItem m) => _matchesModelId(m, trimmedId) && m.isReady)
+          .firstOrNull;
+      if (existingReady != null) {
+        _selectActiveModelImpl(existingReady.id);
+        return;
+      }
+    }
     final bool isLocalWeightsDownload = !trimmedId.startsWith('cloud:') &&
         !trimmedId.startsWith('os/') &&
         !trimmedId.startsWith('os:') &&

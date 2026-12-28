@@ -106,8 +106,7 @@ enum HubTaskModalityFilter {
 /// Top search field and category/sort filter chips for [HubExplorerPanel] (`L98.D.1`).
 class HubExplorerFilterBar extends StatelessWidget {
   static const String _kCompactSearchHint = 'Search models or owner/repo...';
-  static const String _kWideSearchHint =
-      'Search Hugging Face Hub (edge0-35b, qwen, gemma, inkling) or owner/repo...';
+  static const String _kWideSearchHint = 'Search Hugging Face or owner/repo...';
 
   const HubExplorerFilterBar({
     required this.searchController,

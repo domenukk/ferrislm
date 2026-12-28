@@ -19,8 +19,8 @@ import 'webgpu_worker_store_codec.dart';
 /// active/completed worker subagent snapshots (`list_agents`), and ephemeral `/btw` side questions.
 abstract final class WebGpuWorkerHubClient {
   static const String rpcSearchHubModels = 'search_hub_models';
-  static const Duration hubSearchTimeout = Duration(seconds: 20);
-  static const Duration subagentQueryTimeout = Duration(seconds: 4);
+  static const Duration hubSearchTimeout = Duration(seconds: 60);
+  static const Duration subagentQueryTimeout = Duration(seconds: 15);
 
   static const String _keyModels = 'models';
   static const String _keyError = 'error';

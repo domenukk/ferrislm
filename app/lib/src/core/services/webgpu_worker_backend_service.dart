@@ -8,6 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import '../../features/composer/models/line_review_comment.dart';
 import '../../features/mcp/mcp_models.dart';
 import '../../features/model/providers/hf_browser_download_notifier.dart';
+import '../../features/model/providers/opfs_quota_probe.dart';
 import '../../features/settings/data/browser_config_storage.dart';
 import '../../features/settings/data/sampling_defaults_config_dto.dart';
 import '../../rust/api/dto.dart' hide SlashCommandOutcome;
@@ -273,6 +274,17 @@ class WebGpuWorkerBackendService
         onEngineInitFailed: () {
           _initializedModelId = null;
           _initializedMaxContextLength = null;
+        },
+        onCachedModelsList: (WorkerResponseCachedModelsList response) {
+          if (this.downloadNotifier.currentState.isIdle &&
+              response.models.isNotEmpty) {
+            WebGpuWorkerProtocol.parseCachedModelsResponse(
+              response: response,
+              requestId: response.requestId,
+              onSelectDefaultModel: (String id) => _selectedModelId ??= id,
+              downloadNotifier: this.downloadNotifier,
+            );
+          }
         });
     _responseSubscription =
         this.transport.responses.listen(_handleGlobalWorkerEvent);
@@ -362,6 +374,9 @@ class WebGpuWorkerBackendService
       _activeDownloadControllers.remove(normalizedRepo);
     }
 
+    if (kIsWeb) {
+      unawaited(requestOpfsPersistentStorage());
+    }
     _requestCounter++;
     final int downloadReqId = _requestCounter;
     _activeDownloadRequestIds[normalizedRepo] = downloadReqId;

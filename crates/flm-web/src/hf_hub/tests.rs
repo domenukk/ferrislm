@@ -798,3 +798,98 @@ async fn test_cancel_and_delete_incomplete_download_removes_opfs_part_and_meta_f
 
     Ok(())
 }
+
+#[test]
+fn test_is_strong_etag_rejects_weak_and_empty_validators() {
+    assert!(transport::is_strong_etag("\"abc123\""));
+    assert!(!transport::is_strong_etag("W/\"abc123\""));
+    assert!(!transport::is_strong_etag("w/\"abc123\""));
+    assert!(!transport::is_strong_etag(""));
+    assert!(!transport::is_strong_etag("   "));
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[tokio::test]
+async fn test_list_cached_models_uses_open_multiplexer_handle_and_ignores_corrupt_global_manifest()
+-> Result<()> {
+    use std::sync::Arc;
+
+    use crate::{
+        manifest::{ModelArtefact, VerifiedManifest, VerifiedManifestExt},
+        opfs_handle::OpfsSyncHandle,
+        storage::OpfsHandleMultiplexer,
+    };
+
+    let _lock = lock_mock_test();
+    clear_mock_files();
+
+    let mux = Arc::new(OpfsHandleMultiplexer::new());
+    let client = HfHubBrowserClient::with_multiplexer(Arc::clone(&mux));
+    let spec = HfRepoSpec::new("mlx-community/Qwen3.5-4B-MLX-4bit");
+    let shard_key = spec.opfs_file_key("model.safetensors");
+    let shard_bytes = vec![0x7Au8; 4096];
+    let shard_sha = compute_sha256_hex(&shard_bytes);
+
+    // Register an open sync handle directly in the multiplexer without putting the file into the
+    // mock filesystem map, proving `list_cached_models` reads the open handle size instead of
+    // calling `fileHandle.getFile()` (which throws NoModificationAllowedError in Chromium).
+    mux.register_sync_handle(&shard_key, OpfsSyncHandle::new_mock(shard_bytes));
+    client
+        .record_cached_model(&spec.repo_id, vec![shard_key.clone()], 4096)
+        .await?;
+
+    let cached = client.list_cached_models().await?;
+    assert_eq!(cached.len(), 1);
+    assert_eq!(cached[0].repo_id, spec.repo_id);
+    assert_eq!(cached[0].total_bytes, 4096);
+    assert_eq!(cached[0].verified_files, 1);
+
+    // Corrupt the global verified manifest while keeping the per-repo manifest intact;
+    // `load_verified_manifest` must skip the unreadable global file and recover the repo entry.
+    let mut repo_manifest = VerifiedManifest::new();
+    repo_manifest.add_verified(ModelArtefact::new(shard_key.clone(), 4096, shard_sha));
+    client.save_verified_manifest(&spec, &repo_manifest).await?;
+    register_mock_file(VerifiedManifest::FILE_NAME, b"{not-json".to_vec());
+
+    let recovered = client.load_verified_manifest(&spec).await?;
+    assert!(recovered.files.contains_key(&shard_key));
+
+    Ok(())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[tokio::test]
+async fn test_resume_emits_persisted_offset_before_fetching_remaining_bytes() -> Result<()> {
+    let _lock = lock_mock_test();
+    clear_mock_files();
+
+    let payload = vec![0x33u8; 2048];
+    let sha = compute_sha256_hex(&payload);
+    let spec = HfRepoSpec::new("FerrisLM/resume-progress-test");
+    let part_key = flm_get::part_file_path(&spec.opfs_file_key("model.safetensors"));
+    register_mock_file(&part_key, payload[..1024].to_vec());
+
+    let api_json = format!(
+        r#"{{"id":"FerrisLM/resume-progress-test","siblings":[{{"rfilename":"model.safetensors","lfs":{{"sha256":"{sha}","size":2048}}}}]}}"#
+    );
+    let client = HfHubBrowserClient::new();
+    client.register_mock_api_json(&spec.repo_id, api_json)?;
+    client.register_mock_file_bytes("model.safetensors", payload)?;
+
+    let mut events = Vec::new();
+    client
+        .download_repo_to_opfs(&spec, |ev| events.push(ev))
+        .await?;
+
+    let first_downloading = events.iter().find_map(|ev| match ev {
+        DownloadProgress::Downloading {
+            done_bytes,
+            total_bytes,
+            ..
+        } => Some((*done_bytes, *total_bytes)),
+        _ => None,
+    });
+    assert_eq!(first_downloading, Some((1024, 2048)));
+
+    Ok(())
+}

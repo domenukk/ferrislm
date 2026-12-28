@@ -143,7 +143,7 @@ test.describe("Real Flutter-UI Playwright E2E Interaction (Zero Worker RPC Short
     await expect(page.getByRole("heading", { name: /^(Models|Model Management)$/i })).toBeVisible();
 
     const modelSearchInput = page.getByRole("textbox", {
-      name: /Search models by name, family, quantization, or status/i,
+      name: /Search models/i,
     });
     if (await modelSearchInput.isVisible()) {
       await modelSearchInput.click();
@@ -347,10 +347,10 @@ test.describe("Real Flutter-UI Playwright E2E Interaction (Zero Worker RPC Short
 
     // 1. Happy welcome greeting + Download CTA + Browse Hugging Face + All models must be visible immediately!
     await expect(
-      page.getByText(/Welcome! Download a local model or browse Hugging Face to start chatting\./i),
+      page.getByText(/Download a model to start chatting\./i),
     ).toBeVisible({ timeout: 15_000 });
     await expect(
-      page.getByRole("button", { name: /^Download qwen3\.5-4b/i }).first(),
+      page.getByRole("button", { name: /^Download qwen\s*3\.5[\s-]4b/i }).first(),
     ).toBeVisible();
     const browseHfBtn = page.getByRole("button", { name: /Browse Hugging Face/i }).first();
     await expect(browseHfBtn).toBeVisible();

@@ -52,7 +52,7 @@ abstract final class StringConstants {
       'Responses are simulated for testing and interface preview.';
   static const String probeFailedWorkerTitle = 'WebGPU engine unavailable';
   static const String probeFailedWorkerSummary =
-      'The engine worker could not complete the capability probe; reload once the web build is redeployed.';
+      'The browser engine did not respond. Reload and try again.';
   static const String probeFailedTransportTitle =
       'Engine worker failed to start';
   static const String probeFailedTransportSummarySuffix =
@@ -348,10 +348,9 @@ abstract final class StringConstants {
   static const String searchFilterArtifacts = 'Artifacts';
   static const String searchFilterArticles = 'Workspace Files';
   static const String searchFilterFilesCompact = 'Files';
-  static const String searchNoResults =
-      'No matching messages, artifacts, or workspace files found';
+  static const String searchNoResults = 'No results';
   static const String searchEmptyPrompt =
-      'Type a search term to search messages, Studio artifacts, and workspace files';
+      'Type to search chats, artifacts, and files.';
 
   // Persona & Sampling Studio
   static const String tuneAssistantTitle = 'Tune Assistant';
@@ -522,7 +521,7 @@ abstract final class StringConstants {
   static const String liveTrafficTitle = 'Live JSON-RPC 2.0 Traffic';
   static const String addServer = 'Add Server';
   static const String noExternalMcpServersConfigured =
-      'No external MCP servers configured. Connect a Stdio or HTTP SSE Model Context Protocol server to expose external tools and resources.';
+      'No MCP servers configured.';
   static const String mcpEndpoints = 'Endpoints: Stdio & HTTP SSE (/v1/mcp)';
   static const String taintExternalMcp = 'External MCP';
 
@@ -767,27 +766,23 @@ abstract final class StringConstants {
 
   // Universal UI Search Placeholders & Labels
   static const String searchClearTooltip = 'Clear search';
-  static const String searchChatInlinePlaceholder =
-      'Find in current conversation (messages, thoughts, tool calls)...';
+  static const String searchChatInlinePlaceholder = 'Find in conversation...';
   static const String searchChatInlineTooltip = 'Find in Conversation';
-  static const String searchWorkspaceFilesPlaceholder =
-      'Search workspace files & scripts...';
+  static const String searchWorkspaceFilesPlaceholder = 'Search files...';
   static const String searchRecentChangesPlaceholder =
       'Search file diffs by path, author, or content...';
   static const String searchDiffLinesPlaceholder = 'Filter diff lines...';
   static const String searchStudioArtifactsPlaceholder = 'Search artifacts...';
   static const String searchStudioSourcePlaceholder =
       'Search within artifact source or events...';
-  static const String searchModelsPlaceholder =
-      'Search models by name, family, quantization, or status...';
+  static const String searchModelsPlaceholder = 'Search models...';
   static const String searchScheduledTasksPlaceholder =
       'Search tasks, crons, or scripts...';
   static const String searchTimelineCheckpointsPlaceholder =
       'Search turn checkpoints by prompt, turn ID, or branch...';
   static const String searchTimelineCheckpointsCompactPlaceholder =
       'Search checkpoints by prompt or turn ID...';
-  static const String searchSettingsPlaceholder =
-      'Search settings, tools, models, or privacy...';
+  static const String searchSettingsPlaceholder = 'Search settings...';
   static const String searchNerdStatsPlaceholder =
       'Filter telemetry metrics & sparklines...';
   static const String searchMcpTrafficPlaceholder =

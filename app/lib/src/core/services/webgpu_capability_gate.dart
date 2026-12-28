@@ -11,12 +11,12 @@ import 'worker_protocol_generated.dart';
 /// diagnostic worker failure and the single in-flight capability probe. Every
 /// change calls [onChanged] so the `HfBrowserDownloadNotifier` verdict follows.
 class WebGpuCapabilityGate {
-  /// Default [probeTimeout].
-  static const Duration defaultProbeTimeout = Duration(seconds: 10);
+  /// Default [probeTimeout], sized for cold-CDN WASM download and compilation.
+  static const Duration defaultProbeTimeout = Duration(seconds: 60);
 
   /// Diagnostic recorded when the worker does not answer a capability probe within [probeTimeout].
   static String probeTimeoutError(Duration timeout) =>
-      'WebGPU worker did not answer the capability probe within ${timeout.inMilliseconds} ms.';
+      'The browser engine did not respond within ${timeout.inSeconds}s.';
 
   final WebWorkerRpcTransport transport;
 

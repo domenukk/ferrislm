@@ -8,3 +8,10 @@ typedef OpfsQuotaProbe = Future<({int quotaBytes, int usageBytes})?> Function();
 /// or when `navigator.storage.estimate` is unavailable.
 Future<({int quotaBytes, int usageBytes})?> probeOpfsStorageQuota() =>
     probeWebOpfsStorageQuota();
+
+/// Requests persistent origin storage from `window.navigator.storage.persist()` on Web.
+///
+/// Must run on the `Window` context (browsers do not expose `persist()` inside Web Workers).
+/// Returns `true` if granted, `false` if refused, or `null` when unavailable.
+Future<bool?> requestOpfsPersistentStorage() =>
+    requestWebOpfsPersistentStorage();

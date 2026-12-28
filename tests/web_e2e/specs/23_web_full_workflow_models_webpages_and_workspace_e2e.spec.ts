@@ -106,7 +106,7 @@ test.describe("Live Web Full Workflow: Model Downloads, Webpages, Reader Fetch, 
     await app.gotoApp(LIVE_WEBGPU_URL);
 
     // 1. Click real Home screen Download CTA to download the default model into OPFS.
-    const homeDownloadBtn = page.getByRole("button", { name: /^Download qwen3\.5-4b/i }).first();
+    const homeDownloadBtn = page.getByRole("button", { name: /^Download qwen\s*3\.5[\s-]4b/i }).first();
     await expect(homeDownloadBtn).toBeVisible({ timeout: 20_000 });
     await homeDownloadBtn.click();
 
