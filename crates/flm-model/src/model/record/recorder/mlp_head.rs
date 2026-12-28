@@ -661,8 +661,7 @@ mod tests {
     use gpu_compute::{
         BackendKind, BufferDesc, BufferRef, CommandRecorder, CommandStream, ComputeDevice,
         ComputeKernel, DeviceBuffer, DeviceCaps, DeviceError, Dispatch, KernelSpec, ReadbackTicket,
-        Stage, Submission, TypedBuffer,
-        vulkan::{Context, Error as VkError},
+        Stage, Submission, TypedBuffer, vulkan::Context,
     };
 
     use crate::{
@@ -672,8 +671,6 @@ mod tests {
         modules::lora::LoraDelta,
     };
 
-    const ENV_FLM_REQUIRE_GPU: &str = "FLM_REQUIRE_GPU";
-    const ENV_TRUTHY_ONE: &str = "1";
     const TINY_MODEL_SUBDIR: &str = "models/flm-tiny";
     const LORA_TARGET_Q: &str = "model.layers.0.self_attn.q_proj";
     const LORA_TARGET_GATE: &str = "model.layers.0.mlp.gate_proj";
@@ -878,11 +875,12 @@ mod tests {
 
     #[test]
     fn test_l184c_non_aliased_vulkan_lm_head_lora_and_pending_residual_parity() {
-        let required = std::env::var(ENV_FLM_REQUIRE_GPU).is_ok_and(|v| v == ENV_TRUTHY_ONE);
         let vk_ctx = match Context::new() {
             Ok(ctx) => ctx,
-            Err(VkError::LoaderUnavailable(_) | VkError::NoDevice) if !required => return,
-            Err(err) => panic!("failed to open Vulkan Context (FLM_REQUIRE_GPU={required}): {err}"),
+            Err(err) => {
+                flm_testkit::gpu::skip_without_vulkan(&err.to_string());
+                return;
+            }
         };
         let model_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()

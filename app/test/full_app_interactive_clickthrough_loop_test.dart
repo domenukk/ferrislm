@@ -65,6 +65,11 @@ Future<void> _pumpUntilReply(
     await _pumpFrames(tester);
     final chatState = container.read(chatProvider);
     if (!chatState.isStreaming &&
+        chatState.errorMessage != null &&
+        chatState.errorMessage!.trim().isNotEmpty) {
+      fail('Assistant turn failed: ${chatState.errorMessage}');
+    }
+    if (!chatState.isStreaming &&
         chatState.messages.length >= minMessages &&
         chatState.messages.last.content.trim().isNotEmpty) {
       return;

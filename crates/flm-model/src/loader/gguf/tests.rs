@@ -201,7 +201,13 @@ fn build_six_format_payloads() -> Result<Vec<(&'static str, GT, Vec<u8>)>> {
 #[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
 #[test]
 fn test_gpu_gguf_quant_linear_preserves_block_accuracy_without_requant() -> Result<()> {
-    let vk = gpu_compute::vulkan::Context::new().map_err(gerr)?;
+    let vk = match gpu_compute::vulkan::Context::new() {
+        Ok(ctx) => ctx,
+        Err(err) => {
+            flm_testkit::gpu::skip_without_vulkan(&err.to_string());
+            return Ok(());
+        }
+    };
     let gpu_ctx: Arc<dyn ComputeDevice> = Arc::new(vk);
     let cpu_ctx: Arc<dyn ComputeDevice> = Arc::new(flm_ops::CpuDevice::new());
     let payloads = build_six_format_payloads()?;
@@ -462,7 +468,13 @@ const ERR_EXPECTED_CONCAT_GATE_UP: &str = "expected upload_concat_affine8 gate_u
 #[test]
 fn test_load_gguf_decoder_layer_moe_mla_kda_forward() -> Result<()> {
     reset_lossy_affine4_requant_call_count();
-    let vk = Arc::new(gpu_compute::vulkan::Context::new().map_err(gerr)?);
+    let vk = match gpu_compute::vulkan::Context::new() {
+        Ok(ctx) => Arc::new(ctx),
+        Err(err) => {
+            flm_testkit::gpu::skip_without_vulkan(&err.to_string());
+            return Ok(());
+        }
+    };
     let cpu_dev: Arc<dyn ComputeDevice> = Arc::new(flm_ops::CpuDevice::new());
 
     for hidden_32 in [true, false] {

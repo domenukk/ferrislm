@@ -384,6 +384,8 @@ jobs:
         with:
           name: linux-libflm-ffi
           path: app/build/native
+      - name: Install Mesa Lavapipe Vulkan for native libflm_ffi.so tests
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libvulkan1
       - name: Ensure libflm_ffi.so is readable and executable
         run: |
           chmod 0755 app/build/native/libflm_ffi.so

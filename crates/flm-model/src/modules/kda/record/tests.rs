@@ -22,7 +22,13 @@ fn usize_to_u16(value: usize) -> flm_common::Result<u16> {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[test]
 fn test_kda_record_recurrent_rmsnorm_gated_stream_parity() -> flm_common::Result<()> {
-    let ctx = gpu_compute::vulkan::context::Context::new().compute()?;
+    let ctx = match gpu_compute::vulkan::context::Context::new() {
+        Ok(ctx) => ctx,
+        Err(err) => {
+            flm_testkit::gpu::skip_without_vulkan(&err.to_string());
+            return Ok(());
+        }
+    };
     let device: Arc<dyn ComputeDevice> = Arc::new(ctx);
     let registry = KernelRegistry::new(Arc::clone(&device))?;
     let compiled = KdaAttention::compile_recurrent_rmsnorm_gated_kernel(device.as_ref(), false)?;
@@ -135,7 +141,13 @@ fn test_kda_record_recurrent_rmsnorm_gated_stream_parity() -> flm_common::Result
 #[cfg(all(test, not(target_arch = "wasm32")))]
 #[test]
 fn test_kda_recurrent_8warp_sg16_parity() -> flm_common::Result<()> {
-    let ctx = gpu_compute::vulkan::context::Context::new().compute()?;
+    let ctx = match gpu_compute::vulkan::context::Context::new() {
+        Ok(ctx) => ctx,
+        Err(err) => {
+            flm_testkit::gpu::skip_without_vulkan(&err.to_string());
+            return Ok(());
+        }
+    };
     let device: Arc<dyn ComputeDevice> = Arc::new(ctx);
     let registry = KernelRegistry::new(Arc::clone(&device))?;
     let kernels = KdaRecordKernels::from(&registry);
