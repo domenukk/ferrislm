@@ -604,6 +604,42 @@ fn match_path_glob_segments(pat: &[&str], target: &[&str]) -> bool {
     matches!(prev.last(), Some(true))
 }
 
+fn path_matches_literal_or_resolved(
+    normalized_target: &Path,
+    raw_prefix: &Path,
+    denied_raw: &str,
+) -> bool {
+    let lexical_denied = normalize_path(&expand_tilde_for_denylist(raw_prefix));
+    if path_matches_denied(normalized_target, &lexical_denied) {
+        return true;
+    }
+    let normalized_denied = match try_resolve_path_for_denylist(raw_prefix) {
+        Ok(resolved) => resolved,
+        Err(err) => {
+            tracing::warn!(
+                denied_entry = %denied_raw,
+                error = %err,
+                "Skipping unresolvable denylist entry during path check"
+            );
+            return false;
+        }
+    };
+    if path_matches_denied(normalized_target, &normalized_denied) {
+        return true;
+    }
+    match try_resolve_path_for_denylist(normalized_target) {
+        Ok(resolved_target) => path_matches_denied(&resolved_target, &normalized_denied),
+        Err(err) => {
+            tracing::trace!(
+                target = %normalized_target.display(),
+                error = %err,
+                "Target path could not be resolved during denylist symlink check"
+            );
+            false
+        }
+    }
+}
+
 /// Checks whether a normalized target path matches a hard-denylist entry `denied_raw`.
 ///
 /// Supports literal path prefixes (with tilde and symlink resolution via
@@ -616,42 +652,12 @@ pub fn path_matches_denylist_entry(normalized_target: &Path, denied_raw: &str) -
         return false;
     }
     if !has_glob_wildcard(trimmed) {
-        let raw_path = Path::new(trimmed);
-        let lexical_denied = normalize_path(&expand_tilde_for_denylist(raw_path));
-        if path_matches_denied(normalized_target, &lexical_denied) {
-            return true;
-        }
-        return match try_resolve_path_for_denylist(raw_path) {
-            Ok(normalized_denied) => path_matches_denied(normalized_target, &normalized_denied),
-            Err(err) => {
-                tracing::warn!(
-                    denied_entry = %trimmed,
-                    error = %err,
-                    "Skipping unresolvable denylist entry during path check"
-                );
-                false
-            }
-        };
+        return path_matches_literal_or_resolved(normalized_target, Path::new(trimmed), trimmed);
     }
     if let Some(prefix) = strip_recursive_glob_suffix(trimmed)
         && !has_glob_wildcard(prefix)
     {
-        let raw_prefix = Path::new(prefix);
-        let lexical_denied = normalize_path(&expand_tilde_for_denylist(raw_prefix));
-        if path_matches_denied(normalized_target, &lexical_denied) {
-            return true;
-        }
-        return match try_resolve_path_for_denylist(raw_prefix) {
-            Ok(normalized_denied) => path_matches_denied(normalized_target, &normalized_denied),
-            Err(err) => {
-                tracing::warn!(
-                    denied_entry = %trimmed,
-                    error = %err,
-                    "Skipping unresolvable denylist glob prefix during path check"
-                );
-                false
-            }
-        };
+        return path_matches_literal_or_resolved(normalized_target, Path::new(prefix), trimmed);
     }
     let expanded_pat = expand_tilde_for_denylist(Path::new(trimmed));
     let pat_str = expanded_pat.to_string_lossy();
@@ -1090,25 +1096,36 @@ mod denylist_glob_tests {
     #[test]
     fn denylist_matches_both_lexical_and_canonical_symlink_prefixes() -> std::io::Result<()> {
         let dir = tempfile::tempdir()?;
-        let real_dir = dir.path().join("real_etc");
-        let link_dir = dir.path().join("etc");
+        let real_root = dir.path().join("private_var");
+        let link_root = dir.path().join("var");
+        let real_dir = real_root.join("real_etc");
+        let link_dir = real_root.join("etc");
         std::fs::create_dir_all(&real_dir)?;
         std::fs::write(real_dir.join("passwd"), b"root")?;
+        std::os::unix::fs::symlink(&real_root, &link_root)?;
         std::os::unix::fs::symlink(&real_dir, &link_dir)?;
 
-        let glob = format!("{}/**", link_dir.display());
-        assert!(path_matches_denylist_entry(&link_dir.join("passwd"), &glob));
-        assert!(path_matches_denylist_entry(&real_dir.join("passwd"), &glob));
+        let aliased_link_dir = link_root.join("etc");
+        let aliased_real_dir = link_root.join("real_etc");
+        let canon_real_dir = std::fs::canonicalize(&real_dir)?;
 
-        let literal = link_dir.to_string_lossy().into_owned();
-        assert!(path_matches_denylist_entry(
-            &link_dir.join("passwd"),
-            &literal
-        ));
-        assert!(path_matches_denylist_entry(
-            &real_dir.join("passwd"),
-            &literal
-        ));
+        for denied in [
+            format!("{}/**", aliased_link_dir.display()),
+            aliased_link_dir.to_string_lossy().into_owned(),
+        ] {
+            assert!(path_matches_denylist_entry(
+                &aliased_link_dir.join("passwd"),
+                &denied
+            ));
+            assert!(path_matches_denylist_entry(
+                &aliased_real_dir.join("passwd"),
+                &denied
+            ));
+            assert!(path_matches_denylist_entry(
+                &canon_real_dir.join("passwd"),
+                &denied
+            ));
+        }
         Ok(())
     }
 }
