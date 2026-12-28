@@ -323,7 +323,7 @@ jobs:
         if: steps.frb-bin-cache.outputs.cache-hit != 'true'
         run: |
           cargo binstall --no-confirm --locked flutter_rust_bridge_codegen@2.13.0
-          cargo install cargo-expand --version 1.0.130 --locked
+          cargo install cargo-expand --version 1.0.130 --locked --force
       - name: Verify FRB generated code parity
         run: python3 scripts/check_frb_generated.py
 

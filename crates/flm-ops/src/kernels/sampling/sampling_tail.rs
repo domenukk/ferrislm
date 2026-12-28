@@ -884,9 +884,14 @@ mod tests {
     #[test]
     fn two_stage_stochastic_sample_gpu_matches_cpu_reference() {
         let _guard = flm_testkit::gpu::serial_guard();
-        let dev: std::sync::Arc<dyn gpu_compute::ComputeDevice> = std::sync::Arc::new(
-            gpu_compute::vulkan::Context::new().expect("Vulkan device required"),
-        );
+        let vk_ctx = match gpu_compute::vulkan::Context::new() {
+            Ok(ctx) => ctx,
+            Err(err) => {
+                flm_testkit::gpu::skip_without_vulkan(&err.to_string());
+                return;
+            }
+        };
+        let dev: std::sync::Arc<dyn gpu_compute::ComputeDevice> = std::sync::Arc::new(vk_ctx);
         let mut rng = RomuDuoJrRand::with_seed(0x195A_5A4B);
         let vocab = 4_096_usize;
         let mut logits = Vec::with_capacity(vocab);

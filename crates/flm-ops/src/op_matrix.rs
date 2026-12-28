@@ -946,6 +946,35 @@ pub fn test_op_case(
 mod tests {
     use super::*;
 
+    #[cfg(all(feature = "wgpu", not(target_arch = "wasm32")))]
+    fn open_wgpu_device_for_test() -> Option<gpu_compute::wgpu::WgpuDevice> {
+        match gpu_compute::wgpu::WgpuDevice::new_with_options(
+            gpu_compute::wgpu::WgpuDeviceOptions::default(),
+        ) {
+            Ok(dev) => Some(dev),
+            Err(err) => {
+                let reason = err.to_string();
+                assert!(
+                    !flm_testkit::gpu::require_gpu_env(),
+                    "FLM_REQUIRE_GPU=1 set but wgpu device init failed: {reason}"
+                );
+                flm_testkit::gpu::warn_gpu_skip("wgpu", &reason);
+                None
+            }
+        }
+    }
+
+    #[cfg(feature = "vulkan")]
+    fn open_vulkan_context_for_test() -> Option<gpu_compute::vulkan::Context> {
+        match gpu_compute::vulkan::Context::new() {
+            Ok(ctx) => Some(ctx),
+            Err(err) => {
+                flm_testkit::gpu::skip_without_vulkan(&err.to_string());
+                None
+            }
+        }
+    }
+
     fn find_case(id: KernelId) -> &'static OpCase {
         OP_CASES
             .iter()
@@ -971,20 +1000,15 @@ mod tests {
         test_op_case(norm_case, &cpu_reg, cpu_dev.as_ref())?;
 
         #[cfg(all(feature = "wgpu", not(target_arch = "wasm32")))]
-        {
-            let wgpu_dev: Arc<dyn ComputeDevice> =
-                Arc::new(gpu_compute::wgpu::WgpuDevice::new_with_options(
-                    gpu_compute::wgpu::WgpuDeviceOptions::default(),
-                )?);
+        if let Some(wgpu_raw) = open_wgpu_device_for_test() {
+            let wgpu_dev: Arc<dyn ComputeDevice> = Arc::new(wgpu_raw);
             let wgpu_reg = KernelRegistry::new(Arc::clone(&wgpu_dev))?;
             test_op_case(clip_case, &wgpu_reg, wgpu_dev.as_ref())?;
             test_op_case(norm_case, &wgpu_reg, wgpu_dev.as_ref())?;
         }
 
         #[cfg(feature = "vulkan")]
-        {
-            let vk_ctx = gpu_compute::vulkan::Context::new()
-                .map_err(|e| Error::Compute(format!("vulkan context init: {e}")))?;
+        if let Some(vk_ctx) = open_vulkan_context_for_test() {
             let vk_dev: Arc<dyn ComputeDevice> = Arc::new(vk_ctx);
             let vk_reg = KernelRegistry::new(Arc::clone(&vk_dev))?;
             test_op_case(clip_case, &vk_reg, vk_dev.as_ref())?;
@@ -1007,20 +1031,15 @@ mod tests {
         assert!(test_op_case(gather_packed, &cpu_reg, cpu_dev.as_ref()).is_err());
 
         #[cfg(all(feature = "wgpu", not(target_arch = "wasm32")))]
-        {
-            let wgpu_dev: Arc<dyn ComputeDevice> =
-                Arc::new(gpu_compute::wgpu::WgpuDevice::new_with_options(
-                    gpu_compute::wgpu::WgpuDeviceOptions::default(),
-                )?);
+        if let Some(wgpu_raw) = open_wgpu_device_for_test() {
+            let wgpu_dev: Arc<dyn ComputeDevice> = Arc::new(wgpu_raw);
             let wgpu_reg = KernelRegistry::new(Arc::clone(&wgpu_dev))?;
             test_op_case(dense_packed, &wgpu_reg, wgpu_dev.as_ref())?;
             test_op_case(gather_packed, &wgpu_reg, wgpu_dev.as_ref())?;
         }
 
         #[cfg(feature = "vulkan")]
-        {
-            let vk_ctx = gpu_compute::vulkan::Context::new()
-                .map_err(|e| Error::Compute(format!("vulkan context init: {e}")))?;
+        if let Some(vk_ctx) = open_vulkan_context_for_test() {
             let vk_dev: Arc<dyn ComputeDevice> = Arc::new(vk_ctx);
             let vk_reg = KernelRegistry::new(Arc::clone(&vk_dev))?;
             test_op_case(dense_packed, &vk_reg, vk_dev.as_ref())?;
@@ -1056,20 +1075,15 @@ mod tests {
         test_op_case(packed_bias, &cpu_reg, cpu_dev.as_ref())?;
 
         #[cfg(all(feature = "wgpu", not(target_arch = "wasm32")))]
-        {
-            let wgpu_dev: Arc<dyn ComputeDevice> =
-                Arc::new(gpu_compute::wgpu::WgpuDevice::new_with_options(
-                    gpu_compute::wgpu::WgpuDeviceOptions::default(),
-                )?);
+        if let Some(wgpu_raw) = open_wgpu_device_for_test() {
+            let wgpu_dev: Arc<dyn ComputeDevice> = Arc::new(wgpu_raw);
             let wgpu_reg = KernelRegistry::new(Arc::clone(&wgpu_dev))?;
             test_op_case(packed, &wgpu_reg, wgpu_dev.as_ref())?;
             test_op_case(packed_bias, &wgpu_reg, wgpu_dev.as_ref())?;
         }
 
         #[cfg(feature = "vulkan")]
-        {
-            let vk_ctx = gpu_compute::vulkan::Context::new()
-                .map_err(|e| Error::Compute(format!("vulkan context init: {e}")))?;
+        if let Some(vk_ctx) = open_vulkan_context_for_test() {
             let vk_dev: Arc<dyn ComputeDevice> = Arc::new(vk_ctx);
             let vk_reg = KernelRegistry::new(Arc::clone(&vk_dev))?;
             test_op_case(packed, &vk_reg, vk_dev.as_ref())?;

@@ -616,7 +616,12 @@ pub fn path_matches_denylist_entry(normalized_target: &Path, denied_raw: &str) -
         return false;
     }
     if !has_glob_wildcard(trimmed) {
-        return match try_resolve_path_for_denylist(Path::new(trimmed)) {
+        let raw_path = Path::new(trimmed);
+        let lexical_denied = normalize_path(&expand_tilde_for_denylist(raw_path));
+        if path_matches_denied(normalized_target, &lexical_denied) {
+            return true;
+        }
+        return match try_resolve_path_for_denylist(raw_path) {
             Ok(normalized_denied) => path_matches_denied(normalized_target, &normalized_denied),
             Err(err) => {
                 tracing::warn!(
@@ -631,7 +636,12 @@ pub fn path_matches_denylist_entry(normalized_target: &Path, denied_raw: &str) -
     if let Some(prefix) = strip_recursive_glob_suffix(trimmed)
         && !has_glob_wildcard(prefix)
     {
-        return match try_resolve_path_for_denylist(Path::new(prefix)) {
+        let raw_prefix = Path::new(prefix);
+        let lexical_denied = normalize_path(&expand_tilde_for_denylist(raw_prefix));
+        if path_matches_denied(normalized_target, &lexical_denied) {
+            return true;
+        }
+        return match try_resolve_path_for_denylist(raw_prefix) {
             Ok(normalized_denied) => path_matches_denied(normalized_target, &normalized_denied),
             Err(err) => {
                 tracing::warn!(
@@ -1074,5 +1084,31 @@ mod denylist_glob_tests {
             Path::new("/workspace/safe.txt"),
             ""
         ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn denylist_matches_both_lexical_and_canonical_symlink_prefixes() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let real_dir = dir.path().join("real_etc");
+        let link_dir = dir.path().join("etc");
+        std::fs::create_dir_all(&real_dir)?;
+        std::fs::write(real_dir.join("passwd"), b"root")?;
+        std::os::unix::fs::symlink(&real_dir, &link_dir)?;
+
+        let glob = format!("{}/**", link_dir.display());
+        assert!(path_matches_denylist_entry(&link_dir.join("passwd"), &glob));
+        assert!(path_matches_denylist_entry(&real_dir.join("passwd"), &glob));
+
+        let literal = link_dir.to_string_lossy().into_owned();
+        assert!(path_matches_denylist_entry(
+            &link_dir.join("passwd"),
+            &literal
+        ));
+        assert!(path_matches_denylist_entry(
+            &real_dir.join("passwd"),
+            &literal
+        ));
+        Ok(())
     }
 }
