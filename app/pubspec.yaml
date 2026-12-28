@@ -1,6 +1,6 @@
 name: ferrislm_app
 description: ferrisLM desktop, mobile, and web application.
-version: 0.2.3
+version: 0.2.4
 publish_to: 'none'
 
 environment:

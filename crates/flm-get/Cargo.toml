@@ -20,7 +20,7 @@ hex.workspace = true
 flm-common.workspace = true
 flm-config.workspace = true
 flm-safetensors.workspace = true
-flm-tokenizer = { version = "0.2.3", path = "../flm-tokenizer", default-features = false }
+flm-tokenizer = { version = "0.2.4", path = "../flm-tokenizer", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

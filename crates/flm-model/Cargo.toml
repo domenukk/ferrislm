@@ -16,11 +16,11 @@ categories.workspace = true
 flm-audio.workspace = true
 flm-common.workspace = true
 flm-simd.workspace = true
-flm-ops = { version = "0.2.3", path = "../flm-ops", default-features = false }
+flm-ops = { version = "0.2.4", path = "../flm-ops", default-features = false }
 flm-quant.workspace = true
 flm-safetensors.workspace = true
-flm-stream = { version = "0.2.3", path = "../flm-stream", default-features = false }
-flm-tokenizer = { version = "0.2.3", path = "../flm-tokenizer", default-features = false }
+flm-stream = { version = "0.2.4", path = "../flm-stream", default-features = false }
+flm-tokenizer = { version = "0.2.4", path = "../flm-tokenizer", default-features = false }
 bytemuck.workspace = true
 fast_rands.workspace = true
 gpu-compute = { version = "0.2.2", path = "../gpu-compute", default-features = false, features = [

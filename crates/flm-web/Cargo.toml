@@ -40,23 +40,23 @@ gpu-compute = { version = "0.2.2", path = "../gpu-compute", default-features = f
   "half",
 ] }
 flm-common.workspace = true
-flm-engine = { version = "0.2.3", path = "../flm-engine", default-features = false, features = [
+flm-engine = { version = "0.2.4", path = "../flm-engine", default-features = false, features = [
   "wgpu",
 ] }
-flm-model = { version = "0.2.3", path = "../flm-model", default-features = false, features = [
+flm-model = { version = "0.2.4", path = "../flm-model", default-features = false, features = [
   "wgpu",
 ] }
-flm-ops = { version = "0.2.3", path = "../flm-ops", default-features = false, features = [
+flm-ops = { version = "0.2.4", path = "../flm-ops", default-features = false, features = [
   "wgpu",
 ] }
-flm-stream = { version = "0.2.3", path = "../flm-stream", default-features = false, features = [
+flm-stream = { version = "0.2.4", path = "../flm-stream", default-features = false, features = [
   "wgpu",
 ] }
 flm-safetensors.workspace = true
 flm-agent.workspace = true
 flm-box.workspace = true
 flm-vcs.workspace = true
-flm-tokenizer = { version = "0.2.3", path = "../flm-tokenizer", default-features = false }
+flm-tokenizer = { version = "0.2.4", path = "../flm-tokenizer", default-features = false }
 flm-get.workspace = true
 flm-config.workspace = true
 flm-markdown.workspace = true
@@ -121,16 +121,16 @@ gpu-compute = { version = "0.2.2", path = "../gpu-compute", default-features = f
   "wgpu",
   "half",
 ] }
-flm-engine = { version = "0.2.3", path = "../flm-engine", default-features = false, features = [
+flm-engine = { version = "0.2.4", path = "../flm-engine", default-features = false, features = [
   "wgpu",
 ] }
-flm-model = { version = "0.2.3", path = "../flm-model", default-features = false, features = [
+flm-model = { version = "0.2.4", path = "../flm-model", default-features = false, features = [
   "wgpu",
 ] }
-flm-ops = { version = "0.2.3", path = "../flm-ops", default-features = false, features = [
+flm-ops = { version = "0.2.4", path = "../flm-ops", default-features = false, features = [
   "wgpu",
 ] }
-flm-stream = { version = "0.2.3", path = "../flm-stream", default-features = false, features = [
+flm-stream = { version = "0.2.4", path = "../flm-stream", default-features = false, features = [
   "wgpu",
 ] }
 
