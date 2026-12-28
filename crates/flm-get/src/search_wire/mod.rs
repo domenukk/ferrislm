@@ -8,13 +8,17 @@ use serde::Deserialize;
 use crate::{
     error::{HubError, Result},
     modality::{DeviceFitSummary, ModelModalityCapabilities},
+    model_meta::{HubAutoMapWire, PresentConfigMarker},
     search::{
         HubModelSummary, HubSearchQuery, HubSortOrder, PARAMS_PER_BILLION, PARAMS_PER_MILLION,
         PinnedModelCatalog,
     },
 };
 
+pub(crate) use crate::model_meta::HubModelSafetensorsWire;
+
 const MODEL_TYPE_TAG_PREFIX: &str = "model_type:";
+const GGUF_ARCH_TAG_PREFIX: &str = "gguf_arch:";
 const GGUF_QUANT_TAG_PREFIX: &str = "gguf_quant:";
 const UNSLOTH_DYNAMIC_UNDER_PREFIX: &str = "UD_";
 const BASE_MODEL_TAG_PREFIX: &str = "base_model:";
@@ -29,14 +33,6 @@ const QUANT_HINT_BF16: &str = "bf16";
 const QUANT_HINT_FP16: &str = "fp16";
 const TOKEN_BFLOAT16: &str = "bfloat16";
 const TOKEN_FLOAT16: &str = "float16";
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct HubModelSafetensorsWire {
-    #[serde(default)]
-    pub(crate) total: Option<u64>,
-    #[serde(default)]
-    pub(crate) parameters: BTreeMap<String, u64>,
-}
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct HubSiblingLfsWire {
@@ -98,9 +94,6 @@ impl HubQuantizationConfigWire {
     }
 }
 
-#[derive(Debug, Default, Deserialize)]
-pub(crate) struct PresentConfigMarker(#[serde(default)] serde::de::IgnoredAny);
-
 #[derive(Debug, Deserialize)]
 pub(crate) struct HubModelConfigWire {
     #[serde(default)]
@@ -156,6 +149,10 @@ pub(crate) struct HubModelConfigWire {
     #[serde(default)]
     pub(crate) index_head_dim: Option<u64>,
     #[serde(default)]
+    pub(crate) index_compress_ratio: Option<u64>,
+    #[serde(default)]
+    pub(crate) auto_map: Option<HubAutoMapWire>,
+    #[serde(default)]
     pub(crate) linear_num_key_heads: Option<u64>,
     #[serde(default)]
     pub(crate) linear_key_head_dim: Option<u64>,
@@ -180,6 +177,8 @@ pub(crate) struct HubModelConfigWire {
     #[serde(default)]
     pub(crate) quantization: Option<HubQuantizationConfigWire>,
     #[serde(default)]
+    pub(crate) omlx_oqh: Option<PresentConfigMarker>,
+    #[serde(default)]
     pub(crate) vision_config: Option<PresentConfigMarker>,
     #[serde(default)]
     pub(crate) audio_config: Option<PresentConfigMarker>,
@@ -198,6 +197,15 @@ pub(crate) struct HubModelConfigWire {
 }
 
 impl HubModelConfigWire {
+    /// Returns `true` when `architectures` or `model_type` names an architecture.
+    #[must_use]
+    pub(crate) fn declares_architecture(&self) -> bool {
+        self.model_type
+            .iter()
+            .chain(self.architectures.iter().flatten())
+            .any(|name| !name.trim().is_empty())
+    }
+
     #[must_use]
     pub(crate) fn modality_presence(&self) -> crate::modality::ConfigModalityPresence {
         crate::modality::ConfigModalityPresence {
@@ -237,6 +245,13 @@ impl HubModelConfigWire {
     }
 }
 
+/// GGUF header fields the Hub extracts from a repository's `.gguf` files (`expand[]=gguf`).
+#[derive(Debug, Deserialize)]
+pub(crate) struct HubGgufWire {
+    #[serde(default)]
+    pub(crate) architecture: Option<String>,
+}
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct HubModelWire {
     #[serde(default, alias = "modelId")]
@@ -265,6 +280,8 @@ pub(crate) struct HubModelWire {
     pub(crate) siblings: Vec<HubSiblingWire>,
     #[serde(default)]
     pub(crate) config: Option<HubModelConfigWire>,
+    #[serde(default)]
+    pub(crate) gguf: Option<HubGgufWire>,
     #[serde(default, rename = "cardData", alias = "card_data")]
     pub(crate) card_data: Option<crate::model_meta::HubCardDataWire>,
     #[serde(default)]
@@ -460,6 +477,19 @@ fn convert_wire_to_summary(raw: HubModelWire) -> HubModelSummary {
         {
             enriched_tags.push(mt_tag);
         }
+    }
+    if let Some(gguf_arch) = raw
+        .gguf
+        .as_ref()
+        .and_then(|g| g.architecture.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        crate::model_meta::push_unique_prefixed_tag(
+            &mut enriched_tags,
+            GGUF_ARCH_TAG_PREFIX,
+            gguf_arch,
+        );
     }
     if let Some(active_p) = parse_active_param_token_from_text(&repo_id).or_else(|| {
         enriched_tags
@@ -1146,7 +1176,7 @@ fn infer_quantization_hint(
 
 mod compat;
 use compat::infer_compatibility_verdict;
-pub use compat::normalize_arch_token;
+pub use compat::{DeclaredArchNames, declared_arch_names, normalize_arch_token};
 pub(crate) use compat::{is_unquantized_hint, quant_bits_from_hint};
 
 mod enrich;

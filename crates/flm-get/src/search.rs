@@ -770,7 +770,7 @@ pub fn build_hub_search_url(provider: &HubProvider, query: &HubSearchQuery) -> S
     };
 
     let mut url = format!(
-        "{base}/api/models?sort={sort_param}&direction=-1&limit={fetch_limit}&expand[]=safetensors&expand[]=likes&expand[]=downloads&expand[]=trendingScore&expand[]=siblings&expand[]=tags&expand[]=pipeline_tag&expand[]=config&expand[]=cardData&expand[]=lastModified&expand[]=createdAt&expand[]=gated"
+        "{base}/api/models?sort={sort_param}&direction=-1&limit={fetch_limit}&expand[]=safetensors&expand[]=likes&expand[]=downloads&expand[]=trendingScore&expand[]=siblings&expand[]=tags&expand[]=pipeline_tag&expand[]=config&expand[]=cardData&expand[]=lastModified&expand[]=createdAt&expand[]=gated&expand[]=gguf"
     );
 
     if let Some(search) = &query.search {
@@ -844,8 +844,8 @@ fn percent_encode_query_value(input: &str) -> String {
 /// Runtime cache of discovered Hugging Face Hub models (`L98.A.1`).
 pub use crate::search_catalog::{PinnedModelCatalog, normalize_short_model_key};
 pub use crate::search_wire::{
-    compute_breakout_velocity, extract_license_from_tags, format_parameter_count,
-    format_relative_age_label, merge_and_dedup_multimodal_summaries,
+    DeclaredArchNames, compute_breakout_velocity, declared_arch_names, extract_license_from_tags,
+    format_parameter_count, format_relative_age_label, merge_and_dedup_multimodal_summaries,
     merge_and_dedup_multimodal_summaries_with_rank_context, normalize_arch_token,
     parse_active_param_token_from_text, parse_hub_model_single_json, parse_hub_models_search_json,
     parse_hub_models_search_json_with_rank_context, sort_summaries_with_rank_context,

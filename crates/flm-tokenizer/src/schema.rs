@@ -10,6 +10,8 @@ use std::collections::HashMap;
 use flm_common::{Error, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::PrependScheme;
+
 /// Canonical `o200k_base` / `GPT-4o` / `Inkling-2` BPE pre-tokenizer regex variants.
 const O200K_BASE_REGEX_PATTERNS: &[&str] = &[
     r"[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+(?i:'s|'t|'re|'ve|'m|'ll|'d)?|[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*(?i:'s|'t|'re|'ve|'m|'ll|'d)?|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n/]*|\s*[\r\n]+|\s+(?!\S)|\s+",
@@ -17,6 +19,10 @@ const O200K_BASE_REGEX_PATTERNS: &[&str] = &[
     r"[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+(?i:'s|'t|'re|'ve|'m|'ll|'d)?|[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*(?i:'s|'t|'re|'ve|'m|'ll|'d)?|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n/]*|\s*[\r\n]+|\\s+(?!\S)|\s+",
     r"[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+'(?i:[sdmt]|ll|ve|re)?|[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*'(?i:[sdmt]|ll|ve|re)?|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n/]*|\s*[\r\n]+|\s+(?!\S)|\s+",
 ];
+
+/// Split pattern of Mistral's Tekken tokenizers: `o200k_base` words without contraction suffixes,
+/// and digits one at a time.
+const TEKKEN_REGEX_PATTERN: &str = r"[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+|[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n/]*|\s*[\r\n]+|\s+(?!\S)|\s+";
 
 /// Strongly-typed pre-tokenizer kind registered and keyed by exact regex string or architecture tag.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -163,8 +169,8 @@ impl PreTokenizerKind {
     pub fn from_ggml_pre(pre: &str) -> Result<Self> {
         let trimmed = pre.trim();
         match trimmed {
-            "llama3" | "llama-v3" | "llama-bpe" | "falcon3" | "falcon-h1" | "pixtral"
-            | "midm-2.0" | "lfm2" | "jina-v5-nano" | "minicpm5" => Ok(Self::Llama3),
+            "llama3" | "llama-v3" | "llama-bpe" | "falcon3" | "falcon-h1" | "midm-2.0" | "lfm2"
+            | "jina-v5-nano" | "minicpm5" => Ok(Self::Llama3),
             "deepseek-llm" | "deepseek-coder" => Ok(Self::DeepSeek),
             "deepseek-v3" => Ok(Self::DeepSeekV3),
             "qwen2" | "deepseek-r1-qwen" | "kormo" | "f2llmv2" | "megrez" | "qwen" | "qwen3" => {
@@ -187,7 +193,7 @@ impl PreTokenizerKind {
             "smollm" => Ok(Self::SmolLM),
             "glm4" | "glm-4" | "glm5" | "glm-5" | "chatglm-bpe" => Ok(Self::ChatGlm),
             "viking" => Ok(Self::Viking),
-            "tekken" => Ok(Self::Tekken),
+            "tekken" | "pixtral" => Ok(Self::Tekken),
             "chameleon" => Ok(Self::Chameleon),
             "gpt-4o" | "o200k" | "o200k_base" | "llama4" | "kimi-k2" | "kimi_k2" | "kanana2"
             | "talkie" | "inkling2" => Ok(Self::Gpt4o),
@@ -275,6 +281,10 @@ impl PreTokenizerKind {
         // OpenAI o200k_base / GPT-4o / Inkling-2 regex variants
         if O200K_BASE_REGEX_PATTERNS.contains(&trimmed) {
             return Ok(Self::Gpt4o);
+        }
+
+        if trimmed == TEKKEN_REGEX_PATTERN {
+            return Ok(Self::Tekken);
         }
 
         // Metaspace variants (including Gemma / SentencePiece Split on " " or "▁")
@@ -576,6 +586,12 @@ pub struct MetaspaceConfig {
     /// Whether to add prefix space.
     #[serde(default)]
     pub add_prefix_space: Option<bool>,
+    /// Where a leading replacement character is added; supersedes `add_prefix_space`.
+    #[serde(default)]
+    pub prepend_scheme: Option<PrependScheme>,
+    /// Whether to cut the text before every replacement character (default: yes).
+    #[serde(default)]
+    pub split: Option<bool>,
 }
 
 /// Configuration for digit splitting.

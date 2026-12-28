@@ -46,6 +46,7 @@ fn gate_r_edge0_list_and_enrich_not_rejected_as_peft_lora_while_real_adapters_re
     let list_payload = br#"[
         {
             "id": "Edge0/Edge0-35B-A3B-preview",
+            "config": {"model_type": "qwen3_5_moe", "architectures": ["Qwen3_5MoeForConditionalGeneration"]},
             "downloads": 85000,
             "likes": 1900,
             "trendingScore": 420.0,
@@ -62,6 +63,7 @@ fn gate_r_edge0_list_and_enrich_not_rejected_as_peft_lora_while_real_adapters_re
         },
         {
             "id": "Edge0/Edge0-8B-A1B-preview",
+            "config": {"architectures": ["BailingMoeV3ForCausalLM"]},
             "downloads": 62000,
             "likes": 1150,
             "trendingScore": 310.0,
@@ -147,19 +149,19 @@ fn gate_r_edge0_list_and_enrich_not_rejected_as_peft_lora_while_real_adapters_re
         assert_eq!(
             edge8.compatibility,
             FlmCompatibilityVerdict::SupportedQuantized {
-                arch: "qwen3_moe".to_owned(),
+                arch: "bailing".to_owned(),
                 bits: 4,
             },
             "Edge0-8B list hit must not be falsely rejected as PEFT/LoRA"
         );
         enrich_summary_from_config_json(
             edge8,
-            br#"{"model_type":"qwen3_moe","max_position_embeddings":131072,"quantization":{"bits":4,"group_size":64}}"#,
+            br#"{"architectures":["BailingMoeV3ForCausalLM"],"max_position_embeddings":131072,"quantization":{"bits":4,"group_size":64}}"#,
         );
         assert_eq!(
             edge8.compatibility,
             FlmCompatibilityVerdict::SupportedQuantized {
-                arch: "qwen3_moe".to_owned(),
+                arch: "bailing".to_owned(),
                 bits: 4,
             },
             "Edge0-8B must remain SupportedQuantized after config.json enrichment"
@@ -190,11 +192,10 @@ fn gate_r_edge0_list_and_enrich_not_rejected_as_peft_lora_while_real_adapters_re
 
 fn assert_l207_arch_token_normalizations() {
     for (token, expected_arch) in [
-        ("qwen4", "qwen4_moe"),
         ("qwen4_moe", "qwen4_moe"),
         ("qwen4_exp", "qwen4_exp"),
         ("qwen4moeforcausallm", "qwen4_moe"),
-        ("minicpm5", "minicpm5_moe"),
+        ("minicpm5", "minicpm"),
         ("minicpm5_moe", "minicpm5_moe"),
         ("minicpm5moeforcausallm", "minicpm5_moe"),
     ] {
@@ -228,6 +229,7 @@ fn gate_r_late_2026_arch_and_quant_verdicts_and_safetensors_inkling2() -> Result
         },
         {
             "id": "unsloth/Qwen4-35B-A3B-GGUF",
+            "gguf": {"architecture": "qwen4exp"},
             "pipeline_tag": "text-generation",
             "tags": ["gguf", "unsloth"],
             "siblings": [{"rfilename": "Qwen4-35B-A3B-Q4_K_M.gguf", "size": 21000000000}],
@@ -242,6 +244,7 @@ fn gate_r_late_2026_arch_and_quant_verdicts_and_safetensors_inkling2() -> Result
         },
         {
             "id": "Edge0/Edge0-145B-q3k",
+            "gguf": {"architecture": "qwen4exp"},
             "pipeline_tag": "text-generation",
             "tags": ["edge0", "gguf", "latent-moe", "base_model:Qwen/Qwen3.8-Flash-Next"],
             "siblings": [
@@ -254,6 +257,7 @@ fn gate_r_late_2026_arch_and_quant_verdicts_and_safetensors_inkling2() -> Result
         },
         {
             "id": "Edge0/Edge0-145B-NVFP4",
+            "gguf": {"architecture": "qwen4exp"},
             "pipeline_tag": "text-generation",
             "tags": ["edge0", "gguf", "latent-moe", "nvfp4", "base_model:Qwen/Qwen3.8-Flash-Next"],
             "siblings": [
@@ -266,9 +270,10 @@ fn gate_r_late_2026_arch_and_quant_verdicts_and_safetensors_inkling2() -> Result
         },
         {
             "id": "Edge0/Edge0-120B-NVFP4",
+            "gguf": {"architecture": "qwen4exp"},
             "pipeline_tag": "text-generation",
             "tags": ["edge0", "gguf", "latent-moe", "nvfp4"],
-            "siblings": []
+            "siblings": [{"rfilename": "model-skeleton.gguf"}, {"rfilename": "experts.bin"}]
         },
         {
             "id": "openbmb/MiniCPM5-15B-A2.5B",
@@ -286,6 +291,7 @@ fn gate_r_late_2026_arch_and_quant_verdicts_and_safetensors_inkling2() -> Result
         },
         {
             "id": "prism-ml/Ternary-Bonsai-2.5-27B-GGUF",
+            "gguf": {"architecture": "qwen35"},
             "pipeline_tag": "text-generation",
             "tags": ["llama.cpp", "gguf", "ternary", "base_model:Qwen/Qwen3.8-27B"],
             "siblings": [
@@ -295,6 +301,7 @@ fn gate_r_late_2026_arch_and_quant_verdicts_and_safetensors_inkling2() -> Result
         },
         {
             "id": "prism-ml/Ternary-Bonsai-2.5-27B-GGUF-ListOnly",
+            "gguf": {"architecture": "qwen35"},
             "pipeline_tag": "text-generation",
             "tags": ["llama.cpp", "gguf", "ternary", "base_model:Qwen/Qwen3.8-27B"],
             "siblings": []
@@ -340,17 +347,10 @@ fn gate_r_late_2026_arch_and_quant_verdicts_and_safetensors_inkling2() -> Result
 
     for (supported_id, expected_arch) in [
         ("Qwen/Qwen4-35B-A3B", "qwen4_moe"),
-        ("unsloth/Qwen4-35B-A3B-GGUF", "qwen4_moe"),
         ("Qwen/Qwen3.8-Flash-Next", "qwen4_exp"),
         ("openbmb/MiniCPM5-15B-A2.5B", "minicpm5_moe"),
-        (
-            "prism-ml/Ternary-Bonsai-2.5-27B-GGUF",
-            "prism_hadamard_qwen",
-        ),
-        (
-            "prism-ml/Ternary-Bonsai-2.5-27B-GGUF-ListOnly",
-            "prism_hadamard_qwen",
-        ),
+        ("prism-ml/Ternary-Bonsai-2.5-27B-GGUF", "qwen3"),
+        ("prism-ml/Ternary-Bonsai-2.5-27B-GGUF-ListOnly", "qwen3"),
     ] {
         let v = verdict(supported_id)?;
         assert!(
@@ -363,6 +363,11 @@ fn gate_r_late_2026_arch_and_quant_verdicts_and_safetensors_inkling2() -> Result
             "expected Supported({expected_arch}) for {supported_id}, got {v:?}"
         );
     }
+    // The GGUF loader has no adapter for the declared `qwen4exp`.
+    assert_eq!(
+        verdict("unsloth/Qwen4-35B-A3B-GGUF")?,
+        FlmCompatibilityVerdict::InspectRequired
+    );
     assert!(
         matches!(
             verdict("deepseek-ai/DeepSeek-V4.1-Flash")?,
@@ -376,7 +381,7 @@ fn gate_r_late_2026_arch_and_quant_verdicts_and_safetensors_inkling2() -> Result
             verdict("Edge0/Edge0-145B-q3k")?,
             FlmCompatibilityVerdict::SupportedQuantized { ref arch, bits: 3 }
                 | FlmCompatibilityVerdict::Supported { ref arch }
-                if arch == "qwen3_moe"
+                if arch == "qwen4_exp"
         ),
         "Edge0-145B-q3k StrataPack must stay supported, got {:?}",
         verdict("Edge0/Edge0-145B-q3k")?
@@ -385,10 +390,10 @@ fn gate_r_late_2026_arch_and_quant_verdicts_and_safetensors_inkling2() -> Result
         assert_eq!(
             verdict(strata_nvfp4)?,
             FlmCompatibilityVerdict::SupportedQuantized {
-                arch: "qwen3_moe".to_owned(),
+                arch: "qwen4_exp".to_owned(),
                 bits: 4,
             },
-            "StrataPack NVFP4 repo {strata_nvfp4} must be SupportedQuantized(qwen3_moe, 4)"
+            "StrataPack NVFP4 repo {strata_nvfp4} must be SupportedQuantized(qwen4_exp, 4)"
         );
     }
     assert_eq!(
@@ -414,6 +419,7 @@ fn gate_r_sizing_ignores_multi_commit_lfs_used_storage_bloat() -> Result<(), Box
     let gemma_mlx = parse_hub_model_single_json(
         br#"{
             "id": "lmstudio-community/gemma-4-E4B-it-MLX-4bit",
+            "config": {"model_type": "gemma4", "architectures": ["Gemma4ForConditionalGeneration"]},
             "pipeline_tag": "image-text-to-text",
             "tags": ["safetensors", "mlx", "4-bit", "gemma4"],
             "usedStorage": 9450000000,
@@ -539,6 +545,7 @@ fn gate_r_jargon_free_badge_strata_streaming_fit_and_quant_efficiency() -> Resul
     let strata_summary = parse_hub_model_single_json(
         br#"{
             "id": "Edge0/Edge0-145B-q3k",
+            "gguf": {"architecture": "qwen4exp"},
             "downloads": 50000,
             "likes": 900,
             "trendingScore": 300.0,

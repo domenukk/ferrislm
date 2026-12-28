@@ -28,6 +28,7 @@ pub mod search;
 pub mod search_catalog;
 pub mod search_wire;
 pub mod shard_filter;
+mod sidecar;
 pub mod sizing;
 pub mod sparse;
 pub mod strata_pack;
@@ -119,7 +120,8 @@ pub use search::{
     suggested_size_tag_from_weight_bytes,
 };
 pub use search_wire::{
-    enrich_summary_from_config_json, normalize_arch_token, parse_param_token_from_text,
+    DeclaredArchNames, declared_arch_names, enrich_summary_from_config_json, normalize_arch_token,
+    parse_param_token_from_text,
 };
 pub use shard_filter::{
     INITIAL_GGUF_HEADER_PROBE_BYTES, MAX_GGUF_HEADER_PROBE_BYTES, ShardLayerFilter, ShardRole,

@@ -1,0 +1,1463 @@
+{
+ "_golden_header": {
+  "generator": "crates/flm-tokenizer/tests/fixtures/granite/generate.py",
+  "upstream_commit": "5efab5107",
+  "command": "python3 crates/flm-tokenizer/tests/fixtures/granite/generate.py"
+ },
+ "cases": [
+  {
+   "template": "granite_docling",
+   "case": "user_only",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": true,
+   "expected": "<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+  },
+  {
+   "template": "granite_docling",
+   "case": "user_only",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": false,
+   "expected": "<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n"
+  },
+  {
+   "template": "granite_docling",
+   "case": "system_and_history",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "Sunny."
+    },
+    {
+     "role": "user",
+     "content": "Thanks"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": true,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are terse.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Sunny.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Thanks<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+  },
+  {
+   "template": "granite_docling",
+   "case": "system_and_history",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "Sunny."
+    },
+    {
+     "role": "user",
+     "content": "Thanks"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": false,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are terse.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Sunny.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Thanks<|end_of_text|>\n"
+  },
+  {
+   "template": "granite_docling",
+   "case": "later_system_turn",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "Sunny."
+    },
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "Thanks"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": true,
+   "expected": "<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Sunny.<|end_of_text|>\n<|start_of_role|>system<|end_of_role|>You are terse.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Thanks<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+  },
+  {
+   "template": "granite_docling",
+   "case": "later_system_turn",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "Sunny."
+    },
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "Thanks"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": false,
+   "expected": "<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Sunny.<|end_of_text|>\n<|start_of_role|>system<|end_of_role|>You are terse.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Thanks<|end_of_text|>\n"
+  },
+  {
+   "template": "granite_4_0",
+   "case": "user_only",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": true,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant. Please ensure responses are professional, accurate, and safe.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+  },
+  {
+   "template": "granite_4_0",
+   "case": "user_only",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": false,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant. Please ensure responses are professional, accurate, and safe.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n"
+  },
+  {
+   "template": "granite_4_0",
+   "case": "system_and_history",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "Sunny."
+    },
+    {
+     "role": "user",
+     "content": "Thanks"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": true,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are terse.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Sunny.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Thanks<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+  },
+  {
+   "template": "granite_4_0",
+   "case": "system_and_history",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "Sunny."
+    },
+    {
+     "role": "user",
+     "content": "Thanks"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": false,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are terse.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Sunny.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Thanks<|end_of_text|>\n"
+  },
+  {
+   "template": "granite_4_0",
+   "case": "later_system_turn",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "Sunny."
+    },
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "Thanks"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": true,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant. Please ensure responses are professional, accurate, and safe.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Sunny.<|end_of_text|>\n<|start_of_role|>system<|end_of_role|>You are terse.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Thanks<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+  },
+  {
+   "template": "granite_4_0",
+   "case": "later_system_turn",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "Sunny."
+    },
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "Thanks"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": false,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant. Please ensure responses are professional, accurate, and safe.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Sunny.<|end_of_text|>\n<|start_of_role|>system<|end_of_role|>You are terse.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Thanks<|end_of_text|>\n"
+  },
+  {
+   "template": "granite_4_0",
+   "case": "tools_without_system",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Look up a forecast.",
+      "parameters": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "days": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "now",
+      "description": "Current time.",
+      "parameters": {
+       "properties": {},
+       "type": "object"
+      }
+     }
+    }
+   ],
+   "add_generation_prompt": true,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Look up a forecast.\", \"parameters\": {\"properties\": {\"city\": {\"type\": \"string\"}, \"days\": {\"items\": {\"type\": \"integer\"}, \"type\": \"array\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}\n{\"type\": \"function\", \"function\": {\"name\": \"now\", \"description\": \"Current time.\", \"parameters\": {\"properties\": {}, \"type\": \"object\"}}}\n</tools>\n\nFor each tool call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>. If a tool does not exist in the provided list of tools, notify the user that you do not have the ability to fulfill the request.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+  },
+  {
+   "template": "granite_4_0",
+   "case": "tools_without_system",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Look up a forecast.",
+      "parameters": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "days": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "now",
+      "description": "Current time.",
+      "parameters": {
+       "properties": {},
+       "type": "object"
+      }
+     }
+    }
+   ],
+   "add_generation_prompt": false,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Look up a forecast.\", \"parameters\": {\"properties\": {\"city\": {\"type\": \"string\"}, \"days\": {\"items\": {\"type\": \"integer\"}, \"type\": \"array\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}\n{\"type\": \"function\", \"function\": {\"name\": \"now\", \"description\": \"Current time.\", \"parameters\": {\"properties\": {}, \"type\": \"object\"}}}\n</tools>\n\nFor each tool call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>. If a tool does not exist in the provided list of tools, notify the user that you do not have the ability to fulfill the request.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n"
+  },
+  {
+   "template": "granite_4_0",
+   "case": "tools_with_system",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Look up a forecast.",
+      "parameters": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "days": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "now",
+      "description": "Current time.",
+      "parameters": {
+       "properties": {},
+       "type": "object"
+      }
+     }
+    }
+   ],
+   "add_generation_prompt": true,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are terse.\n\nYou are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Look up a forecast.\", \"parameters\": {\"properties\": {\"city\": {\"type\": \"string\"}, \"days\": {\"items\": {\"type\": \"integer\"}, \"type\": \"array\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}\n{\"type\": \"function\", \"function\": {\"name\": \"now\", \"description\": \"Current time.\", \"parameters\": {\"properties\": {}, \"type\": \"object\"}}}\n</tools>\n\nFor each tool call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>. If a tool does not exist in the provided list of tools, notify the user that you do not have the ability to fulfill the request.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+  },
+  {
+   "template": "granite_4_0",
+   "case": "tools_with_system",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Look up a forecast.",
+      "parameters": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "days": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "now",
+      "description": "Current time.",
+      "parameters": {
+       "properties": {},
+       "type": "object"
+      }
+     }
+    }
+   ],
+   "add_generation_prompt": false,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are terse.\n\nYou are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Look up a forecast.\", \"parameters\": {\"properties\": {\"city\": {\"type\": \"string\"}, \"days\": {\"items\": {\"type\": \"integer\"}, \"type\": \"array\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}\n{\"type\": \"function\", \"function\": {\"name\": \"now\", \"description\": \"Current time.\", \"parameters\": {\"properties\": {}, \"type\": \"object\"}}}\n</tools>\n\nFor each tool call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>. If a tool does not exist in the provided list of tools, notify the user that you do not have the ability to fulfill the request.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n"
+  },
+  {
+   "template": "granite_4_0",
+   "case": "one_call",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "tool_calls": [
+      {
+       "function": {
+        "name": "get_weather",
+        "arguments": {
+         "city": "Zürich",
+         "days": [
+          1,
+          2
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "content": "{\"sky\": \"clear\"}"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Look up a forecast.",
+      "parameters": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "days": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "now",
+      "description": "Current time.",
+      "parameters": {
+       "properties": {},
+       "type": "object"
+      }
+     }
+    }
+   ],
+   "add_generation_prompt": true,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Look up a forecast.\", \"parameters\": {\"properties\": {\"city\": {\"type\": \"string\"}, \"days\": {\"items\": {\"type\": \"integer\"}, \"type\": \"array\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}\n{\"type\": \"function\", \"function\": {\"name\": \"now\", \"description\": \"Current time.\", \"parameters\": {\"properties\": {}, \"type\": \"object\"}}}\n</tools>\n\nFor each tool call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>. If a tool does not exist in the provided list of tools, notify the user that you do not have the ability to fulfill the request.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|><tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Zürich\", \"days\": [1, 2]}}\n</tool_call><|end_of_text|>\n<|start_of_role|>user<|end_of_role|>\n<tool_response>\n{\"sky\": \"clear\"}\n</tool_response><|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+  },
+  {
+   "template": "granite_4_0",
+   "case": "one_call",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "tool_calls": [
+      {
+       "function": {
+        "name": "get_weather",
+        "arguments": {
+         "city": "Zürich",
+         "days": [
+          1,
+          2
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "content": "{\"sky\": \"clear\"}"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Look up a forecast.",
+      "parameters": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "days": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "now",
+      "description": "Current time.",
+      "parameters": {
+       "properties": {},
+       "type": "object"
+      }
+     }
+    }
+   ],
+   "add_generation_prompt": false,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Look up a forecast.\", \"parameters\": {\"properties\": {\"city\": {\"type\": \"string\"}, \"days\": {\"items\": {\"type\": \"integer\"}, \"type\": \"array\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}\n{\"type\": \"function\", \"function\": {\"name\": \"now\", \"description\": \"Current time.\", \"parameters\": {\"properties\": {}, \"type\": \"object\"}}}\n</tools>\n\nFor each tool call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>. If a tool does not exist in the provided list of tools, notify the user that you do not have the ability to fulfill the request.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|><tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Zürich\", \"days\": [1, 2]}}\n</tool_call><|end_of_text|>\n<|start_of_role|>user<|end_of_role|>\n<tool_response>\n{\"sky\": \"clear\"}\n</tool_response><|end_of_text|>\n"
+  },
+  {
+   "template": "granite_4_0",
+   "case": "text_and_two_calls",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "Checking.",
+     "tool_calls": [
+      {
+       "function": {
+        "name": "get_weather",
+        "arguments": {
+         "city": "Zürich",
+         "days": [
+          1,
+          2
+         ]
+        }
+       }
+      },
+      {
+       "function": {
+        "name": "get_weather",
+        "arguments": {
+         "city": "Bern",
+         "days": []
+        }
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "content": "clear"
+    },
+    {
+     "role": "tool",
+     "content": "rain"
+    },
+    {
+     "role": "assistant",
+     "content": "Sunny."
+    },
+    {
+     "role": "user",
+     "content": "Thanks"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Look up a forecast.",
+      "parameters": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "days": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "now",
+      "description": "Current time.",
+      "parameters": {
+       "properties": {},
+       "type": "object"
+      }
+     }
+    }
+   ],
+   "add_generation_prompt": true,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are terse.\n\nYou are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Look up a forecast.\", \"parameters\": {\"properties\": {\"city\": {\"type\": \"string\"}, \"days\": {\"items\": {\"type\": \"integer\"}, \"type\": \"array\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}\n{\"type\": \"function\", \"function\": {\"name\": \"now\", \"description\": \"Current time.\", \"parameters\": {\"properties\": {}, \"type\": \"object\"}}}\n</tools>\n\nFor each tool call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>. If a tool does not exist in the provided list of tools, notify the user that you do not have the ability to fulfill the request.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Checking.\n<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Zürich\", \"days\": [1, 2]}}\n</tool_call>\n<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Bern\", \"days\": []}}\n</tool_call><|end_of_text|>\n<|start_of_role|>user<|end_of_role|>\n<tool_response>\nclear\n</tool_response>\n<tool_response>\nrain\n</tool_response><|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Sunny.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Thanks<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+  },
+  {
+   "template": "granite_4_0",
+   "case": "text_and_two_calls",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "Checking.",
+     "tool_calls": [
+      {
+       "function": {
+        "name": "get_weather",
+        "arguments": {
+         "city": "Zürich",
+         "days": [
+          1,
+          2
+         ]
+        }
+       }
+      },
+      {
+       "function": {
+        "name": "get_weather",
+        "arguments": {
+         "city": "Bern",
+         "days": []
+        }
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "content": "clear"
+    },
+    {
+     "role": "tool",
+     "content": "rain"
+    },
+    {
+     "role": "assistant",
+     "content": "Sunny."
+    },
+    {
+     "role": "user",
+     "content": "Thanks"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Look up a forecast.",
+      "parameters": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "days": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "now",
+      "description": "Current time.",
+      "parameters": {
+       "properties": {},
+       "type": "object"
+      }
+     }
+    }
+   ],
+   "add_generation_prompt": false,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are terse.\n\nYou are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Look up a forecast.\", \"parameters\": {\"properties\": {\"city\": {\"type\": \"string\"}, \"days\": {\"items\": {\"type\": \"integer\"}, \"type\": \"array\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}\n{\"type\": \"function\", \"function\": {\"name\": \"now\", \"description\": \"Current time.\", \"parameters\": {\"properties\": {}, \"type\": \"object\"}}}\n</tools>\n\nFor each tool call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>. If a tool does not exist in the provided list of tools, notify the user that you do not have the ability to fulfill the request.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Checking.\n<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Zürich\", \"days\": [1, 2]}}\n</tool_call>\n<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Bern\", \"days\": []}}\n</tool_call><|end_of_text|>\n<|start_of_role|>user<|end_of_role|>\n<tool_response>\nclear\n</tool_response>\n<tool_response>\nrain\n</tool_response><|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Sunny.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Thanks<|end_of_text|>\n"
+  },
+  {
+   "template": "granite_4_1",
+   "case": "user_only",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": true,
+   "expected": "<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+  },
+  {
+   "template": "granite_4_1",
+   "case": "user_only",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": false,
+   "expected": "<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n"
+  },
+  {
+   "template": "granite_4_1",
+   "case": "system_and_history",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "Sunny."
+    },
+    {
+     "role": "user",
+     "content": "Thanks"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": true,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are terse.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Sunny.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Thanks<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+  },
+  {
+   "template": "granite_4_1",
+   "case": "system_and_history",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "Sunny."
+    },
+    {
+     "role": "user",
+     "content": "Thanks"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": false,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are terse.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Sunny.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Thanks<|end_of_text|>\n"
+  },
+  {
+   "template": "granite_4_1",
+   "case": "later_system_turn",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "Sunny."
+    },
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "Thanks"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": true,
+   "expected": "<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Sunny.<|end_of_text|>\n<|start_of_role|>system<|end_of_role|>You are terse.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Thanks<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+  },
+  {
+   "template": "granite_4_1",
+   "case": "later_system_turn",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "Sunny."
+    },
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "Thanks"
+    }
+   ],
+   "tools": [],
+   "add_generation_prompt": false,
+   "expected": "<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Sunny.<|end_of_text|>\n<|start_of_role|>system<|end_of_role|>You are terse.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Thanks<|end_of_text|>\n"
+  },
+  {
+   "template": "granite_4_1",
+   "case": "tools_without_system",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Look up a forecast.",
+      "parameters": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "days": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "now",
+      "description": "Current time.",
+      "parameters": {
+       "properties": {},
+       "type": "object"
+      }
+     }
+    }
+   ],
+   "add_generation_prompt": true,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Look up a forecast.\", \"parameters\": {\"properties\": {\"city\": {\"type\": \"string\"}, \"days\": {\"items\": {\"type\": \"integer\"}, \"type\": \"array\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}\n{\"type\": \"function\", \"function\": {\"name\": \"now\", \"description\": \"Current time.\", \"parameters\": {\"properties\": {}, \"type\": \"object\"}}}\n</tools>\n\nFor each tool call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>. If a tool does not exist in the provided list of tools, notify the user that you do not have the ability to fulfill the request.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+  },
+  {
+   "template": "granite_4_1",
+   "case": "tools_without_system",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Look up a forecast.",
+      "parameters": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "days": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "now",
+      "description": "Current time.",
+      "parameters": {
+       "properties": {},
+       "type": "object"
+      }
+     }
+    }
+   ],
+   "add_generation_prompt": false,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Look up a forecast.\", \"parameters\": {\"properties\": {\"city\": {\"type\": \"string\"}, \"days\": {\"items\": {\"type\": \"integer\"}, \"type\": \"array\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}\n{\"type\": \"function\", \"function\": {\"name\": \"now\", \"description\": \"Current time.\", \"parameters\": {\"properties\": {}, \"type\": \"object\"}}}\n</tools>\n\nFor each tool call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>. If a tool does not exist in the provided list of tools, notify the user that you do not have the ability to fulfill the request.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n"
+  },
+  {
+   "template": "granite_4_1",
+   "case": "tools_with_system",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Look up a forecast.",
+      "parameters": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "days": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "now",
+      "description": "Current time.",
+      "parameters": {
+       "properties": {},
+       "type": "object"
+      }
+     }
+    }
+   ],
+   "add_generation_prompt": true,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are terse.\n\nYou are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Look up a forecast.\", \"parameters\": {\"properties\": {\"city\": {\"type\": \"string\"}, \"days\": {\"items\": {\"type\": \"integer\"}, \"type\": \"array\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}\n{\"type\": \"function\", \"function\": {\"name\": \"now\", \"description\": \"Current time.\", \"parameters\": {\"properties\": {}, \"type\": \"object\"}}}\n</tools>\n\nFor each tool call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>. If a tool does not exist in the provided list of tools, notify the user that you do not have the ability to fulfill the request.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+  },
+  {
+   "template": "granite_4_1",
+   "case": "tools_with_system",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Look up a forecast.",
+      "parameters": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "days": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "now",
+      "description": "Current time.",
+      "parameters": {
+       "properties": {},
+       "type": "object"
+      }
+     }
+    }
+   ],
+   "add_generation_prompt": false,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are terse.\n\nYou are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Look up a forecast.\", \"parameters\": {\"properties\": {\"city\": {\"type\": \"string\"}, \"days\": {\"items\": {\"type\": \"integer\"}, \"type\": \"array\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}\n{\"type\": \"function\", \"function\": {\"name\": \"now\", \"description\": \"Current time.\", \"parameters\": {\"properties\": {}, \"type\": \"object\"}}}\n</tools>\n\nFor each tool call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>. If a tool does not exist in the provided list of tools, notify the user that you do not have the ability to fulfill the request.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n"
+  },
+  {
+   "template": "granite_4_1",
+   "case": "one_call",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "tool_calls": [
+      {
+       "function": {
+        "name": "get_weather",
+        "arguments": {
+         "city": "Zürich",
+         "days": [
+          1,
+          2
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "content": "{\"sky\": \"clear\"}"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Look up a forecast.",
+      "parameters": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "days": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "now",
+      "description": "Current time.",
+      "parameters": {
+       "properties": {},
+       "type": "object"
+      }
+     }
+    }
+   ],
+   "add_generation_prompt": true,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Look up a forecast.\", \"parameters\": {\"properties\": {\"city\": {\"type\": \"string\"}, \"days\": {\"items\": {\"type\": \"integer\"}, \"type\": \"array\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}\n{\"type\": \"function\", \"function\": {\"name\": \"now\", \"description\": \"Current time.\", \"parameters\": {\"properties\": {}, \"type\": \"object\"}}}\n</tools>\n\nFor each tool call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>. If a tool does not exist in the provided list of tools, notify the user that you do not have the ability to fulfill the request.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|><tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Zürich\", \"days\": [1, 2]}}\n</tool_call><|end_of_text|>\n<|start_of_role|>user<|end_of_role|>\n<tool_response>\n{\"sky\": \"clear\"}\n</tool_response><|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+  },
+  {
+   "template": "granite_4_1",
+   "case": "one_call",
+   "messages": [
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "",
+     "tool_calls": [
+      {
+       "function": {
+        "name": "get_weather",
+        "arguments": {
+         "city": "Zürich",
+         "days": [
+          1,
+          2
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "content": "{\"sky\": \"clear\"}"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Look up a forecast.",
+      "parameters": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "days": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "now",
+      "description": "Current time.",
+      "parameters": {
+       "properties": {},
+       "type": "object"
+      }
+     }
+    }
+   ],
+   "add_generation_prompt": false,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Look up a forecast.\", \"parameters\": {\"properties\": {\"city\": {\"type\": \"string\"}, \"days\": {\"items\": {\"type\": \"integer\"}, \"type\": \"array\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}\n{\"type\": \"function\", \"function\": {\"name\": \"now\", \"description\": \"Current time.\", \"parameters\": {\"properties\": {}, \"type\": \"object\"}}}\n</tools>\n\nFor each tool call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>. If a tool does not exist in the provided list of tools, notify the user that you do not have the ability to fulfill the request.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|><tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Zürich\", \"days\": [1, 2]}}\n</tool_call><|end_of_text|>\n<|start_of_role|>user<|end_of_role|>\n<tool_response>\n{\"sky\": \"clear\"}\n</tool_response><|end_of_text|>\n"
+  },
+  {
+   "template": "granite_4_1",
+   "case": "text_and_two_calls",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "Checking.",
+     "tool_calls": [
+      {
+       "function": {
+        "name": "get_weather",
+        "arguments": {
+         "city": "Zürich",
+         "days": [
+          1,
+          2
+         ]
+        }
+       }
+      },
+      {
+       "function": {
+        "name": "get_weather",
+        "arguments": {
+         "city": "Bern",
+         "days": []
+        }
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "content": "clear"
+    },
+    {
+     "role": "tool",
+     "content": "rain"
+    },
+    {
+     "role": "assistant",
+     "content": "Sunny."
+    },
+    {
+     "role": "user",
+     "content": "Thanks"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Look up a forecast.",
+      "parameters": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "days": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "now",
+      "description": "Current time.",
+      "parameters": {
+       "properties": {},
+       "type": "object"
+      }
+     }
+    }
+   ],
+   "add_generation_prompt": true,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are terse.\n\nYou are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Look up a forecast.\", \"parameters\": {\"properties\": {\"city\": {\"type\": \"string\"}, \"days\": {\"items\": {\"type\": \"integer\"}, \"type\": \"array\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}\n{\"type\": \"function\", \"function\": {\"name\": \"now\", \"description\": \"Current time.\", \"parameters\": {\"properties\": {}, \"type\": \"object\"}}}\n</tools>\n\nFor each tool call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>. If a tool does not exist in the provided list of tools, notify the user that you do not have the ability to fulfill the request.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Checking.\n<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Zürich\", \"days\": [1, 2]}}\n</tool_call>\n<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Bern\", \"days\": []}}\n</tool_call><|end_of_text|>\n<|start_of_role|>user<|end_of_role|>\n<tool_response>\nclear\n</tool_response>\n<tool_response>\nrain\n</tool_response><|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Sunny.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Thanks<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>"
+  },
+  {
+   "template": "granite_4_1",
+   "case": "text_and_two_calls",
+   "messages": [
+    {
+     "role": "system",
+     "content": "You are terse."
+    },
+    {
+     "role": "user",
+     "content": "  What is the weather in Zürich & Bern?\n"
+    },
+    {
+     "role": "assistant",
+     "content": "Checking.",
+     "tool_calls": [
+      {
+       "function": {
+        "name": "get_weather",
+        "arguments": {
+         "city": "Zürich",
+         "days": [
+          1,
+          2
+         ]
+        }
+       }
+      },
+      {
+       "function": {
+        "name": "get_weather",
+        "arguments": {
+         "city": "Bern",
+         "days": []
+        }
+       }
+      }
+     ]
+    },
+    {
+     "role": "tool",
+     "content": "clear"
+    },
+    {
+     "role": "tool",
+     "content": "rain"
+    },
+    {
+     "role": "assistant",
+     "content": "Sunny."
+    },
+    {
+     "role": "user",
+     "content": "Thanks"
+    }
+   ],
+   "tools": [
+    {
+     "type": "function",
+     "function": {
+      "name": "get_weather",
+      "description": "Look up a forecast.",
+      "parameters": {
+       "properties": {
+        "city": {
+         "type": "string"
+        },
+        "days": {
+         "items": {
+          "type": "integer"
+         },
+         "type": "array"
+        }
+       },
+       "required": [
+        "city"
+       ],
+       "type": "object"
+      }
+     }
+    },
+    {
+     "type": "function",
+     "function": {
+      "name": "now",
+      "description": "Current time.",
+      "parameters": {
+       "properties": {},
+       "type": "object"
+      }
+     }
+    }
+   ],
+   "add_generation_prompt": false,
+   "expected": "<|start_of_role|>system<|end_of_role|>You are terse.\n\nYou are a helpful assistant with access to the following tools. You may call one or more tools to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Look up a forecast.\", \"parameters\": {\"properties\": {\"city\": {\"type\": \"string\"}, \"days\": {\"items\": {\"type\": \"integer\"}, \"type\": \"array\"}}, \"required\": [\"city\"], \"type\": \"object\"}}}\n{\"type\": \"function\", \"function\": {\"name\": \"now\", \"description\": \"Current time.\", \"parameters\": {\"properties\": {}, \"type\": \"object\"}}}\n</tools>\n\nFor each tool call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>. If a tool does not exist in the provided list of tools, notify the user that you do not have the ability to fulfill the request.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>  What is the weather in Zürich & Bern?\n<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Checking.\n<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Zürich\", \"days\": [1, 2]}}\n</tool_call>\n<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Bern\", \"days\": []}}\n</tool_call><|end_of_text|>\n<|start_of_role|>user<|end_of_role|>\n<tool_response>\nclear\n</tool_response>\n<tool_response>\nrain\n</tool_response><|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Sunny.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Thanks<|end_of_text|>\n"
+  }
+ ]
+}

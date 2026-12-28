@@ -797,6 +797,17 @@ mod tests {
                 );
                 assert_eq!(rendered.matches("</tools>").count(), 1, "{rendered}");
             }
+            ChatTemplateStyle::Granite => {
+                assert_eq!(
+                    rendered
+                        .matches("<|start_of_role|>user<|end_of_role|>")
+                        .count(),
+                    1,
+                    "{rendered}"
+                );
+                // The declaration block names `<tools></tools>` once in prose.
+                assert_eq!(rendered.matches("</tools>").count(), 2, "{rendered}");
+            }
             ChatTemplateStyle::Kimi => {
                 assert_eq!(
                     rendered.matches("<|im_user|>user<|im_middle|>").count(),
@@ -935,6 +946,7 @@ mod tests {
             ChatTemplateStyle::DeepSeek3,
             ChatTemplateStyle::Ministral,
             ChatTemplateStyle::Harmony,
+            ChatTemplateStyle::Granite,
         ] {
             let tpl = MdTmplChatTemplate::default_for_style(style).expect("compile style");
             let rendered = tpl

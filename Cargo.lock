@@ -2064,6 +2064,7 @@ dependencies = [
  "bytemuck",
  "flm-common",
  "flm-config",
+ "flm-model",
  "flm-safetensors",
  "flm-tokenizer",
  "fs4",

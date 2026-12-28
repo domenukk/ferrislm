@@ -23,8 +23,8 @@ use flm_common::{Error, Result};
 use sha2::{Digest, Sha256};
 
 use crate::{
-    AddedToken, AddedTokenFlags, AddedTokenIndex, BpeTokenizer, CompactTrieNode, PopcountTrie,
-    PreTokenizerKind, TokenByteArena, Tokenizer,
+    AddedToken, AddedTokenFlags, AddedTokenIndex, BpeTokenizer, CompactTrieNode, MetaspaceRule,
+    PopcountTrie, PreTokenizerKind, TokenByteArena, Tokenizer,
     bpe::{BYTE_VOCAB_SIZE, PrecompiledBpeParts, TokenKind},
     bpe_constants::filenames,
     byte_table::ByteTokenTable,
@@ -57,6 +57,8 @@ const FLAG_ADD_BOS: u32 = 1 << 0;
 
 /// Bit flag indicating `add_eos_token` is enabled.
 const FLAG_ADD_EOS: u32 = 1 << 1;
+
+// Bits 2 to 5 hold the `MetaspaceRule`, see `MetaspaceRule::to_flags`.
 
 /// Canonical companion files checked in strict priority order for SHA-256 digest computation.
 pub const COMPANION_FILES: [&str; 5] = [
@@ -268,6 +270,7 @@ pub fn serialize_bpe(tok: &BpeTokenizer, source_digest: [u8; 32]) -> Result<Vec<
     if tok.should_add_eos_token() {
         flags |= FLAG_ADD_EOS;
     }
+    flags |= tok.metaspace_rule().to_flags();
 
     // 5. Reserve header (128 bytes) and write payload sections
     buf.resize(HEADER_LEN, 0);
@@ -408,6 +411,15 @@ pub fn deserialize_bpe_from_reader<R: Read>(
     let pre_tok_val = read_u32(&header, 52)?;
     let pre_tokenizer_kind = PreTokenizerKind::from_u32(pre_tok_val)?;
     let flags = read_u32(&header, 56)?;
+    let metaspace = match MetaspaceRule::from_flags(flags) {
+        Some(rule) => rule,
+        None if pre_tokenizer_kind == PreTokenizerKind::Metaspace => {
+            return Err(Error::Config(format!(
+                "flmtok file does not record how Metaspace marks word boundaries; {RECOMPILE_HINT}"
+            )));
+        }
+        None => MetaspaceRule::VERBATIM,
+    };
 
     let bos_token = read_optional_token(&header, 60)?;
     let eos_token = read_optional_token(&header, 64)?;
@@ -575,6 +587,7 @@ pub fn deserialize_bpe_from_reader<R: Read>(
         add_bos_token: (flags & FLAG_ADD_BOS) != 0,
         add_eos_token: (flags & FLAG_ADD_EOS) != 0,
         pre_tokenizer_kind,
+        metaspace,
     };
 
     Ok(BpeTokenizer::from_precompiled_parts(parts))

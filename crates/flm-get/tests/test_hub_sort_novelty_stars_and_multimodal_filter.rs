@@ -242,7 +242,8 @@ fn test_multimodal_filter_and_sort_classification_without_false_positives() {
     );
     // CreatedAt sort puts 2026-09-22 (Qwen2.5-Omni-7B) first among multimodal models
     assert_eq!(mm_results[0].repo_id, "Qwen/Qwen2.5-Omni-7B");
-    assert_eq!(mm_results[1].repo_id, "Qwen/Qwen3-VL-4B-Instruct");
+    // Qwen3-VL is newer than Gemma 4, but no adapter claims its class, so it ranks below.
+    assert_eq!(mm_results[1].repo_id, "google/gemma-4-e4b-it");
     assert!(mm_results[0].device_fit.is_some());
 
     // Verify Omni filter only returns Qwen2.5-Omni-7B
@@ -287,7 +288,8 @@ fn test_multimodal_filter_and_sort_classification_without_false_positives() {
         },
     );
     assert_eq!(deduped.len(), 7);
-    assert_eq!(deduped[0].repo_id, "openai/whisper-large-v3-turbo");
+    // Whisper has more likes, but no adapter claims it, so supported models rank first.
+    assert_eq!(deduped[0].repo_id, "Qwen/Qwen2.5-Omni-7B");
 
     // Verify DeviceFitSummary streamed MoE vs resident Dense
     let fit_moe = DeviceFitSummary::estimate(

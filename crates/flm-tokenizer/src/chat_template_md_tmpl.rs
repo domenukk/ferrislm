@@ -599,7 +599,8 @@ impl MdTmplChatTemplate {
             | ChatTemplateStyle::Glm4
             | ChatTemplateStyle::Phi3
             | ChatTemplateStyle::Phi4
-            | ChatTemplateStyle::Kimi => GEMMA4_MD_TMPL,
+            | ChatTemplateStyle::Kimi
+            | ChatTemplateStyle::Granite => GEMMA4_MD_TMPL,
             ChatTemplateStyle::GigaChat4 => GIGACHAT4_MD_TMPL,
             ChatTemplateStyle::Inkling2 => INKLING2_MD_TMPL,
             ChatTemplateStyle::DeepSeek3 => DEEPSEEK3_MD_TMPL,
@@ -673,6 +674,17 @@ fn render_message_turn_for_style(
                 &mut rendered_turn,
             ) {
                 tracing::warn!(error = %err, "Inkling-2 md-tmpl single turn render error");
+            }
+        }
+        ChatTemplateStyle::Granite => {
+            if let Err(err) = dialects::granite::render_granite_turn_into(
+                msg,
+                body_text,
+                next_msg,
+                in_tool_run,
+                &mut rendered_turn,
+            ) {
+                tracing::warn!(error = %err, "Granite md-tmpl single turn render error");
             }
         }
         ChatTemplateStyle::Gemma2
@@ -774,6 +786,14 @@ pub fn build_render_context_with_format(
                 messages,
                 tools,
                 thinking,
+                &mut sys_buf,
+            )?;
+        }
+        ChatTemplateStyle::Granite => {
+            dialects::granite::render_granite_header_into(
+                messages.first().filter(|m| m.role == ChatRole::System),
+                tools,
+                None,
                 &mut sys_buf,
             )?;
         }
@@ -1138,6 +1158,7 @@ mod tests {
             ChatTemplateStyle::Harmony,
             ChatTemplateStyle::GigaChat4,
             ChatTemplateStyle::Inkling2,
+            ChatTemplateStyle::Granite,
         ];
         for style in styles {
             let tpl = MdTmplChatTemplate::default_for_style(style).expect("compile style");

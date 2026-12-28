@@ -67,6 +67,9 @@ const fn marker_of(style: ChatTemplateStyle) -> &'static str {
         ChatTemplateStyle::Inkling2 => {
             flm_tokenizer::chat_template::dialects::inkling2::INKLING2_MESSAGE_USER
         }
+        ChatTemplateStyle::Granite => {
+            flm_tokenizer::chat_template::dialects::granite::GRANITE_ROLE_START
+        }
     }
 }
 
@@ -86,7 +89,8 @@ const fn other_style(style: ChatTemplateStyle) -> ChatTemplateStyle {
         | ChatTemplateStyle::Phi4
         | ChatTemplateStyle::Kimi
         | ChatTemplateStyle::GigaChat4
-        | ChatTemplateStyle::Inkling2 => ChatTemplateStyle::Bailing,
+        | ChatTemplateStyle::Inkling2
+        | ChatTemplateStyle::Granite => ChatTemplateStyle::Bailing,
     }
 }
 

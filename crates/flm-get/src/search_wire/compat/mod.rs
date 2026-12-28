@@ -3,21 +3,26 @@
 #![forbid(unsafe_code)]
 
 mod arch;
+mod evidence;
+mod families;
 mod quant;
 
 use std::path::Path;
 
 pub use arch::normalize_arch_token;
 pub(crate) use arch::{contains_bounded_token, contains_left_bounded_prefix};
+pub use families::{DeclaredArchNames, declared_arch_names};
 pub(crate) use quant::{
     is_mxfp4_hint, is_mxfp4_quant_wire, is_unquantized_hint, is_valid_mlx_affine_params,
     quant_bits_from_hint,
 };
 
+use self::evidence::{ArchEvidence, WeightContainer, declared_arch_tags};
 use super::{HubModelConfigWire, HubModelSafetensorsWire, HubSiblingWire};
 use crate::{
     model_meta::TAG_PREFIX_SHARD_COUNT,
     search::FlmCompatibilityVerdict,
+    sidecar::{DRAFT_METHOD_NAMES, DRAFT_METHOD_PREFIXES},
     strata_pack::{STRATA_FILE_EXPERTS_BIN, STRATA_FILE_SKELETON_GGUF},
 };
 
@@ -92,17 +97,9 @@ const TAG_EDGE0: &str = "edge0";
 const TAG_LATENT_MOE: &str = "latent-moe";
 const EXT_SAFETENSORS: &str = "safetensors";
 const EXT_STRATA: &str = "strata";
-/// Left-bounded prefixes identifying speculative draft-only sidecar repositories.
-const SPECULATIVE_DRAFT_PREFIXES: &[&str] = &["dflash", "dspark"];
-/// Bounded tokens identifying speculative draft-only sidecar repositories.
-const SPECULATIVE_DRAFT_EXACT_TOKENS: &[&str] = &[
-    "eagle3",
-    "eagle-3",
-    "eagle_3",
-    "speculative-draft",
-    "draft-model",
-];
-const REASON_SPECULATIVE_DRAFT_ONLY: &str = "Speculative draft sidecar repository (DFlash/DSpark/EAGLE-3); standalone base model weights required";
+/// Spelled-out names of draft-only repositories, besides the draft methods of [`crate::sidecar`].
+const DRAFT_REPO_TOKENS: &[&str] = &["eagle-3", "eagle_3", "speculative-draft", "draft-model"];
+const REASON_SPECULATIVE_DRAFT_ONLY: &str = "Speculative draft sidecar repository (DFlash/DSpark/DSpine/EAGLE-3); standalone base model weights required";
 /// Minimum `safetensors` parameter count indicating standalone base weights rather than a small
 /// PEFT/LoRA adapter when `siblings` is omitted by Hugging Face list endpoints (`L202`).
 const MIN_STANDALONE_BASE_SAFETENSORS_PARAMS: u64 = 500_000_000;
@@ -249,29 +246,32 @@ pub(crate) fn has_single_file_strata_sibling(siblings: &[HubSiblingWire]) -> boo
     })
 }
 
+fn has_strata_pack_siblings(siblings: &[HubSiblingWire]) -> bool {
+    [STRATA_FILE_EXPERTS_BIN, STRATA_FILE_SKELETON_GGUF]
+        .iter()
+        .all(|file| {
+            siblings
+                .iter()
+                .any(|s| sibling_basename_lower(&s.rfilename) == *file)
+        })
+}
+
 pub(crate) fn is_strata_pack_repo(
     lower_repo: &str,
     lower_tags: &[String],
     siblings: &[HubSiblingWire],
 ) -> bool {
-    let has_experts_bin = siblings
-        .iter()
-        .any(|s| sibling_basename_lower(&s.rfilename) == STRATA_FILE_EXPERTS_BIN);
-    let has_skeleton_gguf = siblings
-        .iter()
-        .any(|s| sibling_basename_lower(&s.rfilename) == STRATA_FILE_SKELETON_GGUF);
-    if has_experts_bin && has_skeleton_gguf {
-        return true;
-    }
-    crate::modality::is_strata_pack_metadata(lower_repo, lower_tags)
+    has_strata_pack_siblings(siblings)
+        || crate::modality::is_strata_pack_metadata(lower_repo, lower_tags)
 }
 
 fn has_speculative_draft_marker(lower: &str) -> bool {
-    SPECULATIVE_DRAFT_PREFIXES
+    DRAFT_METHOD_PREFIXES
         .iter()
         .any(|prefix| contains_left_bounded_prefix(lower, prefix))
-        || SPECULATIVE_DRAFT_EXACT_TOKENS
+        || DRAFT_METHOD_NAMES
             .iter()
+            .chain(DRAFT_REPO_TOKENS)
             .any(|tok| contains_bounded_token(lower, tok))
 }
 
@@ -303,10 +303,10 @@ fn is_speculative_draft_sidecar_repo(
 }
 
 fn reject_non_generative_repo(
-    lower_repo: &str,
     lower_tags: &[String],
     config: Option<&HubModelConfigWire>,
     pipeline_tag: Option<&str>,
+    family: Option<&str>,
 ) -> Option<String> {
     if lower_tags
         .iter()
@@ -330,9 +330,9 @@ fn reject_non_generative_repo(
     if let Some(pipe) = pipeline_tag {
         let lower_pipe = pipe.trim().to_ascii_lowercase();
         let allow_audio_out = matches!(lower_pipe.as_str(), "text-to-speech" | "text-to-audio")
-            && arch::is_supported_audio_out_repo(lower_repo, lower_tags, config);
+            && family.is_some_and(arch::is_audio_out_family);
         let allow_image_out = matches!(lower_pipe.as_str(), "text-to-image" | "image-to-image")
-            && arch::is_supported_image_out_repo(lower_repo, lower_tags, config);
+            && family.is_some_and(arch::is_image_out_family);
         if !allow_audio_out
             && !allow_image_out
             && NON_GENERATIVE_PIPELINE_TAGS.contains(&lower_pipe.as_str())
@@ -344,7 +344,10 @@ fn reject_non_generative_repo(
 }
 
 pub(crate) fn infer_compatibility_verdict(input: &CompatEvalInput<'_>) -> FlmCompatibilityVerdict {
-    let lower_repo = input.repo_id.to_ascii_lowercase();
+    // The owner says nothing about the checkpoint, so only the model name is ever matched.
+    let lower_repo = super::split_repo_owner_and_name(input.repo_id)
+        .1
+        .to_ascii_lowercase();
     let lower_tags: Vec<String> = input.tags.iter().map(|t| t.to_ascii_lowercase()).collect();
 
     // 1. Reject PEFT/LoRA adapter repositories BEFORE architecture matching so adapters like
@@ -356,38 +359,51 @@ pub(crate) fn infer_compatibility_verdict(input: &CompatEvalInput<'_>) -> FlmCom
         };
     }
 
-    if is_speculative_draft_sidecar_repo(&lower_repo, &lower_tags, input.config) {
-        return FlmCompatibilityVerdict::Unsupported {
-            reason: REASON_SPECULATIVE_DRAFT_ONLY.to_owned(),
-        };
-    }
-
-    // 1b. Explicitly reject dedicated multimodal/speech architectures not yet registered in
-    // `flm-model`'s `ArchRegistry` for standalone `flm run` (`neo_chat`, `qwen3_tts`) with a
-    // specific reason naming the dedicated pipeline / `ArchRegistry` requirement.
-    if let Some(reason) =
-        arch::detect_dedicated_pipeline_only_arch_reason(&lower_repo, &lower_tags, input.config)
-    {
-        return FlmCompatibilityVerdict::Unsupported { reason };
-    }
-
-    // 2. Reject non-generative pipelines, diffusion repos, and non-generative architecture classes.
-    if let Some(reason) =
-        reject_non_generative_repo(&lower_repo, &lower_tags, input.config, input.pipeline_tag)
-    {
-        return FlmCompatibilityVerdict::Unsupported { reason };
-    }
-
-    // 3. Reject remaining unimplemented architectures (`deepseek_v41*`), unknown looped
-    // transformers, non-`gigachat4` `GatedNorm`, invalid `gigachat4` flags, and unsupported quants.
     let has_safetensors_weights = has_base_safetensors_sibling(input.siblings)
         || (input.siblings.is_empty() && lower_tags.iter().any(|t| t == TAG_SAFETENSORS));
     let has_gguf_weights = has_base_gguf_sibling(input.siblings)
         || (input.siblings.is_empty() && lower_tags.iter().any(|t| t == TAG_GGUF));
     let is_gguf_only = has_gguf_weights && !has_safetensors_weights;
     let is_strata_pack = is_strata_pack_repo(&lower_repo, &lower_tags, input.siblings);
-    let is_inkling2 = arch::is_inkling2_loop_repo(&lower_repo, &lower_tags, input.config);
-    let is_inkling2_family = arch::is_inkling2_family_repo(&lower_repo, &lower_tags, input.config);
+
+    let evidence = ArchEvidence::gather(input.config, &lower_tags);
+    let has_supported_gguf_alt = has_gguf_weights
+        && !is_gguf_only
+        && evidence.supported_family(WeightContainer::Gguf).is_some();
+    let container = if has_strata_pack_siblings(input.siblings) {
+        WeightContainer::StrataPack
+    } else if is_gguf_only || (has_supported_gguf_alt && quant::has_nvfp4_tag(&lower_tags)) {
+        WeightContainer::Gguf
+    } else {
+        WeightContainer::SafeTensors
+    };
+    let family = evidence.supported_family(container);
+    // A name or free-form tag may only stand in for an architecture the checkpoint leaves out.
+    let declared_tags = declared_arch_tags(&lower_tags);
+    let (name_hint, tag_hints): (&str, &[String]) = if evidence.is_declared() {
+        ("", &declared_tags)
+    } else {
+        (&lower_repo, &lower_tags)
+    };
+
+    // Full models are often tagged with the draft method they ship a head for.
+    if is_speculative_draft_sidecar_repo(&lower_repo, tag_hints, input.config) {
+        return FlmCompatibilityVerdict::Unsupported {
+            reason: REASON_SPECULATIVE_DRAFT_ONLY.to_owned(),
+        };
+    }
+
+    // 2. Reject non-generative pipelines, diffusion repos, and non-generative architecture classes.
+    if let Some(reason) =
+        reject_non_generative_repo(&lower_tags, input.config, input.pipeline_tag, family)
+    {
+        return FlmCompatibilityVerdict::Unsupported { reason };
+    }
+
+    // 3. Reject remaining unimplemented architectures (`deepseek_v41*`), unknown looped
+    // transformers, non-`gigachat4` `GatedNorm`, invalid `gigachat4` flags, and unsupported quants.
+    let is_inkling2 = arch::is_inkling2_loop_repo(name_hint, tag_hints, input.config);
+    let is_inkling2_family = arch::is_inkling2_family_repo(name_hint, tag_hints, input.config);
 
     let quant_ctx = quant::QuantValidationContext {
         lower_repo: &lower_repo,
@@ -396,20 +412,20 @@ pub(crate) fn infer_compatibility_verdict(input: &CompatEvalInput<'_>) -> FlmCom
         config: input.config,
         quantization_hint: input.quantization_hint,
         is_gguf_only,
+        has_supported_gguf_alt,
         is_strata_pack,
         is_inkling2,
         is_inkling2_family,
     };
-    if let Some(reason) = arch::detect_unsupported_late_2026_arch_reason(
-        &lower_repo,
-        &lower_tags,
-        input.config,
-        is_strata_pack,
-    )
-    .or_else(|| arch::detect_looped_architecture_reason(&lower_repo, &lower_tags, input.config))
-    .or_else(|| arch::detect_unsupported_norm_type_reason(input.config))
-    .or_else(|| arch::detect_unsupported_gigachat4_config_reason(input.config))
-    .or_else(|| quant::detect_unsupported_quantization_reason(&quant_ctx))
+    if let Some(reason) =
+        arch::detect_unsupported_late_2026_arch_reason(name_hint, tag_hints, input.config)
+            .or_else(|| {
+                arch::detect_looped_architecture_reason(name_hint, &lower_tags, input.config)
+            })
+            .or_else(|| arch::detect_unsupported_norm_type_reason(input.config))
+            .or_else(|| arch::detect_unsupported_gigachat4_config_reason(input.config))
+            .or_else(|| arch::detect_unsupported_bailing_config_reason(input.config))
+            .or_else(|| quant::detect_unsupported_quantization_reason(&quant_ctx))
     {
         return FlmCompatibilityVerdict::Unsupported { reason };
     }
@@ -433,8 +449,7 @@ pub(crate) fn infer_compatibility_verdict(input: &CompatEvalInput<'_>) -> FlmCom
     }
 
     // 5. Classify SafeTensors/MLX, GGUF, and multi-file StrataPack repositories by architecture.
-    if let Some(detected_arch) = arch::detect_supported_arch(&lower_repo, &lower_tags, input.config)
-    {
+    if let Some(detected_arch) = family.map(str::to_owned) {
         if detected_arch == arch::ARCH_CANONICAL_GIGACHAT4 && is_gguf_only {
             return FlmCompatibilityVerdict::Unsupported {
                 reason: format!(

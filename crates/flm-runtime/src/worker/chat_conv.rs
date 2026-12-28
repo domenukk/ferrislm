@@ -534,6 +534,9 @@ pub fn compute_boundaries_from_rendered<T: flm_tokenizer::Tokenizer + ?Sized>(
             flm_tokenizer::chat_template::ChatTemplateStyle::Inkling2 => {
                 flm_tokenizer::chat_template::dialects::inkling2::INKLING2_END_MESSAGE
             }
+            flm_tokenizer::chat_template::ChatTemplateStyle::Granite => {
+                flm_tokenizer::chat_template::dialects::granite::GRANITE_TURN_CLOSE_NL
+            }
             flm_tokenizer::chat_template::ChatTemplateStyle::Gemma2 => "<end_of_turn>\n",
             flm_tokenizer::chat_template::ChatTemplateStyle::Glm4 => "<|user|>\n",
             flm_tokenizer::chat_template::ChatTemplateStyle::Phi3

@@ -456,25 +456,35 @@ impl Tokenizer for UnigramTokenizer {
 
         if options.parse_special {
             let mut cursor = 0usize;
-            let mut is_first_segment = self.add_space_prefix;
+            let mut starts_input = true;
             while cursor < text.len() {
                 let Some(found) = self.added_tokens.find_from(text, cursor) else {
                     if let Some(tail) = text.get(cursor..) {
-                        self.encode_plain_segment(tail, is_first_segment, scratch, out)?;
+                        self.encode_plain_segment(
+                            tail,
+                            self.prepend_scheme.prepends(starts_input),
+                            scratch,
+                            out,
+                        )?;
                     }
                     break;
                 };
                 if let Some(segment) = text.get(cursor..found.start)
                     && !segment.is_empty()
                 {
-                    self.encode_plain_segment(segment, is_first_segment, scratch, out)?;
+                    self.encode_plain_segment(
+                        segment,
+                        self.prepend_scheme.prepends(starts_input),
+                        scratch,
+                        out,
+                    )?;
                 }
                 out.push(found.id);
                 cursor = found.end.max(cursor.saturating_add(1));
-                is_first_segment = false;
+                starts_input = false;
             }
         } else {
-            self.encode_plain_segment(text, self.add_space_prefix, scratch, out)?;
+            self.encode_plain_segment(text, self.prepend_scheme.prepends(true), scratch, out)?;
         }
 
         if options.add_special

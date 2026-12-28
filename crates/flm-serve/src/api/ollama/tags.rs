@@ -11,7 +11,10 @@
 use std::{collections::HashMap, sync::Arc};
 
 use axum::{Json, extract::State, response::Response};
-use flm_tokenizer::{chat_template::markers, chat_template_dialects::extended};
+use flm_tokenizer::{
+    chat_template::markers,
+    chat_template_dialects::{extended, granite},
+};
 
 use crate::{
     api::ollama::{
@@ -232,6 +235,16 @@ const fn standard_modelfile_spec(style: ChatTemplateStyle) -> Option<StandardMod
             user_close: extended::PHI4_IM_END,
             asst_open: extended::PHI4_ASSISTANT_START,
             stop_marker: extended::PHI4_IM_END,
+            mandatory_system: false,
+        }),
+        ChatTemplateStyle::Granite => Some(StandardModelfileSpec {
+            preamble: "",
+            sys_open: granite::GRANITE_SYSTEM_START,
+            sys_close: granite::GRANITE_TURN_CLOSE_NL,
+            user_open: granite::GRANITE_USER_START,
+            user_close: granite::GRANITE_TURN_CLOSE_NL,
+            asst_open: granite::GRANITE_ASSISTANT_START,
+            stop_marker: granite::GRANITE_TURN_CLOSE,
             mandatory_system: false,
         }),
         ChatTemplateStyle::Kimi => Some(StandardModelfileSpec {
@@ -857,7 +870,7 @@ mod tests {
 
     #[test]
     fn modelfile_templates_are_balanced_and_convertible_for_all_styles() {
-        const ALL_STYLES: [ChatTemplateStyle; 14] = [
+        const ALL_STYLES: [ChatTemplateStyle; 15] = [
             ChatTemplateStyle::Bailing,
             ChatTemplateStyle::ChatMl,
             ChatTemplateStyle::Gemma2,
@@ -872,6 +885,7 @@ mod tests {
             ChatTemplateStyle::DeepSeek3,
             ChatTemplateStyle::Ministral,
             ChatTemplateStyle::Harmony,
+            ChatTemplateStyle::Granite,
         ];
 
         let sample_msgs = [
@@ -895,7 +909,8 @@ mod tests {
                 | ChatTemplateStyle::Qwen3Coder
                 | ChatTemplateStyle::DeepSeek3
                 | ChatTemplateStyle::Ministral
-                | ChatTemplateStyle::Harmony => {}
+                | ChatTemplateStyle::Harmony
+                | ChatTemplateStyle::Granite => {}
             }
             let rendered = render_modelfile_template(&Ok(style));
             let if_count = rendered.template.matches(OLLAMA_TPL_IF_PREFIX).count();

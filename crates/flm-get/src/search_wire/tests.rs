@@ -212,6 +212,7 @@ fn test_quant_bits_from_hint_late_2026_formats() {
 fn test_mxfp4_gguf_filename_unlocks_gpt_oss_20b_as_supported_quantized() {
     let raw = br#"{
         "id": "unsloth/gpt-oss-20b-GGUF",
+        "gguf": {"architecture": "gpt-oss"},
         "downloads": 320000,
         "likes": 1500,
         "pipeline_tag": "text-generation",
@@ -235,6 +236,7 @@ fn test_mxfp4_gguf_filename_unlocks_gpt_oss_20b_as_supported_quantized() {
     // Lowercase mxfp4 filename & list-only MXFP4 (4.25 bpw = 17 bytes per 32 weights).
     let lowercase_raw = br#"{
         "id": "community/gpt-oss-20b-GGUF",
+        "gguf": {"architecture": "gpt-oss"},
         "pipeline_tag": "text-generation",
         "tags": ["gguf", "gpt_oss"],
         "siblings": [
@@ -272,14 +274,14 @@ fn test_mxfp4_gguf_filename_unlocks_gpt_oss_20b_as_supported_quantized() {
 }
 
 #[test]
-fn test_list_search_supports_prism_hadamard_qwen_and_ternary_bonsai_even_without_siblings() {
+fn test_list_search_classifies_prism_hadamard_by_declared_architecture_only() {
     assert_eq!(
         super::normalize_arch_token("prism_hadamard_qwen35"),
         Some("prism_hadamard_qwen")
     );
     assert_eq!(
         super::normalize_arch_token("prism-ml/prism-hadamard-qwen3.5-27b"),
-        Some("prism_hadamard_qwen")
+        None
     );
 
     let payload = br#"[
@@ -287,7 +289,7 @@ fn test_list_search_supports_prism_hadamard_qwen_and_ternary_bonsai_even_without
             "id": "prism-ml/Prism-Hadamard-Qwen3.5-27B",
             "pipeline_tag": "text-generation",
             "tags": ["transformers", "safetensors", "prism_hadamard_qwen35"],
-            "config": {"model_type": "prism_hadamard_qwen35", "architectures": ["PrismHadamardQwen35ForCausalLM"]},
+            "config": {"model_type": "prism_hadamard_qwen35"},
             "siblings": []
         },
         {
@@ -298,6 +300,7 @@ fn test_list_search_supports_prism_hadamard_qwen_and_ternary_bonsai_even_without
         },
         {
             "id": "prism-ml/Ternary-Bonsai-2.5-27B-GGUF",
+            "gguf": {"architecture": "qwen35"},
             "pipeline_tag": "text-generation",
             "tags": ["gguf", "2-bit", "ternary", "base_model:Qwen/Qwen3.8-27B"],
             "siblings": []
@@ -317,18 +320,31 @@ fn test_list_search_supports_prism_hadamard_qwen_and_ternary_bonsai_even_without
     };
     let items = parse_hub_models_search_json(payload, &query).expect("parse list");
     assert_eq!(items.len(), 4);
-    for item in &items {
-        assert!(
-            matches!(
-                item.compatibility,
-                FlmCompatibilityVerdict::Supported { ref arch }
-                    | FlmCompatibilityVerdict::SupportedQuantized { ref arch, .. }
-                    if arch == "prism_hadamard_qwen"
-            ),
-            "expected Supported(prism_hadamard_qwen) for {}, got {:?}",
-            item.repo_id,
-            item.compatibility
-        );
+    let family = |id: &str| {
+        let item = items
+            .iter()
+            .find(|m| m.repo_id == id)
+            .unwrap_or_else(|| panic!("missing {id}"));
+        match &item.compatibility {
+            FlmCompatibilityVerdict::Supported { arch }
+            | FlmCompatibilityVerdict::SupportedQuantized { arch, .. } => Some(arch.clone()),
+            FlmCompatibilityVerdict::InspectRequired => None,
+            FlmCompatibilityVerdict::Unsupported { reason } => panic!("{id}: {reason}"),
+        }
+    };
+    assert_eq!(
+        family("prism-ml/Prism-Hadamard-Qwen3.5-27B").as_deref(),
+        Some("prism_hadamard_qwen")
+    );
+    assert_eq!(
+        family("prism-ml/Ternary-Bonsai-2.5-27B-GGUF").as_deref(),
+        Some("qwen3")
+    );
+    for undeclared in [
+        "prism-ml/Prism-Hadamard-Qwen3.5-27B-ListOnly",
+        "prism-ml/Ternary-Bonsai-2.5-27B",
+    ] {
+        assert_eq!(family(undeclared), None, "{undeclared}");
     }
 }
 
@@ -487,6 +503,7 @@ fn test_supports_ternary_bonsai_q2_and_rejects_exl2_exl3_and_speculative_draft_r
     let payload = br#"[
         {
             "id": "prism-ml/Ternary-Bonsai-2.5-27B-GGUF",
+            "gguf": {"architecture": "qwen35"},
             "pipeline_tag": "text-generation",
             "tags": ["gguf", "gguf:q2_0", "base_model:Qwen/Qwen3.8-27B"],
             "siblings": [{"rfilename": "Ternary-Bonsai-2.5-27B-Q2_0.gguf", "size": 9200000000}]
@@ -537,7 +554,7 @@ fn test_supports_ternary_bonsai_q2_and_rejects_exl2_exl3_and_speculative_draft_r
             assert_eq!(
                 item.compatibility,
                 FlmCompatibilityVerdict::SupportedQuantized {
-                    arch: "prism_hadamard_qwen".to_owned(),
+                    arch: "qwen3".to_owned(),
                     bits: 2,
                 }
             );
@@ -559,12 +576,12 @@ fn test_supports_ternary_bonsai_q2_and_rejects_exl2_exl3_and_speculative_draft_r
 fn test_l207_trending_families_and_output_modalities_supported_while_diffusers_fail_closed() {
     let payload = br#"[
         {"id":"Qwen/Qwen4-35B-A3B","pipeline_tag":"image-text-to-text","tags":["safetensors","qwen4_moe"],"siblings":[{"rfilename":"model-00001-of-00008.safetensors"}],"config":{"model_type":"qwen4_moe","architectures":["Qwen4MoeForConditionalGeneration"]}},
-        {"id":"unsloth/Qwen4-35B-A3B-GGUF","pipeline_tag":"text-generation","tags":["gguf","unsloth"],"siblings":[{"rfilename":"Qwen4-35B-A3B-Q4_K_M.gguf","size":21000000000}]},
-        {"id":"ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF","pipeline_tag":"text-generation","tags":["gguf"],"siblings":[{"rfilename":"Qwen4-35B-A3B-GSQ-RCO-IQ2_S.gguf","size":12000000000}]},
+        {"id":"unsloth/Qwen4-35B-A3B-GGUF","gguf":{"architecture":"qwen4exp"},"pipeline_tag":"text-generation","tags":["gguf","unsloth"],"siblings":[{"rfilename":"Qwen4-35B-A3B-Q4_K_M.gguf","size":21000000000}]},
+        {"id":"ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF","gguf":{"architecture":"qwen4exp"},"pipeline_tag":"text-generation","tags":["gguf"],"siblings":[{"rfilename":"Qwen4-35B-A3B-GSQ-RCO-IQ2_S.gguf","size":12000000000}]},
         {"id":"openbmb/MiniCPM5-15B-A2.5B","pipeline_tag":"text-generation","tags":["safetensors","minicpm5_moe"],"siblings":[{"rfilename":"model.safetensors"}],"config":{"model_type":"minicpm5_moe","architectures":["MiniCPM5MoeForCausalLM"]}},
         {"id":"Amazon-FMR/Ergo","pipeline_tag":"text-generation","tags":["safetensors","ergo"],"siblings":[{"rfilename":"model.safetensors"}],"config":{"model_type":"ergo","architectures":["ErgoForCausalLM"]}},
         {"id":"google/gemma-4-12B-it","pipeline_tag":"image-text-to-text","tags":["safetensors","gemma4_unified"],"siblings":[{"rfilename":"model.safetensors"}],"config":{"model_type":"gemma4_unified","architectures":["Gemma4UnifiedForConditionalGeneration"]}},
-        {"id":"zai-org/GLM-5.3-Flash","pipeline_tag":"text-generation","tags":["safetensors","glm5_next"],"siblings":[{"rfilename":"model.safetensors"}],"config":{"model_type":"glm5_next","architectures":["Glm5NextForCausalLM"]}},
+        {"id":"zai-org/GLM-5.3-Flash","pipeline_tag":"text-generation","tags":["safetensors","glm5_next"],"siblings":[{"rfilename":"model.safetensors"}],"config":{"model_type":"glm5_next","architectures":["Glm5NextForConditionalGeneration"]}},
         {"id":"sensenova/SenseNova-Loop-9B","pipeline_tag":"image-text-to-text","tags":["safetensors","sensenova_loop","looped-transformer"],"siblings":[{"rfilename":"model.safetensors"}],"config":{"model_type":"sensenova_loop","architectures":["SenseNovaLoopForConditionalGeneration"]}},
         {"id":"LiquidAI/LFM3-Omni-2B","pipeline_tag":"any-to-any","tags":["safetensors","lfm3_omni"],"siblings":[{"rfilename":"model.safetensors"}],"config":{"model_type":"lfm3_omni","architectures":["Lfm3OmniForConditionalGeneration"]}},
         {"id":"LiquidAI/LFM3-Audio-2B","pipeline_tag":"audio-text-to-text","tags":["safetensors","lfm3_audio"],"siblings":[{"rfilename":"model.safetensors"}],"config":{"model_type":"lfm3_audio","architectures":["Lfm3AudioForConditionalGeneration"]}},
@@ -589,8 +606,6 @@ fn test_l207_trending_families_and_output_modalities_supported_while_diffusers_f
 
     for (id, expected_arch) in [
         ("Qwen/Qwen4-35B-A3B", "qwen4_moe"),
-        ("unsloth/Qwen4-35B-A3B-GGUF", "qwen4_moe"),
-        ("ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF", "qwen4_moe"),
         ("openbmb/MiniCPM5-15B-A2.5B", "minicpm5_moe"),
         ("Amazon-FMR/Ergo", "ergo"),
         ("google/gemma-4-12B-it", "gemma4_unified"),
@@ -609,6 +624,18 @@ fn test_l207_trending_families_and_output_modalities_supported_while_diffusers_f
             ),
             "expected supported arch '{expected_arch}' for {id}, got {:?}",
             item.compatibility
+        );
+    }
+
+    // The GGUF loader has no adapter for the `qwen4exp` these files declare.
+    for id in [
+        "unsloth/Qwen4-35B-A3B-GGUF",
+        "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF",
+    ] {
+        assert_eq!(
+            find(id).compatibility,
+            FlmCompatibilityVerdict::InspectRequired,
+            "{id}"
         );
     }
 
@@ -734,6 +761,7 @@ fn test_gguf_estimated_disk_bytes_sums_selected_sharded_quant_and_excludes_sidec
 
     let qwen4_with_lfs_sizes = br#"{
         "id": "unsloth/Qwen4-35B-A3B-GGUF",
+        "gguf": {"architecture": "qwen4exp"},
         "pipeline_tag": "text-generation",
         "tags": ["gguf", "unsloth", "qwen4_moe"],
         "siblings": [
@@ -780,6 +808,7 @@ fn test_gguf_estimated_disk_bytes_sums_selected_sharded_quant_and_excludes_sidec
     // to exact selected shard sum when enriched from repository tree entries.
     let qwen4_list_only = br#"{
         "id": "unsloth/Qwen4-35B-A3B-GGUF",
+        "gguf": {"architecture": "qwen4exp"},
         "pipeline_tag": "text-generation",
         "tags": ["gguf", "unsloth", "qwen4_moe"],
         "siblings": [
@@ -978,6 +1007,7 @@ fn test_enrich_summary_from_config_json_preserves_sized_gguf_device_fit_and_reco
     let mut mlx_summary = parse_hub_model_single_json(
         br#"{
             "id": "mlx-community/Qwen3-4B-MLX-4bit",
+            "config": {"model_type": "qwen3", "architectures": ["Qwen3ForCausalLM"]},
             "pipeline_tag": "text-generation",
             "tags": ["safetensors", "mlx", "4-bit"],
             "siblings": []
@@ -1006,6 +1036,7 @@ fn test_enrich_summary_from_repo_tree_excludes_lora_ggufs_and_upgrades_generic_q
     let mut summary = parse_hub_model_single_json(
         br#"{
             "id": "community/Qwen4-35B-A3B-4bit-GGUF",
+            "gguf": {"architecture": "qwen4exp"},
             "pipeline_tag": "text-generation",
             "tags": ["gguf", "4-bit", "qwen4_moe"],
             "siblings": []

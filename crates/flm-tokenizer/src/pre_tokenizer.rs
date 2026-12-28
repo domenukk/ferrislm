@@ -183,7 +183,8 @@ fn scalar_match_len(rest: &str, kind: PreTokenizerKind) -> usize {
         PreTokenizerKind::Llama3 | PreTokenizerKind::DeepSeek | PreTokenizerKind::DeepSeekV3 => {
             match_len_bpe(rest, 3)
         }
-        PreTokenizerKind::Gpt4o => match_len_gpt4o(rest),
+        PreTokenizerKind::Gpt4o => match_len_case_split(rest, CaseSplitRule::O200K),
+        PreTokenizerKind::Tekken => match_len_case_split(rest, CaseSplitRule::TEKKEN),
         PreTokenizerKind::Gpt2
         | PreTokenizerKind::Falcon
         | PreTokenizerKind::StarCoder
@@ -194,7 +195,6 @@ fn scalar_match_len(rest: &str, kind: PreTokenizerKind) -> usize {
         | PreTokenizerKind::Poro
         | PreTokenizerKind::ChatGlm
         | PreTokenizerKind::Viking
-        | PreTokenizerKind::Tekken
         | PreTokenizerKind::Chameleon
         | PreTokenizerKind::ByteLevel => match_len_gpt2(rest),
         PreTokenizerKind::Metaspace | PreTokenizerKind::Gemma => match_len_metaspace(rest),
@@ -330,12 +330,22 @@ fn symbol_quote_end_in_block(
     cur
 }
 
+/// How a whitespace run treats line breaks when pre-tokenizing.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WhitespaceRule {
+    /// `\s*[\r\n]+|\s+(?!\S)|\s+` (`cl100k_base`, `llama3`, `o200k_base`, `tekken`).
+    SplitAtNewline,
+    /// `\s+(?!\S)|\s+` (`gpt2`, `smollm`, `pythia`, etc.): never groups trailing newlines.
+    LookaheadOnly,
+}
+
 /// Evaluate whitespace run rules on `classes[lane..BLOCK_LEN]` if the whitespace run ends before `BLOCK_LEN`.
 #[inline]
 fn whitespace_len_in_block(
     classes: &[ByteClass; BLOCK_LEN],
     boundaries: u32,
     lane: usize,
+    rule: WhitespaceRule,
 ) -> Option<usize> {
     let mut cur = lane;
     let mut last_newline_end = None;
@@ -343,7 +353,7 @@ fn whitespace_len_in_block(
         if matches!(class, ByteClass::Space | ByteClass::Newline) {
             let run = class_run_in_block(boundaries, cur);
             cur += run;
-            if class == ByteClass::Newline {
+            if rule == WhitespaceRule::SplitAtNewline && class == ByteClass::Newline {
                 last_newline_end = Some(cur);
             }
         } else {
@@ -398,8 +408,16 @@ fn ascii_block_match_len(
         | PreTokenizerKind::Llama3
         | PreTokenizerKind::DeepSeek
         | PreTokenizerKind::DeepSeekV3
-        | PreTokenizerKind::Qwen => {
-            let max_digits = if matches!(kind, PreTokenizerKind::Cl100k | PreTokenizerKind::Qwen) {
+        | PreTokenizerKind::Qwen
+        | PreTokenizerKind::Split
+        | PreTokenizerKind::Sequence => {
+            let max_digits = if matches!(
+                kind,
+                PreTokenizerKind::Cl100k
+                    | PreTokenizerKind::Qwen
+                    | PreTokenizerKind::Split
+                    | PreTokenizerKind::Sequence
+            ) {
                 1
             } else {
                 3
@@ -451,7 +469,12 @@ fn ascii_block_match_len(
             }
 
             if matches!(c0, ByteClass::Space | ByteClass::Newline) {
-                return whitespace_len_in_block(classes, boundaries, lane);
+                return whitespace_len_in_block(
+                    classes,
+                    boundaries,
+                    lane,
+                    WhitespaceRule::SplitAtNewline,
+                );
             }
             None
         }
@@ -465,11 +488,8 @@ fn ascii_block_match_len(
         | PreTokenizerKind::Poro
         | PreTokenizerKind::ChatGlm
         | PreTokenizerKind::Viking
-        | PreTokenizerKind::Tekken
         | PreTokenizerKind::Chameleon
-        | PreTokenizerKind::ByteLevel
-        | PreTokenizerKind::Split
-        | PreTokenizerKind::Sequence => {
+        | PreTokenizerKind::ByteLevel => {
             if let Some(res) = contraction_len_in_block(block, lane) {
                 return match res {
                     Ok(len) => Some(len),
@@ -494,7 +514,12 @@ fn ascii_block_match_len(
                 }
                 ByteClass::Space | ByteClass::Newline | ByteClass::NonAscii => {
                     if matches!(c0, ByteClass::Space | ByteClass::Newline) {
-                        whitespace_len_in_block(classes, boundaries, lane)
+                        whitespace_len_in_block(
+                            classes,
+                            boundaries,
+                            lane,
+                            WhitespaceRule::LookaheadOnly,
+                        )
                     } else {
                         None
                     }
@@ -515,6 +540,7 @@ fn ascii_block_match_len(
             (cur < BLOCK_LEN).then_some(cur - lane)
         }
         PreTokenizerKind::Gpt4o
+        | PreTokenizerKind::Tekken
         | PreTokenizerKind::Whitespace
         | PreTokenizerKind::WhitespaceSplit
         | PreTokenizerKind::Bert
@@ -652,7 +678,7 @@ fn match_len_bpe(rest: &str, max_digits: usize) -> usize {
         return len;
     }
     if is_space(first) {
-        return whitespace_len(rest, first);
+        return whitespace_len(rest, first, WhitespaceRule::SplitAtNewline);
     }
     first.len_utf8()
 }
@@ -709,7 +735,7 @@ fn symbol_run_len(rest: &str, first: char) -> Option<usize> {
 /// Alternatives 5-7: a whitespace run, split so that a line break ends the token and a run that
 /// is followed by more text leaves its final space to the next token.
 #[inline]
-fn whitespace_len(rest: &str, first: char) -> usize {
+fn whitespace_len(rest: &str, first: char, rule: WhitespaceRule) -> usize {
     let mut end = 0;
     let mut last_char_start = 0;
     let mut after_last_newline = None;
@@ -722,7 +748,7 @@ fn whitespace_len(rest: &str, first: char) -> usize {
         last_char_start = offset;
         end = offset + c.len_utf8();
         chars += 1;
-        if is_newline(c) {
+        if rule == WhitespaceRule::SplitAtNewline && is_newline(c) {
             after_last_newline = Some(end);
         }
     }
@@ -779,13 +805,33 @@ fn match_len_gpt2(rest: &str) -> usize {
     }
 
     if is_space(first) {
-        return whitespace_len(rest, first);
+        return whitespace_len(rest, first, WhitespaceRule::LookaheadOnly);
     }
     first.len_utf8()
 }
 
-/// Maximum consecutive digits grouped by the `OpenAI` `o200k_base` / `gpt-4o` regex (`\p{N}{1,3}`).
-const O200K_MAX_DIGITS: usize = 3;
+/// What sets the case-splitting patterns (`o200k_base` and Tekken) apart from each other.
+#[derive(Clone, Copy)]
+struct CaseSplitRule {
+    /// Most digits in one pre-token.
+    max_digits: usize,
+    /// Whether an English contraction such as `'ll` stays attached to its word.
+    joins_contraction: bool,
+}
+
+impl CaseSplitRule {
+    /// `OpenAI` `o200k_base` / `gpt-4o`.
+    const O200K: Self = Self {
+        max_digits: 3,
+        joins_contraction: true,
+    };
+    /// Mistral Tekken.
+    const TEKKEN: Self = Self {
+        max_digits: 1,
+        joins_contraction: false,
+    };
+}
+
 /// Trailing slash character allowed at the end of `o200k_base` symbol runs (`[\r\n/]*`).
 const O200K_SLASH_CHAR: char = '/';
 /// Leading ASCII space allowed before `o200k_base` symbol runs (` ?[^\s\p{L}\p{N}]+[\r\n/]*`).
@@ -823,7 +869,11 @@ fn is_o200k_lower_set(c: char) -> bool {
 /// - Alt 1: `[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+(?i:'s|'t|'re|'ve|'m|'ll|'d)?`
 /// - Alt 2: `[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*(?i:'s|'t|'re|'ve|'m|'ll|'d)?`
 #[inline]
-fn match_o200k_word_after_prefix(rest: &str, prefix_len: usize) -> Option<usize> {
+fn match_o200k_word_after_prefix(
+    rest: &str,
+    prefix_len: usize,
+    rule: CaseSplitRule,
+) -> Option<usize> {
     let body = rest.get(prefix_len..)?;
     // Alt 1 matches the longest `upper* lower+` prefix (stopping before any trailing `upper \ lower`
     // run such as `"汉字ABC"` -> `"汉字"` + `"ABC"`). Alt 2 runs only when Alt 1 cannot match.
@@ -859,7 +909,8 @@ fn match_o200k_word_after_prefix(rest: &str, prefix_len: usize) -> Option<usize>
         return None;
     };
     let word_end = prefix_len + word_len;
-    if let Some(tail) = rest.get(word_end..)
+    if rule.joins_contraction
+        && let Some(tail) = rest.get(word_end..)
         && let Some(next) = tail.chars().next()
         && let Some(contr_len) = contraction_len(tail, next)
     {
@@ -868,31 +919,31 @@ fn match_o200k_word_after_prefix(rest: &str, prefix_len: usize) -> Option<usize>
     Some(word_end)
 }
 
-/// `OpenAI` `gpt-4o` / `o200k_base` pre-token match length.
+/// Pre-token match length for `o200k_base` and Tekken.
 #[inline]
-fn match_len_gpt4o(rest: &str) -> usize {
+fn match_len_case_split(rest: &str, rule: CaseSplitRule) -> usize {
     let Some(first) = rest.chars().next() else {
         return 0;
     };
 
     // Branches 1 & 2: optional non-[\r\n\p{L}\p{N}] prefix followed by o200k word + optional contraction.
     if is_letter(first) || is_unicode_mark(first) {
-        if let Some(len) = match_o200k_word_after_prefix(rest, 0) {
+        if let Some(len) = match_o200k_word_after_prefix(rest, 0, rule) {
             return len;
         }
     } else if !is_newline(first)
         && !is_number(first)
-        && let Some(len) = match_o200k_word_after_prefix(rest, first.len_utf8())
+        && let Some(len) = match_o200k_word_after_prefix(rest, first.len_utf8(), rule)
     {
         return len;
     }
 
-    // Branch 3: `\p{N}{1,3}`
+    // Branch 3: `\p{N}{1,max_digits}`
     if is_number(first) {
         let mut count = 0usize;
         let mut len = 0usize;
         for c in rest.chars() {
-            if is_number(c) && count < O200K_MAX_DIGITS {
+            if is_number(c) && count < rule.max_digits {
                 count += 1;
                 len += c.len_utf8();
             } else {
@@ -917,7 +968,7 @@ fn match_len_gpt4o(rest: &str) -> usize {
 
     // Branches 5, 6, 7: `\s*[\r\n]+|\s+(?!\S)|\s+`
     if is_space(first) {
-        return whitespace_len(rest, first);
+        return whitespace_len(rest, first, WhitespaceRule::SplitAtNewline);
     }
 
     first.len_utf8()
@@ -1009,6 +1060,51 @@ mod tests {
     fn test_every_input_is_consumed_exactly_once() {
         for text in ["", " ", "\n\n\n", "a", "🦀🦀", "  x\t\ty  ", "'''", "a'b"] {
             assert_eq!(split(text).concat(), text, "round trip failed for {text:?}");
+        }
+    }
+
+    #[test]
+    fn test_gpt2_whitespace_matches_lookahead_only_on_scalar_and_simd() {
+        let cases: &[(&str, &[&str])] = &[
+            (
+                "center\">\n\n<img",
+                &["center", "\">", "\n", "\n", "<", "img"],
+            ),
+            (
+                "MIT)\n\n[Website",
+                &["MIT", ")", "\n", "\n", "[", "Website"],
+            ),
+            ("a   ", &["a", "   "]),
+            ("a  \n b", &["a", "  \n", " b"]),
+            ("a\n\n\nb", &["a", "\n\n", "\n", "b"]),
+            ("\n\n\n", &["\n\n\n"]),
+        ];
+        let pad = " padding_to_exceed_32_byte_simd_block";
+        for kind in [PreTokenizerKind::Gpt2, PreTokenizerKind::SmolLM] {
+            for &(input, expected) in cases {
+                let scalar: Vec<&str> = kind.pre_tokens_scalar(input).collect();
+                let simd: Vec<&str> = kind.pre_tokens(input).collect();
+                assert_eq!(scalar, expected, "{kind:?} scalar mismatch for {input:?}");
+                assert_eq!(simd, expected, "{kind:?} simd mismatch for {input:?}");
+                let long = format!("{input}{pad}");
+                assert_eq!(
+                    kind.pre_tokens(&long).collect::<Vec<_>>(),
+                    kind.pre_tokens_scalar(&long).collect::<Vec<_>>(),
+                    "{kind:?} simd vs scalar mismatch on long input {long:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_split_and_sequence_match_scalar_in_simd_block() {
+        let sample = "alpha 1234 ...\n\nbeta 56789 gamma delta epsilon";
+        for kind in [PreTokenizerKind::Split, PreTokenizerKind::Sequence] {
+            assert_eq!(
+                kind.pre_tokens(sample).collect::<Vec<_>>(),
+                kind.pre_tokens_scalar(sample).collect::<Vec<_>>(),
+                "{kind:?} simd vs scalar mismatch"
+            );
         }
     }
 

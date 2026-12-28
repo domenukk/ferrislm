@@ -314,6 +314,13 @@ impl EncodeOptions {
         add_special: false,
         parse_special: true,
     };
+
+    /// Whether the text continues an earlier span, as [`Self::TEMPLATE_CONTINUATION`] does, so that
+    /// its first character is not the start of the input.
+    #[must_use]
+    pub const fn continues_text(self) -> bool {
+        self.parse_special && !self.add_special
+    }
 }
 
 impl Default for EncodeOptions {

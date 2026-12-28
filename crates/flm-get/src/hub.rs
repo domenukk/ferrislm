@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     client::HubClient,
     error::{HubError, Result},
+    sidecar::is_draft_method_token,
     types::{HubProvider, HubSource, RepoId, RepoTreeEntry, Revision},
     uri::ModelSourceUri,
 };
@@ -99,9 +100,10 @@ const MAX_COMPANION_METADATA_BYTES: u64 = 64 * 1024 * 1024;
 const GGUF_EXTENSION: &str = "gguf";
 const GGUF_DOT_SUFFIX_LOWER: &str = ".gguf";
 const PATH_SEGMENT_SEP: char = '/';
-const AUX_GGUF_DIR_SEGMENTS: &[&str] = &["mtp", "dflash", "draft"];
-const AUX_GGUF_EXACT_TOKENS: &[&str] = &["mtp", "dflash", "dspark", "eagle3"];
-const AUX_GGUF_TOKEN_PREFIXES: &[&str] = &["dflash", "dspark"];
+/// Directories holding draft heads, besides the draft methods of [`crate::sidecar`].
+const AUX_GGUF_DIR_SEGMENTS: &[&str] = &["mtp", "draft"];
+/// File-name words marking a companion GGUF: a multi-token head or an audio projector.
+const AUX_GGUF_FILE_TOKENS: &[&str] = &["mtp", "audioproj"];
 const AUX_GGUF_TOKEN_DELIMITERS: &[char] = &['-', '_', '.'];
 const UNSLOTH_DYNAMIC_PREFIX: &str = "UD_";
 const COMPANION_EXACT_FILENAMES_WS: &str = "config.json generation_config.json tokenizer.json \
@@ -215,10 +217,9 @@ pub fn is_mmproj_file(path: &str) -> bool {
             || lower.contains("_mmproj."))
 }
 
-/// Returns `true` if `path` names an auxiliary speculative-decoding GGUF sidecar.
-///
-/// Matches `mtp/*`, `dflash/*`, `draft/*`, or file stems containing delimited
-/// `mtp`, `dflash*`, `dspark*`, or `eagle3` tokens rather than primary model weights.
+/// Returns `true` if `path` names a companion GGUF rather than primary model weights: a
+/// speculative-decoding head (`mtp`, `draft`, `dflash*`, `dspark*`, `dspine*`, `eagle3`) or an
+/// audio projector (`audioproj`).
 #[must_use]
 pub fn is_auxiliary_gguf_sidecar(path: &str) -> bool {
     let trimmed = path.trim().trim_start_matches("./").trim_start_matches('/');
@@ -231,9 +232,9 @@ pub fn is_auxiliary_gguf_sidecar(path: &str) -> bool {
         None => (None, lower_path.as_str()),
     };
     if let Some(dir) = dir_part
-        && dir
-            .split(PATH_SEGMENT_SEP)
-            .any(|segment| AUX_GGUF_DIR_SEGMENTS.contains(&segment))
+        && dir.split(PATH_SEGMENT_SEP).any(|segment| {
+            AUX_GGUF_DIR_SEGMENTS.contains(&segment) || is_draft_method_token(segment)
+        })
     {
         return true;
     }
@@ -241,13 +242,9 @@ pub fn is_auxiliary_gguf_sidecar(path: &str) -> bool {
         .strip_suffix(GGUF_DOT_SUFFIX_LOWER)
         .unwrap_or(file_name);
     let clean_stem = strip_shard_suffix(stem);
-    clean_stem.split(AUX_GGUF_TOKEN_DELIMITERS).any(|token| {
-        !token.is_empty()
-            && (AUX_GGUF_EXACT_TOKENS.contains(&token)
-                || AUX_GGUF_TOKEN_PREFIXES
-                    .iter()
-                    .any(|prefix| token.starts_with(prefix)))
-    })
+    clean_stem
+        .split(AUX_GGUF_TOKEN_DELIMITERS)
+        .any(|token| AUX_GGUF_FILE_TOKENS.contains(&token) || is_draft_method_token(token))
 }
 
 /// Strips common shard suffixes like `-00001-of-00004` or `.00001-of-00004` from a file stem.
@@ -857,6 +854,11 @@ mod tests {
             "Qwen4-35B-dspark2-BF16.gguf",
             "Qwen3-8B-EAGLE3-Q4_K_M.gguf",
             "eagle3_head.gguf",
+            "Qwen4-35B-A3B-DSpine2-b8.gguf",
+            "dspine_head.gguf",
+            "dspine2/Qwen4-35B-A3B-Q4_K_M.gguf",
+            "audioproj-Model-BF16.gguf",
+            "Model-audioproj-F16.gguf",
         ] {
             assert!(
                 is_auxiliary_gguf_sidecar(sidecar),

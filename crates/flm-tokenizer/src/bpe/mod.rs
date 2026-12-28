@@ -19,8 +19,8 @@ use flm_common::{Error, Result};
 pub use loader::PrecompiledBpeParts;
 
 use crate::{
-    AddedToken, AddedTokenIndex, CompactTrieNode, PopcountTrie, PreTokenizerKind, TokenByteArena,
-    byte_table::ByteTokenTable, merge_table::MergeTable,
+    AddedToken, AddedTokenIndex, CompactTrieNode, MetaspaceRule, PopcountTrie, PreTokenizerKind,
+    TokenByteArena, byte_table::ByteTokenTable, merge_table::MergeTable,
 };
 pub use crate::{
     bpe_constants::{
@@ -101,6 +101,8 @@ pub struct BpeTokenizer {
     pub(crate) add_eos_token: bool,
     /// Active pre-tokenizer kind (Cl100k, Llama3, Gpt2, `DeepSeekV3`, Metaspace).
     pub(crate) pre_tokenizer_kind: PreTokenizerKind,
+    /// How [`PreTokenizerKind::Metaspace`] marks word boundaries.
+    pub(crate) metaspace: MetaspaceRule,
 }
 
 impl BpeTokenizer {
@@ -228,6 +230,13 @@ impl BpeTokenizer {
     #[inline]
     pub const fn pre_tokenizer_kind(&self) -> PreTokenizerKind {
         self.pre_tokenizer_kind
+    }
+
+    /// How word boundaries are marked when the pre-tokenizer is [`PreTokenizerKind::Metaspace`].
+    #[must_use]
+    #[inline]
+    pub const fn metaspace_rule(&self) -> MetaspaceRule {
+        self.metaspace
     }
 
     /// Set the pre-tokenizer kind.

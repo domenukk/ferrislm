@@ -11,6 +11,7 @@ pub mod added_tokens;
 pub mod arena;
 pub mod json_io;
 pub mod merge_table;
+pub mod metaspace;
 pub mod pre_tokenizer;
 pub mod trie;
 pub mod workspace;
@@ -81,6 +82,7 @@ pub use gguf_vocab::{
     read_gguf_chat_template_and_arch_from_reader, read_gguf_tokenizer_metadata_from_bytes,
     read_gguf_tokenizer_metadata_from_file, read_gguf_tokenizer_metadata_from_reader,
 };
+pub use metaspace::{MetaspaceRule, PrependScheme};
 pub use multimodal_plan::{
     DEFAULT_AUDIO_GRID, DEFAULT_IMAGE_GRID, DEFAULT_VIDEO_GRID, DecodeTokenFn, EncodeTokenFn,
     ModalityDelimiters, MultimodalConfigTokens, PendingMediaAttachment,

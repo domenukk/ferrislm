@@ -2,7 +2,10 @@
 //! architecture-specific config flag validation (`L198`, `L200`, `L201`, `L202`).
 #![forbid(unsafe_code)]
 
-use super::super::{BASE_MODEL_TAG_PREFIX, HubModelConfigWire};
+use super::{
+    super::{BASE_MODEL_TAG_PREFIX, GGUF_ARCH_TAG_PREFIX, HubModelConfigWire},
+    families::{arch_family_for_class, arch_family_for_gguf, arch_family_for_model_type},
+};
 
 const TAG_MODEL_TYPE_PREFIX: &str = "model_type:";
 const TAG_LOOPED_TRANSFORMER_DASH: &str = "looped-transformer";
@@ -16,39 +19,12 @@ const INFIX_LOOP_DASH: &str = "-loop-";
 pub(super) const ARCH_CANONICAL_INKLING2_LOOP: &str = "inkling2_loop";
 pub(super) const ARCH_CANONICAL_SENSENOVA_LOOP: &str = "sensenova_loop";
 pub(super) const ARCH_CANONICAL_GIGACHAT4: &str = "gigachat4";
-const ARCH_CANONICAL_DEEPSEEK: &str = "deepseek";
-const ARCH_CANONICAL_BAILING: &str = "bailing";
-const ARCH_CANONICAL_QWEN4_MOE: &str = "qwen4_moe";
-const ARCH_CANONICAL_QWEN4_EXP: &str = "qwen4_exp";
-const ARCH_CANONICAL_MINICPM5_MOE: &str = "minicpm5_moe";
-const ARCH_CANONICAL_ERGO: &str = "ergo";
-const ARCH_CANONICAL_GEMMA4_UNIFIED: &str = "gemma4_unified";
-const ARCH_CANONICAL_GLM5_NEXT: &str = "glm5_next";
-const ARCH_CANONICAL_LFM3_OMNI: &str = "lfm3_omni";
-const ARCH_CANONICAL_LFM3_AUDIO: &str = "lfm3_audio";
-const ARCH_CANONICAL_LFM3: &str = "lfm3";
-const ARCH_CANONICAL_PRISM_HADAMARD_QWEN: &str = "prism_hadamard_qwen";
-const ARCH_CANONICAL_QWEN3_TTS: &str = "qwen3_tts";
-const ARCH_CANONICAL_NEO_CHAT: &str = "neo_chat";
-const ARCH_CANONICAL_FLUNG: &str = "flung";
-const ARCH_CANONICAL_ULTRAVOX: &str = "ultravox";
-const ARCH_CANONICAL_AION: &str = "aion";
-const ARCH_CANONICAL_INFIX: &str = "infix";
-const ARCH_CANONICAL_KOLIBRI: &str = "kolibri";
-const ARCH_CANONICAL_OLMICRO: &str = "olmicro";
-const ARCH_CANONICAL_VARLOOP: &str = "varloop";
+pub(super) const ARCH_CANONICAL_LFM3_OMNI: &str = "lfm3_omni";
+pub(super) const ARCH_CANONICAL_LFM3_AUDIO: &str = "lfm3_audio";
+pub(super) const ARCH_CANONICAL_QWEN3_TTS: &str = "qwen3_tts";
+pub(super) const ARCH_CANONICAL_NEO_CHAT: &str = "neo_chat";
+pub(super) const ARCH_CANONICAL_VARLOOP: &str = "varloop";
 
-const MODEL_TYPE_GLM_MOE_DSA: &str = "glm_moe_dsa";
-const ARCH_TOKEN_GLM_MOE_DSA: &str = "glmmoedsa";
-const MODEL_TYPE_GLM4_MOE_LITE: &str = "glm4_moe_lite";
-const MODEL_TYPE_GLM4_MOE_LITE_DASH: &str = "glm4-moe-lite";
-const ARCH_TOKEN_GLM4_MOE_LITE: &str = "glm4moelite";
-const MODEL_TYPE_GLM5_NEXT: &str = "glm5_next";
-const MODEL_TYPE_GLM5_NEXT_TEXT: &str = "glm5_next_text";
-const MODEL_TYPE_GLM5_NEXT_DASH: &str = "glm5-next";
-const ARCH_TOKEN_GLM5_NEXT: &str = "glm5next";
-const MODEL_TYPE_GLM5_3_DASH: &str = "glm-5.3";
-const MODEL_TYPE_GLM5_3_UNDER: &str = "glm5_3";
 const MODEL_TYPE_INKLING2_LOOP_DASH: &str = "inkling2-loop";
 const ARCH_TOKEN_INKLING2_LOOP: &str = "inkling2loop";
 const MODEL_TYPE_SENSENOVA_LOOP_DASH: &str = "sensenova-loop";
@@ -67,8 +43,6 @@ const EXPECTED_GIGACHAT4_TOPK_GROUP: u32 = 1;
 const MODEL_TYPE_NEMOTRON_H_OMNI: &str = "nemotron_h_omni";
 const MODEL_TYPE_NEMOTRON_H_OMNI_DASH: &str = "nemotron-h-omni";
 const ARCH_TOKEN_NEMOTRON_H_OMNI: &str = "nemotronhomni";
-const MODEL_TYPE_BAILING_MOE_V3_VL: &str = "bailing_moe_v3_vl";
-const MODEL_TYPE_BAILING_HYBRID: &str = "bailing_hybrid";
 
 const UNSUPPORTED_DEEPSEEK_V41_TOKENS: &[&str] = &[
     "deepseek_v41",
@@ -76,338 +50,9 @@ const UNSUPPORTED_DEEPSEEK_V41_TOKENS: &[&str] = &[
     "deepseek_v4.1",
     "deepseekv41",
     "deepseek-v41",
+    "deepseek41",
 ];
 const INKLING2_FAMILY_REPO_TOKENS: &[&str] = &["inkling-2", "inkling_2"];
-
-/// Ordered substring rules `(canonical_arch, needles)` matching unambiguous lowercase tokens.
-/// More specific variants MUST precede broader prefixes (e.g., `granite_hybrid` before `granite`).
-const ARCH_SUBSTR_RULES: &[(&str, &[&str])] = &[
-    (
-        ARCH_CANONICAL_INKLING2_LOOP,
-        &[
-            ARCH_CANONICAL_INKLING2_LOOP,
-            MODEL_TYPE_INKLING2_LOOP_DASH,
-            ARCH_TOKEN_INKLING2_LOOP,
-        ],
-    ),
-    (
-        ARCH_CANONICAL_SENSENOVA_LOOP,
-        &[
-            ARCH_CANONICAL_SENSENOVA_LOOP,
-            MODEL_TYPE_SENSENOVA_LOOP_DASH,
-            ARCH_TOKEN_SENSENOVA_LOOP,
-        ],
-    ),
-    (
-        ARCH_CANONICAL_PRISM_HADAMARD_QWEN,
-        &[
-            "prism_hadamard_qwen",
-            "prism-hadamard-qwen",
-            "prismhadamardqwen",
-            "ternary-bonsai",
-            "ternary_bonsai",
-        ],
-    ),
-    (
-        ARCH_CANONICAL_QWEN4_EXP,
-        &["qwen4_exp", "qwen4-exp", "qwen4exp"],
-    ),
-    (
-        ARCH_CANONICAL_QWEN4_MOE,
-        &[
-            "qwen4_moe",
-            "qwen4-moe",
-            "qwen4moe",
-            "qwen4",
-            "qwen-4",
-            "qwen_4",
-        ],
-    ),
-    (
-        ARCH_CANONICAL_QWEN3_TTS,
-        &[
-            "qwen3_tts",
-            "qwen3-tts",
-            "qwen3tts",
-            "qwen3ttsforconditionalgeneration",
-        ],
-    ),
-    (
-        ARCH_CANONICAL_NEO_CHAT,
-        &[
-            "neo_chat",
-            "neo-chat",
-            "neochat",
-            "neochatmodel",
-            "sensenova-u1.6",
-            "sensenova_u1_6",
-            "sensenova-u1-6",
-            "sensenovau16",
-        ],
-    ),
-    (
-        ARCH_CANONICAL_ULTRAVOX,
-        &["ultravox", "ultravoxmodel", "sov-omni", "sov_omni"],
-    ),
-    (
-        ARCH_CANONICAL_KOLIBRI,
-        &[
-            "kolibri1_1",
-            "kolibri-1.1",
-            "kolibri1_1forcausallm",
-            "kolibri",
-        ],
-    ),
-    (ARCH_CANONICAL_OLMICRO, &["olmicro", "olmicroforcausallm"]),
-    ("qwen3_next", &["qwen3_next", "qwen3-next", "qwen3next"]),
-    ("qwen3_moe", &["edge0", "mimo_v2", "mimov2"]),
-    ("qwen3", &["qwen3"]),
-    ("qwen2", &["qwen2"]),
-    (
-        ARCH_CANONICAL_MINICPM5_MOE,
-        &[
-            "minicpm5_moe",
-            "minicpm5-moe",
-            "minicpm5moe",
-            "minicpm5",
-            "minicpm-5",
-            "minicpm_5",
-        ],
-    ),
-    (
-        ARCH_CANONICAL_GEMMA4_UNIFIED,
-        &["gemma4_unified", "gemma4-unified", "gemma4unified"],
-    ),
-    ("gemma4", &["gemma4", "gemma-4", "gemma_4"]),
-    ("gemma3n", &["gemma3n", "gemma-3n", "gemma_3n"]),
-    ("gemma3", &["gemma3", "gemma-3", "gemma_3"]),
-    ("gemma2", &["gemma2", "gemma-2", "gemma_2"]),
-    (
-        ARCH_CANONICAL_GLM5_NEXT,
-        &[
-            MODEL_TYPE_GLM5_NEXT,
-            MODEL_TYPE_GLM5_NEXT_TEXT,
-            MODEL_TYPE_GLM5_NEXT_DASH,
-            ARCH_TOKEN_GLM5_NEXT,
-            MODEL_TYPE_GLM5_3_DASH,
-            MODEL_TYPE_GLM5_3_UNDER,
-        ],
-    ),
-    (
-        ARCH_CANONICAL_DEEPSEEK,
-        &[
-            ARCH_CANONICAL_DEEPSEEK,
-            "deepseek_vl_v2",
-            "unlimitedsvg",
-            "unlimited-svg",
-            "unlimited_svg",
-            MODEL_TYPE_GLM_MOE_DSA,
-            ARCH_TOKEN_GLM_MOE_DSA,
-            MODEL_TYPE_GLM4_MOE_LITE,
-            MODEL_TYPE_GLM4_MOE_LITE_DASH,
-            ARCH_TOKEN_GLM4_MOE_LITE,
-        ],
-    ),
-    (
-        "glm4_moe",
-        &["glm4_moe", "glm4moe", "glm4-moe", "glm-4", "glm-5"],
-    ),
-    ("glm4", &["glm4", "chatglm"]),
-    (
-        ARCH_CANONICAL_LFM3_OMNI,
-        &[
-            "lfm3_omni",
-            "lfm3-omni",
-            "lfm3omni",
-            "d1-omni",
-            "d1_omni",
-            "d1model",
-        ],
-    ),
-    (
-        ARCH_CANONICAL_LFM3_AUDIO,
-        &["lfm3_audio", "lfm3-audio", "lfm3audio"],
-    ),
-    (ARCH_CANONICAL_LFM3, &["lfm3", "lfm-3"]),
-    ("lfm2_moe", &["lfm2_moe", "lfm2moe", "lfm2-moe"]),
-    ("lfm2", &["lfm2", "lfm-2"]),
-    ("nemotron_h", &["nemotron_h", "nemotronh", "nemotron-h"]),
-    ("llama4", &["llama4", "llama-4", "llama_4"]),
-    ("smollm3", &["smollm3", "smollm-3", "smollm_3"]),
-    ("smolvlm", &["smolvlm", "idefics3"]),
-    ("llama", &["llama", "smollm"]),
-    ("minicpm", &["minicpm"]),
-    ("mistral", &["mistral", "mixtral", "pixtral", "ministral"]),
-    ("whisper", &["whisper"]),
-    ("phimoe", &["phimoe", "phi_moe", "phi-moe"]),
-    ("phi3", &["phi3", "phi-3", "phi4", "phi-4"]),
-    (
-        ARCH_CANONICAL_BAILING,
-        &[
-            ARCH_CANONICAL_BAILING,
-            MODEL_TYPE_BAILING_MOE_V3_VL,
-            MODEL_TYPE_BAILING_HYBRID,
-        ],
-    ),
-    (
-        "ernie4_5_moe",
-        &[
-            "ernie4_5_moe",
-            "ernie4-5-moe",
-            "ernie-4.5-moe",
-            "ernie45moe",
-            "ernie4_5moe",
-        ],
-    ),
-    (
-        "ernie4_5",
-        &["ernie4_5", "ernie4-5", "ernie-4.5", "ernie45"],
-    ),
-    ("olmoe", &["olmoe", "olmo-moe", "olmo_moe"]),
-    ("olmo2", &["olmo2", "olmo-2", "olmo_2"]),
-    (
-        "granite_hybrid",
-        &[
-            "granitemoehybrid",
-            "granite_hybrid",
-            "granite-hybrid",
-            "granitehybrid",
-        ],
-    ),
-    ("granite_moe", &["granitemoe", "granite_moe", "granite-moe"]),
-    ("granite", &["granite"]),
-    (
-        "cohere2_moe",
-        &[
-            "cohere2moe",
-            "cohere2_moe",
-            "cohere2-moe",
-            "cohere_moe",
-            "cohere-moe",
-        ],
-    ),
-    (
-        "cohere2",
-        &[
-            "cohere2",
-            "cohere-2",
-            "cohere_2",
-            "cohereforcausallm",
-            "cohere2forcausallm",
-        ],
-    ),
-    ("exaone_moe", &["exaone_moe", "exaone-moe", "exaonemoe"]),
-    (
-        "exaone4",
-        &["exaone4", "exaone-4", "exaone_4", "exaoneforcausallm"],
-    ),
-    (
-        "minimax_m2",
-        &[
-            "minimax_m2",
-            "minimax-m2",
-            "minimaxm2",
-            "minimax_text_01",
-            "minimaxtext01",
-        ],
-    ),
-    ("kimi_linear", &["kimi_linear", "kimi-linear", "kimilinear"]),
-    (
-        "kimi_k3",
-        &[
-            "kimi_k3", "kimi-k3", "kimik3", "kimi_k2", "kimi-k2", "kimik2",
-        ],
-    ),
-    (
-        "hunyuan_moe",
-        &["hunyuan_moe", "hunyuan-moe", "hunyuanmoe", "hunyuan_v1_moe"],
-    ),
-    ("jamba", &["jamba"]),
-    (
-        "falcon_h1",
-        &[
-            "falcon_h1",
-            "falcon-h1",
-            "falconh1",
-            "falcon_mamba",
-            "falcon-mamba",
-            "falconmamba",
-        ],
-    ),
-    ("mamba2", &["mamba2forcausallm", "mambaforcausallm"]),
-    ("rwkv7", &["rwkv7", "rwkv-7", "rwkv_7", "arwkv7"]),
-    ("rwkv6", &["rwkv6", "rwkv-6", "rwkv_6"]),
-    ("dots1", &["dots1forcausallm"]),
-    ("seed_oss", &["seed_oss", "seed-oss", "seedoss"]),
-    ("plamo2", &["plamo2forcausallm", "plamo3forcausallm"]),
-    ("gpt_oss", &["gpt_oss", "gpt-oss", "gptoss"]),
-    ("bitnet", &["bitnet"]),
-    (
-        ARCH_CANONICAL_GIGACHAT4,
-        &[
-            ARCH_CANONICAL_GIGACHAT4,
-            MODEL_TYPE_GIGACHAT4_DASH,
-            MODEL_TYPE_GIGACHAT4_UNDER,
-        ],
-    ),
-];
-
-/// Word-bounded rules for short/collision-prone tokens (e.g. `command-a` vs `command-agent`).
-const ARCH_BOUNDED_RULES: &[(&str, &[&str])] = &[
-    (
-        ARCH_CANONICAL_ERGO,
-        &["ergo", "ergo_moe", "ergo-moe", "ergoforcausallm"],
-    ),
-    (ARCH_CANONICAL_FLUNG, &["flung", "flungmodel", "flung-8b"]),
-    (
-        ARCH_CANONICAL_AION,
-        &[
-            "aion_instruct",
-            "aion-instruct",
-            "aioninstructforcausallm",
-            "aion-1.0",
-            "aion_1_0",
-            "aion",
-        ],
-    ),
-    (
-        ARCH_CANONICAL_INFIX,
-        &["infix_v1", "infix-v1", "infixv1forcausallm", "infix"],
-    ),
-    (
-        ARCH_CANONICAL_VARLOOP,
-        &[
-            "ouro",
-            "ouroforcausallm",
-            "huginn_raven",
-            "huginn-raven",
-            "huginn",
-            "ravenforcausallm",
-            "varloop",
-        ],
-    ),
-    (
-        "cohere2",
-        &["command-r", "command_r", "command-a", "command_a"],
-    ),
-    ("mamba2", &["mamba2", "mamba-2", "mamba_2"]),
-    ("dots1", &["dots1", "dots-1", "dots_1"]),
-    (
-        "plamo2",
-        &[
-            "plamo2", "plamo-2", "plamo_2", "plamo3", "plamo-3", "plamo_3",
-        ],
-    ),
-];
-
-/// Exact `model_type` / class-tag rules that must never substring-match HF org names.
-const ARCH_EXACT_RULES: &[(&str, &[&str])] = &[
-    ("cohere2", &["cohere"]),
-    ("exaone4", &["exaone"]),
-    ("mamba2", &["mamba"]),
-    ("rwkv6", &["finch", "finchforcausallm"]),
-    ("rwkv7", &["goose", "gooseforcausallm"]),
-];
 
 pub(crate) fn contains_bounded_token(haystack: &str, needle: &str) -> bool {
     if needle.is_empty() {
@@ -439,17 +84,6 @@ pub(crate) fn contains_left_bounded_prefix(haystack: &str, prefix: &str) -> bool
                 .get(idx - 1)
                 .is_some_and(|&byte| !byte.is_ascii_alphanumeric())
     })
-}
-
-fn is_exact_model_type_token(token: &str, target: &str) -> bool {
-    token == target || token.strip_prefix(TAG_MODEL_TYPE_PREFIX) == Some(target)
-}
-
-fn is_runtime_framework_tag(lower_tag: &str) -> bool {
-    matches!(
-        lower_tag,
-        "llama.cpp" | "llama-cpp" | "llamacpp" | "ollama" | "gguf" | "safetensors"
-    )
 }
 
 fn is_looped_model_type(lower_mt: &str) -> bool {
@@ -511,26 +145,17 @@ fn is_supported_loop_repo(
     })
 }
 
-pub(super) fn is_supported_audio_out_repo(
-    lower_repo: &str,
-    lower_tags: &[String],
-    config: Option<&HubModelConfigWire>,
-) -> bool {
-    detect_supported_arch(lower_repo, lower_tags, config).is_some_and(|arch| {
-        matches!(
-            arch.as_str(),
-            ARCH_CANONICAL_LFM3_OMNI | ARCH_CANONICAL_LFM3_AUDIO | ARCH_CANONICAL_QWEN3_TTS
-        )
-    })
+/// `true` for families that generate speech, whose pipeline tag is otherwise non-generative.
+pub(super) fn is_audio_out_family(family: &str) -> bool {
+    matches!(
+        family,
+        ARCH_CANONICAL_LFM3_OMNI | ARCH_CANONICAL_LFM3_AUDIO | ARCH_CANONICAL_QWEN3_TTS
+    )
 }
 
-pub(super) fn is_supported_image_out_repo(
-    lower_repo: &str,
-    lower_tags: &[String],
-    config: Option<&HubModelConfigWire>,
-) -> bool {
-    detect_supported_arch(lower_repo, lower_tags, config)
-        .is_some_and(|arch| arch == ARCH_CANONICAL_NEO_CHAT)
+/// `true` for families that generate images, whose pipeline tag is otherwise non-generative.
+pub(super) fn is_image_out_family(family: &str) -> bool {
+    family == ARCH_CANONICAL_NEO_CHAT
 }
 
 pub(super) fn is_inkling2_loop_repo(
@@ -625,6 +250,7 @@ fn detect_named_unsupported_family(
         }
         let candidate = tag
             .strip_prefix(TAG_MODEL_TYPE_PREFIX)
+            .or_else(|| tag.strip_prefix(GGUF_ARCH_TAG_PREFIX))
             .unwrap_or(tag)
             .trim();
         if predicate(candidate) {
@@ -636,43 +262,29 @@ fn detect_named_unsupported_family(
     None
 }
 
-/// Hook reserved for dedicated-pipeline-only architectures not yet registered in `ArchRegistry`.
-/// `neo_chat` and `qwen3_tts` are now registered in `flm-model`'s `ArchRegistry` (`L208.C`).
-pub(super) const fn detect_dedicated_pipeline_only_arch_reason(
-    _lower_repo: &str,
-    _lower_tags: &[String],
-    _config: Option<&HubModelConfigWire>,
-) -> Option<String> {
-    None
-}
-
 /// Explicitly rejects remaining unimplemented late-2026 architectures (`deepseek_v41*`,
 /// `nemotron_h_omni*`) before broader substring matching.
 pub(super) fn detect_unsupported_late_2026_arch_reason(
     lower_repo: &str,
     lower_tags: &[String],
     config: Option<&HubModelConfigWire>,
-    _is_strata_pack: bool,
 ) -> Option<String> {
-    detect_dedicated_pipeline_only_arch_reason(lower_repo, lower_tags, config)
-        .or_else(|| {
-            detect_named_unsupported_family(
-                lower_repo,
-                lower_tags,
-                config,
-                is_unsupported_deepseek_v41_token,
-                "DeepSeek-V4.1",
-            )
-        })
-        .or_else(|| {
-            detect_named_unsupported_family(
-                lower_repo,
-                lower_tags,
-                config,
-                is_unsupported_nemotron_h_omni_token,
-                "Nemotron-H-Omni",
-            )
-        })
+    detect_named_unsupported_family(
+        lower_repo,
+        lower_tags,
+        config,
+        is_unsupported_deepseek_v41_token,
+        "DeepSeek-V4.1",
+    )
+    .or_else(|| {
+        detect_named_unsupported_family(
+            lower_repo,
+            lower_tags,
+            config,
+            is_unsupported_nemotron_h_omni_token,
+            "Nemotron-H-Omni",
+        )
+    })
 }
 
 /// Rejects unimplemented looped-transformer architectures while allowing `inkling2_loop` and
@@ -715,7 +327,10 @@ pub(super) fn detect_looped_architecture_reason(
                     .to_owned(),
             );
         }
-        let candidate = if let Some(mt) = tag.strip_prefix(TAG_MODEL_TYPE_PREFIX) {
+        let declared = tag
+            .strip_prefix(TAG_MODEL_TYPE_PREFIX)
+            .or_else(|| tag.strip_prefix(GGUF_ARCH_TAG_PREFIX));
+        let candidate = if let Some(mt) = declared {
             Some(mt.trim())
         } else if !tag.contains(':') {
             Some(tag.trim())
@@ -822,77 +437,59 @@ pub(super) fn detect_unsupported_gigachat4_config_reason(
     None
 }
 
-pub(super) fn detect_supported_arch(
-    lower_repo: &str,
-    lower_tags: &[String],
+/// Rejects `Bailing` / generic checkpoints that require an unimplemented compressed sparse indexer
+/// (`index_compress_ratio > 1` or `bailing_moe_v3_3` `auto_map`).
+pub(super) fn detect_unsupported_bailing_config_reason(
     config: Option<&HubModelConfigWire>,
 ) -> Option<String> {
-    if let Some(cfg) = config {
-        if let Some(model_type) = &cfg.model_type
-            && let Some(canonical) = normalize_arch_token(&model_type.to_ascii_lowercase())
-        {
-            return Some(canonical.to_owned());
-        }
-        if let Some(archs) = &cfg.architectures {
-            for arch in archs {
-                if let Some(canonical) = normalize_arch_token(&arch.to_ascii_lowercase()) {
-                    return Some(canonical.to_owned());
-                }
-            }
-            // When `config.architectures` explicitly names class(es) and neither `model_type` nor
-            // `architectures` matched a supported adapter, do not guess from repo IDs or tags.
-            if archs.iter().any(|arch| !arch.trim().is_empty()) {
-                return None;
-            }
-        }
+    const BAILING_V3_3_MARKER: &str = "bailing_moe_v3_3";
+    const BAILING_V3_VL_TYPE: &str = "bailing_moe_v3_vl";
+    let cfg = config?;
+    let ratio = cfg.index_compress_ratio.or_else(|| {
+        cfg.text_config
+            .as_ref()
+            .and_then(|t| t.index_compress_ratio)
+    });
+    if let Some(r) = ratio
+        && r > 1
+    {
+        return Some(format!(
+            "Unsupported compressed sparse indexer (index_compress_ratio={r})"
+        ));
     }
-    if let Some(canonical) = normalize_arch_token(lower_repo) {
-        return Some(canonical.to_owned());
-    }
-    for tag in lower_tags {
-        if is_runtime_framework_tag(tag) {
-            continue;
-        }
-        if let Some(canonical) = normalize_arch_token(tag) {
-            return Some(canonical.to_owned());
-        }
+    if cfg
+        .model_type
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|mt| mt.eq_ignore_ascii_case(BAILING_V3_VL_TYPE))
+        && cfg
+            .auto_map
+            .as_ref()
+            .and_then(|am| am.auto_config.as_deref())
+            .is_some_and(|ac| ac.to_ascii_lowercase().contains(BAILING_V3_3_MARKER))
+    {
+        return Some("Bailing MoE v3.3 compressed sparse indexer is not yet supported".to_owned());
     }
     None
 }
 
-/// Maps a lowercase `model_type`, `architectures` class name, tag, or repository ID substring
-/// to its canonical `flm` architecture family identifier.
+/// Class or `model_type` prefixes that extend a supported family's name but have no adapter.
+pub(super) fn is_unimplemented_variant_token(lower_token: &str) -> bool {
+    is_unsupported_nemotron_h_omni_token(lower_token)
+        || is_unsupported_deepseek_v41_token(lower_token)
+}
+
+/// Maps a declared `model_type`, `architectures` class name, or GGUF `general.architecture` to its
+/// canonical `flm` architecture family identifier. Repository names are not architecture names and
+/// never match.
 #[must_use]
 pub fn normalize_arch_token(token: &str) -> Option<&'static str> {
-    if is_runtime_framework_tag(token)
-        || is_unsupported_nemotron_h_omni_token(token)
-        || is_unsupported_deepseek_v41_token(token)
-    {
+    let lower = token.trim().to_ascii_lowercase();
+    let declared = lower.strip_prefix(TAG_MODEL_TYPE_PREFIX).unwrap_or(&lower);
+    if is_unimplemented_variant_token(declared) {
         return None;
     }
-    if token.contains("qwen3") && token.contains("moe") {
-        return Some("qwen3_moe");
-    }
-    for &(canonical, needles) in ARCH_SUBSTR_RULES {
-        if needles.iter().any(|needle| token.contains(needle)) {
-            return Some(canonical);
-        }
-    }
-    for &(canonical, needles) in ARCH_BOUNDED_RULES {
-        if needles
-            .iter()
-            .any(|needle| contains_bounded_token(token, needle))
-        {
-            return Some(canonical);
-        }
-    }
-    for &(canonical, exacts) in ARCH_EXACT_RULES {
-        if exacts
-            .iter()
-            .any(|exact| is_exact_model_type_token(token, exact))
-        {
-            return Some(canonical);
-        }
-    }
-    None
+    arch_family_for_model_type(declared)
+        .or_else(|| arch_family_for_class(declared))
+        .or_else(|| arch_family_for_gguf(declared))
 }

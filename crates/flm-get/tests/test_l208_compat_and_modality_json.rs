@@ -19,7 +19,7 @@ fn test_l208_all_supported_dec_2026_models_and_fail_closed_rejections() -> Resul
         {"id":"black-forest-labs/flung-8b","pipeline_tag":"text-generation","tags":["safetensors","flung"],"siblings":[{"rfilename":"model.safetensors","size":18000000000}],"config":{"model_type":"flung","architectures":["FlungModel"]}},
         {"id":"salesforce-sovereign-intelligence/SOV-Omni-1-Mini","pipeline_tag":"audio-text-to-text","tags":["safetensors","ultravox"],"siblings":[{"rfilename":"model-00001-of-00014.safetensors","size":4000000000}],"config":{"model_type":"ultravox","architectures":["UltravoxModel"],"audio_config":{"num_mel_bins":128}}},
         {"id":"baidu/Unlimited-SVG","pipeline_tag":"image-text-to-text","tags":["safetensors","deepseek_vl_v2"],"siblings":[{"rfilename":"model-00001-of-000001.safetensors","size":6672212480}],"config":{"model_type":"deepseek_vl_v2","architectures":["UnlimitedSVGForCausalLM","DeepseekOCRForCausalLM"],"vision_config":{"image_size":1024}}},
-        {"id":"LiquidAI/d1-Omni-2B-GGUF","pipeline_tag":"any-to-any","tags":["gguf","lfm3","audio-text-to-text"],"siblings":[{"rfilename":"d1-Omni-2B-Q8_0.gguf","size":1846241184}]},
+        {"id":"LiquidAI/d1-Omni-2B-GGUF","gguf":{"architecture":"lfm3"},"pipeline_tag":"any-to-any","tags":["gguf","lfm3","audio-text-to-text"],"siblings":[{"rfilename":"d1-Omni-2B-Q8_0.gguf","size":1846241184}]},
         {"id":"microsoft/Aion-1.0-Instruct-2.3B","pipeline_tag":"text-generation","tags":["safetensors","aion_instruct"],"siblings":[{"rfilename":"model.safetensors","size":4600000000}],"config":{"model_type":"aion_instruct","architectures":["AionInstructForCausalLM"]}},
         {"id":"InfiX-ai/InfiX-V1-base","pipeline_tag":"text-generation","tags":["safetensors","infix_v1"],"siblings":[{"rfilename":"model.safetensors","size":8000000000}],"config":{"model_type":"infix_v1","architectures":["InfixV1ForCausalLM"]}},
         {"id":"Aleph-Alpha/Kolibri-1.1","pipeline_tag":"text-generation","tags":["safetensors","kolibri1_1"],"siblings":[{"rfilename":"model.safetensors","size":8000000000}],"config":{"model_type":"kolibri1_1","architectures":["Kolibri1_1ForCausalLM"]}},
@@ -77,7 +77,7 @@ fn test_l208_all_supported_dec_2026_models_and_fail_closed_rejections() -> Resul
     assert_eq!(
         find("LiquidAI/d1-Omni-2B-GGUF")?.compatibility,
         FlmCompatibilityVerdict::SupportedQuantized {
-            arch: "lfm3_omni".to_owned(),
+            arch: "lfm3".to_owned(),
             bits: 8,
         }
     );

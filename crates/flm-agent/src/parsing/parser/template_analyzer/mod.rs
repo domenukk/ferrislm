@@ -473,6 +473,15 @@ fn render_dialect_probe_triple(style: ChatTemplateStyle) -> (String, String, Str
             );
             (base, with_tool, with_reason)
         }
+        ChatTemplateStyle::Granite => {
+            let base = "<|start_of_role|>user<|end_of_role|>probe user query<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>probe assistant response<|end_of_text|>\n".to_owned();
+            // Granite 4 templates drop reasoning, so a turn with a thought renders like one without.
+            let with_reason = base.clone();
+            let with_tool = format!(
+                "<|start_of_role|>user<|end_of_role|>probe user query<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|><tool_call>\n{{\"name\": \"{SENTINEL_FN_NAME}\", \"arguments\": {{\"{SENTINEL_ARG_KEY}\": \"{SENTINEL_ARG_VAL}\"}}}}\n</tool_call><|end_of_text|>\n"
+            );
+            (base, with_tool, with_reason)
+        }
         ChatTemplateStyle::GigaChat4 => {
             let base = concat!(
                 "system<|role_sep|>\n<|message_sep|>\n\n",

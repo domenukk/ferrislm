@@ -265,7 +265,7 @@ fn test_dec_2026_supported_trending_models_and_nvfp4_rejection() -> Result<(), B
         {"id":"inclusionAI/LingSante-3.1-flash","downloads":95000,"likes":620,"pipeline_tag":"text-generation","tags":["transformers","safetensors","bailing_hybrid","fp8"],"siblings":[{"rfilename":"model-00001-of-00020.safetensors","size":4800000000}],"config":{"model_type":"bailing_hybrid","architectures":["BailingMoeV3ForCausalLM"]}},
         {"id":"XingChen-AGI/Xing4.1-Preview","downloads":65000,"likes":510,"pipeline_tag":"text-generation","tags":["transformers","safetensors","Xing4.1-Preview"],"siblings":[{"rfilename":"model-00001-of-00040.safetensors","size":4900000000}],"config":{"model_type":"Xing4.1-Preview","architectures":["DeepseekV32ForCausalLM"]}},
         {"id":"ibm-granite/granite-docling-v2-2b","downloads":180000,"likes":740,"pipeline_tag":"image-text-to-text","tags":["transformers","safetensors","granite_docling","granite"],"siblings":[{"rfilename":"model.safetensors","size":4600000000}],"config":{"model_type":"granite_docling","architectures":["GraniteDoclingForConditionalGeneration"]}},
-        {"id":"prism-ml/Ternary-Bonsai-2.5-27B-GGUF","downloads":793000,"likes":1200,"pipeline_tag":"text-generation","tags":["llama.cpp","gguf","ternary","base_model:Qwen/Qwen3.8-27B"],"siblings":[{"rfilename":"Ternary-Bonsai-2.5-27B-PTQ1_0.gguf","size":6500000000}]}
+        {"id":"prism-ml/Ternary-Bonsai-2.5-27B-GGUF","gguf":{"architecture":"qwen35"},"downloads":793000,"likes":1200,"pipeline_tag":"text-generation","tags":["llama.cpp","gguf","ternary","base_model:Qwen/Qwen3.8-27B"],"siblings":[{"rfilename":"Ternary-Bonsai-2.5-27B-PTQ1_0.gguf","size":6500000000}]}
     ]"#;
 
     let query = HubSearchQuery {
@@ -324,7 +324,7 @@ fn test_dec_2026_supported_trending_models_and_nvfp4_rejection() -> Result<(), B
     assert_eq!(
         find("prism-ml/Ternary-Bonsai-2.5-27B-GGUF")?,
         FlmCompatibilityVerdict::SupportedQuantized {
-            arch: "prism_hadamard_qwen".to_owned(),
+            arch: "qwen3".to_owned(),
             bits: 1,
         }
     );
@@ -403,13 +403,11 @@ fn test_normalize_arch_token_full_registry_coverage_and_no_false_collisions() {
     let expected_matches: &[(&str, &str)] = &[
         ("ernie4_5", "ernie4_5"),
         ("ernie4_5forcausallm", "ernie4_5"),
-        ("baidu/ernie-4.5-0.3b-pt", "ernie4_5"),
         ("ernie4_5_moe", "ernie4_5_moe"),
         ("ernie4_5_moeforcausallm", "ernie4_5_moe"),
+        ("olmo", "olmo2"),
         ("olmo2", "olmo2"),
-        ("allenai/olmo-2-1124-7b", "olmo2"),
         ("olmoe", "olmoe"),
-        ("allenai/olmoe-1b-7b-0924", "olmoe"),
         ("granite", "granite"),
         ("granite_docling", "granite"),
         ("granitedoclingforconditionalgeneration", "granite"),
@@ -421,12 +419,9 @@ fn test_normalize_arch_token_full_registry_coverage_and_no_false_collisions() {
         ("model_type:cohere", "cohere2"),
         ("cohere2", "cohere2"),
         ("cohereforcausallm", "cohere2"),
-        ("cohereforai/c4ai-command-r-plus", "cohere2"),
-        ("coherelabs/c4ai-command-a-03-2025", "cohere2"),
         ("cohere2moe", "cohere2_moe"),
         ("exaone", "exaone4"),
         ("exaone4", "exaone4"),
-        ("lgai-exaone/exaone-4.0-32b", "exaone4"),
         ("exaone_moe", "exaone_moe"),
         ("minimax_m2", "minimax_m2"),
         ("minimaxm2forcausallm", "minimax_m2"),
@@ -452,22 +447,16 @@ fn test_normalize_arch_token_full_registry_coverage_and_no_false_collisions() {
         ("plamo2", "plamo2"),
         ("plamo3forcausallm", "plamo2"),
         ("gpt_oss", "gpt_oss"),
-        ("openai/gpt-oss-20b", "gpt_oss"),
         ("qwen3_next", "qwen3_next"),
         ("qwen3nextforcausallm", "qwen3_next"),
         ("bitnet", "bitnet"),
-        ("microsoft/bitnet-b1.58-2b-4t", "bitnet"),
         ("phimoe", "phimoe"),
         ("glm4", "glm4"),
         ("chatglm", "glm4"),
         ("smollm3", "smollm3"),
         ("gigachat4", "gigachat4"),
         ("gigachat4forcausallm", "gigachat4"),
-        ("ai-sage/gigachat4-37b-a4b", "gigachat4"),
-        ("xylolabs/gigachat4-37b-a4b-mlx-4bit", "gigachat4"),
-        ("ai-sage/gigachat4-37b-a4b-gguf", "gigachat4"),
         ("olmicro", "olmicro"),
-        ("allenai/olmicro-2.7b-base", "olmicro"),
         ("infix_v1", "infix"),
         ("kolibri1_1", "kolibri"),
         ("aion_instruct", "aion"),
@@ -482,10 +471,21 @@ fn test_normalize_arch_token_full_registry_coverage_and_no_false_collisions() {
     }
 
     let must_not_match: &[&str] = &[
+        "baidu/ernie-4.5-0.3b-pt",
+        "allenai/olmo-2-1124-7b",
+        "allenai/olmoe-1b-7b-0924",
+        "cohereforai/c4ai-command-r-plus",
+        "coherelabs/c4ai-command-a-03-2025",
+        "lgai-exaone/exaone-4.0-32b",
+        "openai/gpt-oss-20b",
+        "microsoft/bitnet-b1.58-2b-4t",
+        "ai-sage/gigachat4-37b-a4b",
+        "xylolabs/gigachat4-37b-a4b-mlx-4bit",
+        "ai-sage/gigachat4-37b-a4b-gguf",
+        "allenai/olmicro-2.7b-base",
         "ernie5_5_moe",
         "ernie5_5_moeforcausallm",
         "baidu/ernie-5.5-flash-preview",
-        "olmo",
         "coherelabs/tiny-aya-3b",
         "org/command-agent-7b",
         "lgai-exaone/exaone-5.0-32b",
@@ -509,7 +509,7 @@ fn test_normalize_arch_token_full_registry_coverage_and_no_false_collisions() {
         assert_eq!(
             normalize_arch_token(token),
             None,
-            "false-positive substring collision for '{token}'"
+            "'{token}' is not a declared architecture name"
         );
     }
     assert_eq!(normalize_arch_token("inkling2_loop"), Some("inkling2_loop"));
@@ -679,8 +679,8 @@ fn test_l200_inkling2_loop_fail_closed_safetensors_and_stray_gguf_tag_regression
         {"id":"org/Inkling-SafeTensors-Stray-Gguf-Tag","downloads":1000,"likes":40,"pipeline_tag":"text-generation","tags":["safetensors","gguf"],"siblings":[{"rfilename":"model.safetensors","size":4000000000}],"config":{"model_type":"inkling2_loop","architectures":["Inkling2LoopForConditionalGeneration"]}},
         {"id":"org/Inkling-SafeTensors-Plus-Lora-Gguf","downloads":900,"likes":35,"pipeline_tag":"text-generation","tags":["safetensors","gguf"],"siblings":[{"rfilename":"model.safetensors","size":4000000000},{"rfilename":"lora.gguf","size":120000000}],"config":{"model_type":"inkling2_loop","architectures":["Inkling2LoopForConditionalGeneration"]}},
         {"id":"org/SenseNova-Bare-Tag-No-Config","downloads":800,"likes":30,"pipeline_tag":"text-generation","tags":["safetensors","sensenova_loop"],"siblings":[{"rfilename":"model.safetensors","size":4000000000}]},
-        {"id":"unsloth/Inkling-2-Mini-GGUF","downloads":50000,"likes":1200,"pipeline_tag":"text-generation","tags":["gguf","inkling2_loop"],"siblings":[{"rfilename":"Inkling-2-Mini-UD-Q4_K_M.gguf","size":16610000000}]},
-        {"id":"community/Inkling-2-Mini-GGUF-ListHit","downloads":5000,"likes":120,"pipeline_tag":"text-generation","tags":["gguf","inkling2_loop"],"siblings":[]}
+        {"id":"unsloth/Inkling-2-Mini-GGUF","gguf":{"architecture":"inkling2_loop"},"downloads":50000,"likes":1200,"pipeline_tag":"text-generation","tags":["gguf","inkling2_loop"],"siblings":[{"rfilename":"Inkling-2-Mini-UD-Q4_K_M.gguf","size":16610000000}]},
+        {"id":"community/Inkling-2-Mini-GGUF-ListHit","gguf":{"architecture":"inkling2_loop"},"downloads":5000,"likes":120,"pipeline_tag":"text-generation","tags":["gguf","inkling2_loop"],"siblings":[]}
     ]"#;
 
     let all_query = HubSearchQuery {
@@ -698,9 +698,20 @@ fn test_l200_inkling2_loop_fail_closed_safetensors_and_stray_gguf_tag_regression
             .ok_or_else(|| format!("missing {id}"))
     };
 
-    for supported_st_id in [
+    // A name or a free-form tag is not evidence of an architecture.
+    for undeclared_id in [
         "org/Inkling-Bare-Tag-No-Config",
         "org/Inkling2-Loop",
+        "org/SenseNova-Bare-Tag-No-Config",
+    ] {
+        assert_eq!(
+            verdict(undeclared_id)?,
+            FlmCompatibilityVerdict::InspectRequired,
+            "{undeclared_id}"
+        );
+    }
+
+    for supported_st_id in [
         "org/Inkling-SafeTensors-Stray-Gguf-Tag",
         "org/Inkling-SafeTensors-Plus-Lora-Gguf",
     ] {
@@ -713,15 +724,6 @@ fn test_l200_inkling2_loop_fail_closed_safetensors_and_stray_gguf_tag_regression
             "SafeTensors inkling2_loop {supported_st_id} must be Supported, got {v:?}"
         );
     }
-
-    let sensenova_v = verdict("org/SenseNova-Bare-Tag-No-Config")?;
-    assert_eq!(
-        sensenova_v,
-        FlmCompatibilityVerdict::Supported {
-            arch: "sensenova_loop".to_owned(),
-        },
-        "expected Supported(sensenova_loop) for org/SenseNova-Bare-Tag-No-Config, got {sensenova_v:?}"
-    );
 
     assert_eq!(
         verdict("unsloth/Inkling-2-Mini-GGUF")?,
@@ -758,7 +760,7 @@ fn test_l201_gigachat4_supported_and_unknown_gated_norm_rejected() -> Result<(),
         {"id":"ai-sage/GigaChat4-37B-A4B","downloads":120000,"likes":850,"pipeline_tag":"text-generation","tags":["safetensors","gigachat4","fp8"],"siblings":[{"rfilename":"model-00001-of-00008.safetensors"}],"config":{"model_type":"gigachat4","architectures":["GigaChat4ForCausalLM"],"norm_type":"GatedNorm"}},
         {"id":"ai-sage/GigaChat4-37B-A4B-BF16","downloads":40000,"likes":300,"pipeline_tag":"text-generation","tags":["safetensors","gigachat4","bf16"],"siblings":[{"rfilename":"model-00001-of-00016.safetensors"}],"config":{"model_type":"gigachat4","architectures":["GigaChat4ForCausalLM"],"norm_type":"GatedNorm"}},
         {"id":"Xylolabs/GigaChat4-37B-A4B-MLX-4bit","downloads":25000,"likes":180,"pipeline_tag":"text-generation","tags":["safetensors","mlx","gigachat4"],"safetensors":{"total":37471467328,"parameters":{"U32":37443993600,"BF16":27473728}},"siblings":[{"rfilename":"model-00001-of-00005.safetensors"}],"config":{"model_type":"gigachat4","architectures":["GigaChat4ForCausalLM"],"norm_type":"GatedNorm","quantization":{"bits":4}}},
-        {"id":"ai-sage/GigaChat4-37B-A4B-GGUF","downloads":60000,"likes":420,"pipeline_tag":"text-generation","tags":["gguf","gigachat4"],"siblings":[{"rfilename":"GigaChat4-37B-A4B-Q4_K_M.gguf","size":21500000000}]},
+        {"id":"ai-sage/GigaChat4-37B-A4B-GGUF","gguf":{"architecture":"gigachat4"},"downloads":60000,"likes":420,"pipeline_tag":"text-generation","tags":["gguf","gigachat4"],"siblings":[{"rfilename":"GigaChat4-37B-A4B-Q4_K_M.gguf","size":21500000000}]},
         {"id":"unknown-org/Novel-GatedNorm-7B","downloads":5000,"likes":90,"pipeline_tag":"text-generation","tags":["safetensors","novel_arch"],"siblings":[{"rfilename":"model.safetensors"}],"config":{"model_type":"novel_arch","architectures":["NovelArchForCausalLM"],"norm_type":"GatedNorm"}},
         {"id":"custom-org/Qwen3-GatedNorm-Fork-8B","downloads":1200,"likes":30,"pipeline_tag":"text-generation","tags":["safetensors","qwen3"],"siblings":[{"rfilename":"model.safetensors"}],"config":{"model_type":"qwen3","architectures":["Qwen3ForCausalLM"],"norm_type":"GatedNorm"}}
     ]"#;
@@ -855,16 +857,16 @@ fn test_l201_gigachat4_supported_and_unknown_gated_norm_rejected() -> Result<(),
 fn test_l201_mlx_arbitrary_bit_widths_and_disk_size_estimates() -> Result<(), Box<dyn Error>> {
     let payload = br#"[
         {"id":"lmstudio-community/Qwen3.6-35B-A3B-MLX-6bit","pipeline_tag":"text-generation","tags":["safetensors","mlx","qwen3_moe","base_model:Qwen/Qwen3.6-35B-A3B-4bit"],"safetensors":{"total":35107181936,"parameters":{"U32":34659450880,"BF16":447731056}},"siblings":[{"rfilename":"model-00001-of-00006.safetensors"}],"config":{"model_type":"qwen3_moe","architectures":["Qwen3MoeForCausalLM"],"quantization":{"bits":6}}},
-        {"id":"lmstudio-community/Qwen3.6-35B-A3B-MLX-6bit-Fallback","pipeline_tag":"text-generation","tags":["safetensors","mlx","qwen3_moe"],"siblings":[{"rfilename":"model-00001-of-00006.safetensors"}]},
+        {"id":"lmstudio-community/Qwen3.6-35B-A3B-MLX-6bit-Fallback","pipeline_tag":"text-generation","tags":["safetensors","mlx","qwen3_moe"],"siblings":[{"rfilename":"model-00001-of-00006.safetensors"}],"config":{"model_type":"qwen3"}},
         {"id":"mlx-community/gemma-4-26b-a4b-it-8bit","pipeline_tag":"image-text-to-text","tags":["safetensors","mlx","gemma4"],"safetensors":{"total":25805936206,"parameters":{"U32":25235685376,"BF16":570250830}},"siblings":[{"rfilename":"model-00001-of-00006.safetensors"}],"config":{"model_type":"gemma4","architectures":["Gemma4ForConditionalGeneration"],"quantization":{"bits":8}}},
-        {"id":"mlx-community/gemma-4-26b-a4b-it-8bit-Fallback","pipeline_tag":"image-text-to-text","tags":["safetensors","mlx","gemma4"],"siblings":[{"rfilename":"model-00001-of-00006.safetensors"}]},
+        {"id":"mlx-community/gemma-4-26b-a4b-it-8bit-Fallback","pipeline_tag":"image-text-to-text","tags":["safetensors","mlx","gemma4"],"siblings":[{"rfilename":"model-00001-of-00006.safetensors"}],"config":{"model_type":"gemma4"}},
         {"id":"mlx-community/GLM-4.7-Flash-6bit","pipeline_tag":"text-generation","tags":["safetensors","mlx","glm4_moe_lite","base_model:zai-org/GLM-4.7-Flash-4bit"],"safetensors":{"total":29900000000,"parameters":{"U32":29500000000,"BF16":400000000}},"siblings":[{"rfilename":"model-00001-of-00005.safetensors"}],"config":{"model_type":"glm4_moe_lite","architectures":["Glm4MoeLiteForCausalLM"]}},
-        {"id":"mlx-community/Qwen3-8B-MLX-2bit","pipeline_tag":"text-generation","tags":["safetensors","mlx"],"siblings":[{"rfilename":"model.safetensors"}]},
-        {"id":"mlx-community/Qwen3-8B-MLX-3bit","pipeline_tag":"text-generation","tags":["safetensors","mlx"],"siblings":[{"rfilename":"model.safetensors"}]},
-        {"id":"mlx-community/Qwen3-8B-MLX-5bit","pipeline_tag":"text-generation","tags":["safetensors","mlx"],"siblings":[{"rfilename":"model.safetensors"}]},
+        {"id":"mlx-community/Qwen3-8B-MLX-2bit","pipeline_tag":"text-generation","tags":["safetensors","mlx"],"siblings":[{"rfilename":"model.safetensors"}],"config":{"model_type":"qwen3"}},
+        {"id":"mlx-community/Qwen3-8B-MLX-3bit","pipeline_tag":"text-generation","tags":["safetensors","mlx"],"siblings":[{"rfilename":"model.safetensors"}],"config":{"model_type":"qwen3"}},
+        {"id":"mlx-community/Qwen3-8B-MLX-5bit","pipeline_tag":"text-generation","tags":["safetensors","mlx"],"siblings":[{"rfilename":"model.safetensors"}],"config":{"model_type":"qwen3"}},
         {"id":"org/Qwen3-8B-CfgBitsOnly","pipeline_tag":"text-generation","tags":["safetensors","mlx"],"siblings":[{"rfilename":"model.safetensors"}],"config":{"model_type":"qwen3","quantization":{"bits":5}}},
-        {"id":"org/Qwen3-8B-16bit-NoCollision","pipeline_tag":"text-generation","tags":["safetensors"],"siblings":[{"rfilename":"model.safetensors"}]},
-        {"id":"org/Qwen3-8B-32bit-NoCollision","pipeline_tag":"text-generation","tags":["safetensors"],"siblings":[{"rfilename":"model.safetensors"}]}
+        {"id":"org/Qwen3-8B-16bit-NoCollision","pipeline_tag":"text-generation","tags":["safetensors"],"siblings":[{"rfilename":"model.safetensors"}],"config":{"model_type":"qwen3"}},
+        {"id":"org/Qwen3-8B-32bit-NoCollision","pipeline_tag":"text-generation","tags":["safetensors"],"siblings":[{"rfilename":"model.safetensors"}],"config":{"model_type":"qwen3"}}
     ]"#;
     let query = HubSearchQuery {
         include_pinned: false,
@@ -1057,37 +1059,37 @@ fn test_l201_strict_quant_gigachat4_flags_enrichment_downgrade_and_exact_mlx_siz
         );
     }
 
-    // 2. `gigachat-4` / `gigachat_4` with valid flags remain Supported, and `enrich_summary_from_config_json`
-    // unconditionally downgrades repo-name heuristic `Supported` matches when config.json has unsupported flags.
-    let valid_dash = parse_hub_model_single_json(
-        br#"{"id":"org/GigaChat-4-37B","tags":["safetensors"],"siblings":[{"rfilename":"m.safetensors"}],"config":{"model_type":"gigachat-4","norm_type":"GatedNorm","layernorm_type":"pre_post","linear_attention_type":"GigaChat4GatedDeltaNet","use_shared_expert_sigmoid":false,"tie_word_embeddings":false,"linear_use_short_conv":true,"n_group":1,"topk_group":1}}"#,
+    // 2. `gigachat4` with valid flags remains Supported, and `enrich_summary_from_config_json`
+    // unconditionally downgrades listed `Supported` matches when config.json has unsupported flags.
+    let valid_flags = parse_hub_model_single_json(
+        br#"{"id":"org/GigaChat-4-37B","tags":["safetensors"],"siblings":[{"rfilename":"m.safetensors"}],"config":{"model_type":"gigachat4","norm_type":"GatedNorm","layernorm_type":"pre_post","linear_attention_type":"GigaChat4GatedDeltaNet","use_shared_expert_sigmoid":false,"tie_word_embeddings":false,"linear_use_short_conv":true,"n_group":1,"topk_group":1}}"#,
     )?;
     assert_eq!(
-        valid_dash.compatibility,
+        valid_flags.compatibility,
         FlmCompatibilityVerdict::Supported {
             arch: "gigachat4".to_owned(),
         }
     );
-    let mut heuristic_supported = parse_hub_model_single_json(
-        br#"{"id":"ai-sage/GigaChat4-37B-A4B-Custom","tags":["safetensors"],"siblings":[{"rfilename":"m.safetensors"}]}"#,
+    let mut listed_supported = parse_hub_model_single_json(
+        br#"{"id":"ai-sage/GigaChat4-37B-A4B-Custom","tags":["safetensors"],"siblings":[{"rfilename":"m.safetensors"}],"config":{"model_type":"gigachat4"}}"#,
     )?;
     assert_eq!(
-        heuristic_supported.compatibility,
+        listed_supported.compatibility,
         FlmCompatibilityVerdict::Supported {
             arch: "gigachat4".to_owned(),
         }
     );
     enrich_summary_from_config_json(
-        &mut heuristic_supported,
+        &mut listed_supported,
         br#"{"model_type":"gigachat4","tie_word_embeddings":true}"#,
     );
     assert!(
         matches!(
-            heuristic_supported.compatibility,
+            listed_supported.compatibility,
             FlmCompatibilityVerdict::Unsupported { ref reason } if reason.contains("tie_word_embeddings")
         ),
-        "enrich must downgrade heuristic Supported to Unsupported: {:?}",
-        heuristic_supported.compatibility
+        "enrich must downgrade a listed Supported to Unsupported: {:?}",
+        listed_supported.compatibility
     );
 
     // 3. Exact MLX affine group_size={32,64,128} formula + real GigaChat4-37B-A4B-4bit mixed-precision sizing (~22.29 GB).

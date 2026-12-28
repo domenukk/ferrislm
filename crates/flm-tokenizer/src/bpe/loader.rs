@@ -6,7 +6,8 @@ use flm_common::{Error, Result};
 use serde_json::Value;
 
 use crate::{
-    AddedToken, AddedTokenIndex, BpeTokenizer, PopcountTrie, PreTokenizerKind, TokenByteArena,
+    AddedToken, AddedTokenIndex, BpeTokenizer, MetaspaceRule, PopcountTrie, PreTokenizerKind,
+    TokenByteArena,
     bpe::{TokenKind, default_tokens, filenames, json_keys},
     bpe_constants::{dummy_tokens, parse_eos_token_ids_from_json},
     byte_table::ByteTokenTable,
@@ -49,6 +50,17 @@ pub struct PrecompiledBpeParts {
     pub add_eos_token: bool,
     /// Active pre-tokenizer kind.
     pub pre_tokenizer_kind: PreTokenizerKind,
+    /// How `Metaspace` marks word boundaries.
+    pub metaspace: MetaspaceRule,
+}
+
+/// How a pre-token that is itself a vocabulary entry gets encoded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WholeWordLookup {
+    /// Emit the entry only if the merge rules also arrive at it.
+    IfMergesAgree,
+    /// Emit the entry whatever the merges say (`ignore_merges` in `tokenizer.json`).
+    Always,
 }
 
 impl BpeTokenizer {
@@ -148,6 +160,12 @@ impl BpeTokenizer {
             PreTokenizerKind::from_ggml_pre(pre)?
         } else {
             default_bpe_pre_tokenizer_for_arch(meta.architecture.as_deref())
+        };
+        // GGUF has no `ignore_merges` key; llama.cpp implies it from the pre-tokenizer.
+        let whole_word_lookup = if pre_tokenizer_kind == PreTokenizerKind::Tekken {
+            WholeWordLookup::Always
+        } else {
+            WholeWordLookup::IfMergesAgree
         };
 
         let mut vocab_map = HashMap::with_capacity(token_list.len());
@@ -284,6 +302,7 @@ impl BpeTokenizer {
             &merges,
             &byte_table,
             pre_tokenizer_kind,
+            whole_word_lookup,
         );
 
         Ok(Self {
@@ -301,6 +320,7 @@ impl BpeTokenizer {
             add_bos_token: meta.add_bos_token == Some(true),
             add_eos_token: meta.add_eos_token == Some(true),
             pre_tokenizer_kind,
+            metaspace: MetaspaceRule::VERBATIM,
         })
     }
 
@@ -329,6 +349,15 @@ impl BpeTokenizer {
     {
         let schema = TokenizerJson::from_value(json)?;
         let pre_tokenizer_kind = schema.pre_tokenizer_kind()?;
+        let metaspace = match schema.pre_tokenizer {
+            Some(ref pre_tokenizer) => pre_tokenizer.metaspace_rule()?,
+            None => None,
+        }
+        .unwrap_or(MetaspaceRule::VERBATIM);
+        let whole_word_lookup = match schema.model {
+            ModelConfig::Bpe(ref bpe) if bpe.ignore_merges == Some(true) => WholeWordLookup::Always,
+            _ => WholeWordLookup::IfMergesAgree,
+        };
 
         let (mut vocab_map, mut id_to_token_map) =
             crate::bpe_constants::parse_vocab_from_json(json)?;
@@ -379,6 +408,7 @@ impl BpeTokenizer {
             &merges,
             &byte_table,
             pre_tokenizer_kind,
+            whole_word_lookup,
         );
 
         Ok(Self {
@@ -401,6 +431,7 @@ impl BpeTokenizer {
             }),
             add_eos_token: resolved.add_eos_token.is_some_and(|b| b),
             pre_tokenizer_kind,
+            metaspace,
         })
     }
 
@@ -422,6 +453,7 @@ impl BpeTokenizer {
             add_bos_token: parts.add_bos_token,
             add_eos_token: parts.add_eos_token,
             pre_tokenizer_kind: parts.pre_tokenizer_kind,
+            metaspace: parts.metaspace,
         }
     }
 
@@ -754,6 +786,7 @@ impl BpeTokenizer {
             &merges,
             &byte_table,
             PreTokenizerKind::Cl100k,
+            WholeWordLookup::IfMergesAgree,
         );
 
         Self {
@@ -771,6 +804,7 @@ impl BpeTokenizer {
             add_bos_token: bos_token.is_some(),
             add_eos_token: false,
             pre_tokenizer_kind: PreTokenizerKind::Cl100k,
+            metaspace: MetaspaceRule::VERBATIM,
         }
     }
 
@@ -977,6 +1011,7 @@ pub(crate) fn build_verified_trie(
     merges: &MergeTable,
     byte_table: &ByteTokenTable,
     pre_tokenizer_kind: PreTokenizerKind,
+    whole_word_lookup: WholeWordLookup,
 ) -> PopcountTrie {
     let vocab_len = id_to_bytes.len();
     let mut ws = EncodeScratch::with_capacity(crate::bpe_constants::MAX_DIRECT_TRIE_TOKEN_BYTES);
@@ -1003,7 +1038,9 @@ pub(crate) fn build_verified_trie(
         let kind = token_kinds.get(idx).copied().unwrap_or(TokenKind::Regular);
         let mut is_verified = false;
 
-        if pre_tokenizer_kind != PreTokenizerKind::Metaspace
+        if whole_word_lookup == WholeWordLookup::Always {
+            is_verified = kind != TokenKind::Special;
+        } else if pre_tokenizer_kind != PreTokenizerKind::Metaspace
             && raw_bytes.len() >= 2
             && raw_bytes.len() <= crate::bpe_constants::MAX_DIRECT_TRIE_TOKEN_BYTES
             && kind != TokenKind::Special

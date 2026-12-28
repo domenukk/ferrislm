@@ -100,10 +100,17 @@ fn apply_config_wire_enrichment(summary: &mut HubModelSummary, cfg: &HubModelCon
         pipeline_tag: summary.pipeline_tag.as_deref(),
         quantization_hint: summary.quantization_hint.as_deref(),
     });
-    if matches!(
-        evaluated_verdict,
-        FlmCompatibilityVerdict::Unsupported { .. }
-    ) {
+    let overrides_listing = match evaluated_verdict {
+        FlmCompatibilityVerdict::Unsupported { .. } => true,
+        // The full `config.json` names an architecture that no adapter claims, so a verdict derived
+        // from the listing's partial metadata is wrong. GGUF weights do not go by `config.json`.
+        FlmCompatibilityVerdict::InspectRequired => {
+            cfg.declares_architecture() && !is_gguf_only_summary(summary)
+        }
+        FlmCompatibilityVerdict::Supported { .. }
+        | FlmCompatibilityVerdict::SupportedQuantized { .. } => false,
+    };
+    if overrides_listing {
         summary.compatibility = evaluated_verdict;
     } else if matches!(
         summary.compatibility,

@@ -46,6 +46,8 @@ pub enum ChatTemplateStyle {
     Ministral,
     /// Harmony / gpt-oss `<|start|>...<|channel|>...<|message|>...<|end|>` format.
     Harmony,
+    /// IBM Granite 4 / Granite-Docling `<|start_of_role|>ROLE<|end_of_role|>...<|end_of_text|>\n` format.
+    Granite,
 }
 
 impl ChatTemplateStyle {
@@ -54,9 +56,13 @@ impl ChatTemplateStyle {
     pub const fn default_tool_call_format(self) -> ToolCallFormat {
         match self {
             Self::Bailing => ToolCallFormat::BailingXml,
-            Self::ChatMl | Self::Gemma2 | Self::Glm4 | Self::Phi3 | Self::Phi4 | Self::Kimi => {
-                ToolCallFormat::ChatMlJson
-            }
+            Self::ChatMl
+            | Self::Gemma2
+            | Self::Glm4
+            | Self::Phi3
+            | Self::Phi4
+            | Self::Kimi
+            | Self::Granite => ToolCallFormat::ChatMlJson,
             Self::GigaChat4 => ToolCallFormat::GigaChat4Gcml,
             Self::Inkling2 => ToolCallFormat::Inkling2Json,
             Self::Qwen3Coder => ToolCallFormat::QwenXml,
@@ -100,6 +106,7 @@ impl ChatTemplateStyle {
             Self::Harmony => dialects::harmony::HARMONY_RETURN,
             Self::DeepSeek3 => DEEPSEEK_EOS_MARKER,
             Self::Ministral => MINISTRAL_INST_CLOSE,
+            Self::Granite => dialects::granite::GRANITE_TURN_CLOSE,
         }
     }
 
@@ -116,6 +123,9 @@ impl ChatTemplateStyle {
     ) -> std::result::Result<Self, UnknownChatTemplate> {
         if let Some(jinja) = jinja {
             if let Some(style) = Self::classify_jinja(jinja) {
+                if style == Self::Granite {
+                    dialects::granite::check_granite_template_supported(jinja)?;
+                }
                 return Ok(style);
             }
             return Err(UnknownChatTemplate::malformed(
@@ -232,6 +242,8 @@ pub struct ChatTemplate {
     pub llama3_headers: bool,
     /// Optional explicit Harmony (`gpt-oss`) reasoning effort (`low` / `medium` / `high`).
     pub reasoning_effort: Option<HarmonyReasoningEffort>,
+    /// System message the checkpoint's own template inserts when the conversation has none.
+    pub default_system: Option<String>,
 }
 impl Default for ChatTemplate {
     fn default() -> Self {
@@ -286,6 +298,7 @@ impl ChatTemplate {
             supports_thinking: true,
             llama3_headers: false,
             reasoning_effort: None,
+            default_system: None,
         }
     }
     /// Resolve a [`ChatTemplate`] deterministically from [`CheckpointTemplateSource`] (`L114.C.1`, `L149.D.2`, `L165.A.2`).
@@ -377,6 +390,11 @@ impl ChatTemplate {
             .with_supports_thinking(supports_thinking)
             .with_thinking(thinking);
         tpl.llama3_headers = checkpoint.uses_llama3_headers_with_jinja(jinja_opt);
+        if style == ChatTemplateStyle::Granite {
+            tpl.default_system = jinja_opt
+                .and_then(dialects::granite::default_system_message)
+                .map(str::to_owned);
+        }
         if has_custom_md_or_ollama && let Some(md) = md_tmpl {
             tpl = tpl.with_md_tmpl(md.with_style(style).with_tool_call_format(tool_call_format));
         }
@@ -477,7 +495,8 @@ impl ChatTemplate {
             | ChatTemplateStyle::Harmony
             | ChatTemplateStyle::Inkling2
             | ChatTemplateStyle::Gemma2
-            | ChatTemplateStyle::Phi3 => false,
+            | ChatTemplateStyle::Phi3
+            | ChatTemplateStyle::Granite => false,
         }
     }
     /// Returns the [`ParserDialect`] automatically paired with this template's [`ToolCallFormat`] (`L106.B.1`).
@@ -599,6 +618,15 @@ impl ChatTemplate {
                 messages,
                 tools,
                 self.thinking,
+                out,
+            );
+        }
+        if self.style == ChatTemplateStyle::Granite {
+            return dialects::granite::render_granite_with_tools_into(
+                messages,
+                tools,
+                self.default_system.as_deref(),
+                add_generation_prompt,
                 out,
             );
         }
@@ -763,6 +791,13 @@ impl ChatTemplate {
                 .reasoning_effort
                 .unwrap_or_else(|| HarmonyReasoningEffort::from_thinking(self.thinking));
             dialects::render_harmony_header_with_effort_into(messages.first(), tools, effort, out)?;
+        } else if self.style == ChatTemplateStyle::Granite {
+            dialects::granite::render_granite_header_into(
+                messages.first().filter(|m| m.role == ChatRole::System),
+                tools,
+                self.default_system.as_deref(),
+                out,
+            )?;
         } else if dialects::extended::is_extended_style(self.style) {
             dialects::extended::render_extended_system_only_header_into(
                 self.style,
@@ -855,6 +890,10 @@ impl ChatTemplate {
                     }
                 }
             }
+        }
+        if self.style == ChatTemplateStyle::Granite && msg.role == ChatRole::Assistant {
+            let has_text = !msg.text_cow().is_empty();
+            dialects::granite::push_granite_tool_calls(msg, has_text, &mut scratch.text_buf)?;
         }
         dialects::push_multimodal_msg_suffix(
             self.style,
@@ -986,6 +1025,7 @@ mod tests {
             ChatTemplateStyle::Inkling2,
             ChatTemplateStyle::Gemma2,
             ChatTemplateStyle::Phi3,
+            ChatTemplateStyle::Granite,
         ] {
             let on = ChatTemplate::new()
                 .with_style(style)

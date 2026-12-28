@@ -85,6 +85,8 @@ pub mod json_keys {
     pub const BYTE_FALLBACK: &str = "byte_fallback";
     /// Normalizer object key.
     pub const NORMALIZER: &str = "normalizer";
+    /// Top-level key of the pre-tokenizer declaration.
+    pub const PRE_TOKENIZER: &str = "pre_tokenizer";
 }
 
 /// Strongly-typed token IDs of the mock tokenizer returned by [`crate::bpe::BpeTokenizer::mock`].

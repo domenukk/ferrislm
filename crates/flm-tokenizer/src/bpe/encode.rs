@@ -8,13 +8,13 @@ use crate::{
     bpe::{ESTIMATED_BYTES_PER_TOKEN, NO_LINK_U16, SPECIAL_TOKEN_HEADROOM},
     byte_table::ByteTokenTable,
     merge_table::MergeTable,
+    metaspace::METASPACE_CHAR,
     workspace::{
         ArenaSymbol, DEAD_SYMBOL_GEN, EncodeOptions, EncodeScratch, MAX_ARENA_WORD_BYTES,
         PackedMergeCandidate, SymbolPos, TokenSink, with_thread_local_scratch,
     },
 };
 
-const METASPACE_CHAR: char = '\u{2581}';
 const ASCII_SPACE_CHAR: char = ' ';
 
 impl BpeTokenizer {
@@ -123,7 +123,7 @@ impl BpeTokenizer {
             {
                 sink.push_token(bos)?;
             }
-            self.encode_plain_text(text, scratch, sink)?;
+            self.encode_plain_text(text, true, scratch, sink)?;
             if options.add_special
                 && self.add_eos_token
                 && let Some(eos) = self.eos_token
@@ -145,17 +145,18 @@ impl BpeTokenizer {
         }
 
         let mut cursor = 0usize;
+        let starts_input = !options.continues_text();
         while cursor < text.len() {
             let Some(found) = self.added_tokens.find_from(text, cursor) else {
                 if let Some(tail) = text.get(cursor..) {
-                    self.encode_plain_text(tail, scratch, sink)?;
+                    self.encode_plain_text(tail, starts_input && cursor == 0, scratch, sink)?;
                 }
                 break;
             };
             if let Some(segment) = text.get(cursor..found.start)
                 && !segment.is_empty()
             {
-                self.encode_plain_text(segment, scratch, sink)?;
+                self.encode_plain_text(segment, starts_input && cursor == 0, scratch, sink)?;
             }
             sink.push_token(found.id)?;
             cursor = found.end;
@@ -172,35 +173,86 @@ impl BpeTokenizer {
     }
 
     /// Encode a text segment that contains no added tokens.
+    ///
+    /// `starts_input` is false for text that follows an added token or continues an earlier call.
     pub(crate) fn encode_plain_text<S: TokenSink>(
         &self,
         text: &str,
+        starts_input: bool,
         ws: &mut EncodeScratch,
         sink: &mut S,
     ) -> Result<()> {
         if self.pre_tokenizer_kind == PreTokenizerKind::Metaspace {
-            if text.contains(METASPACE_CHAR) {
-                let mut norm_buf = std::mem::take(&mut ws.norm_text);
-                norm_buf.clear();
-                norm_buf.reserve(text.len());
-                for ch in text.chars() {
-                    norm_buf.push(if ch == METASPACE_CHAR {
-                        ASCII_SPACE_CHAR
-                    } else {
-                        ch
-                    });
-                }
-                let encode_res = self.encode_word(&norm_buf, ws, sink);
-                norm_buf.clear();
-                ws.norm_text = norm_buf;
-                return encode_res;
-            }
-            return self.encode_word(text, ws, sink);
+            return self.encode_metaspace_text(text, starts_input, ws, sink);
         }
         for pre_token in self.pre_tokenizer_kind.pre_tokens(text) {
             self.encode_word(pre_token, ws, sink)?;
         }
         Ok(())
+    }
+
+    /// Encode a segment under the tokenizer's [`crate::MetaspaceRule`].
+    ///
+    /// Vocabulary pieces are stored with `▁` already turned into a space, so the text is brought
+    /// into that form rather than the other way round.
+    fn encode_metaspace_text<S: TokenSink>(
+        &self,
+        text: &str,
+        starts_input: bool,
+        ws: &mut EncodeScratch,
+        sink: &mut S,
+    ) -> Result<()> {
+        if text.is_empty() {
+            return Ok(());
+        }
+        let prepends = self.metaspace.prepend.prepends(starts_input)
+            && !text.starts_with([ASCII_SPACE_CHAR, METASPACE_CHAR]);
+        if !prepends && !text.contains(METASPACE_CHAR) {
+            return self.encode_metaspace_words(text, ws, sink);
+        }
+
+        let mut spaced = std::mem::take(&mut ws.norm_text);
+        spaced.clear();
+        spaced.reserve(ASCII_SPACE_CHAR.len_utf8().saturating_add(text.len()));
+        if prepends {
+            spaced.push(ASCII_SPACE_CHAR);
+        }
+        spaced.extend(text.chars().map(|ch| {
+            if ch == METASPACE_CHAR {
+                ASCII_SPACE_CHAR
+            } else {
+                ch
+            }
+        }));
+        let encoded = self.encode_metaspace_words(&spaced, ws, sink);
+        spaced.clear();
+        ws.norm_text = spaced;
+        encoded
+    }
+
+    /// Encode `spaced` as one word, or as one word per space if the rule splits.
+    fn encode_metaspace_words<S: TokenSink>(
+        &self,
+        spaced: &str,
+        ws: &mut EncodeScratch,
+        sink: &mut S,
+    ) -> Result<()> {
+        if !self.metaspace.split {
+            return self.encode_word(spaced, ws, sink);
+        }
+        let mut word_start = 0usize;
+        for (index, _) in spaced.match_indices(ASCII_SPACE_CHAR) {
+            if let Some(word) = spaced.get(word_start..index)
+                && !word.is_empty()
+            {
+                self.encode_word(word, ws, sink)?;
+            }
+            word_start = index;
+        }
+        match spaced.get(word_start..) {
+            Some(word) if !word.is_empty() => self.encode_word(word, ws, sink),
+            _ => Ok(()),
+        }
     }
 
     /// Encode one pre-token, consulting the 1-byte table and unified trie before

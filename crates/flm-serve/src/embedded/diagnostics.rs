@@ -44,6 +44,7 @@ const fn style_canonical_slug(style: flm_tokenizer::ChatTemplateStyle) -> &'stat
         flm_tokenizer::ChatTemplateStyle::DeepSeek3 => "deepseek3",
         flm_tokenizer::ChatTemplateStyle::Ministral => "ministral",
         flm_tokenizer::ChatTemplateStyle::Harmony => "harmony",
+        flm_tokenizer::ChatTemplateStyle::Granite => "granite",
     }
 }
 

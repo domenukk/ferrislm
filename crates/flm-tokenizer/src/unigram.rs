@@ -4,9 +4,11 @@
 use std::{collections::HashSet, path::Path};
 
 use flm_common::{Error, Result};
+use serde::Deserialize;
 use serde_json::Value;
 
 use crate::{
+    MetaspaceRule, PreTokenizerConfig, PrependScheme,
     added_tokens::AddedTokenIndex,
     arena::TokenByteArena,
     bpe_constants::{filenames, json_keys, parse_eos_token_ids_from_json},
@@ -163,8 +165,8 @@ pub struct UnigramTokenizer {
     pub add_bos_token: bool,
     /// Whether to append EOS token when encoding with `add_special`.
     pub add_eos_token: bool,
-    /// Whether to prepend a `SentencePiece` dummy space prefix (`▁`) before the first segment.
-    pub add_space_prefix: bool,
+    /// Where a `SentencePiece` dummy space prefix (`▁`) is put in front of text.
+    pub prepend_scheme: PrependScheme,
     /// Whether any vocabulary piece contains `SPIECE_UNDERLINE` at byte offset > 0.
     pub(crate) embedded_spiece: EmbeddedSpiece,
     /// Maximum score across all non-bracketed regular vocabulary entries.
@@ -256,7 +258,7 @@ impl UnigramTokenizer {
             byte_fallback,
             add_bos_token: true,
             add_eos_token: false,
-            add_space_prefix: true,
+            prepend_scheme: PrependScheme::First,
             embedded_spiece,
             max_regular_score,
         })
@@ -377,7 +379,7 @@ impl UnigramTokenizer {
             byte_fallback: true,
             add_bos_token: true,
             add_eos_token: false,
-            add_space_prefix: true,
+            prepend_scheme: PrependScheme::First,
             embedded_spiece: EmbeddedSpiece::Absent,
             max_regular_score: -2.0,
         }
@@ -475,9 +477,22 @@ impl UnigramTokenizer {
             Some(val) => Some(Normalizer::from_json(val)?),
         };
         tok.normalizer = normalizer;
+        if let Some(rule) = Self::declared_metaspace_rule(json)? {
+            tok.prepend_scheme = rule.prepend;
+        }
         tok.sync_added_tokens();
 
         Ok(tok)
+    }
+
+    /// The `Metaspace` rule in `pre_tokenizer`, if the file declares one.
+    fn declared_metaspace_rule(json: &Value) -> Result<Option<MetaspaceRule>> {
+        match json.get(json_keys::PRE_TOKENIZER) {
+            None | Some(Value::Null) => Ok(None),
+            Some(declared) => PreTokenizerConfig::deserialize(declared)
+                .map_err(|err| Error::Config(format!("Invalid Unigram pre_tokenizer: {err}")))?
+                .metaspace_rule(),
+        }
     }
 
     fn parse_unigram_unk_id(model: &Value) -> Result<Option<u32>> {
@@ -820,9 +835,10 @@ impl UnigramTokenizer {
         tok.user_defined_tokens = user_defined_tokens;
         tok.add_bos_token = meta.add_bos_token != Some(false);
         tok.add_eos_token = meta.add_eos_token == Some(true);
-        tok.add_space_prefix = match meta.add_space_prefix {
-            Some(flag) => flag,
-            None => !is_gemma,
+        tok.prepend_scheme = if meta.add_space_prefix.unwrap_or(!is_gemma) {
+            PrependScheme::First
+        } else {
+            PrependScheme::Never
         };
         tok.sync_added_tokens();
         Ok(tok)

@@ -747,6 +747,7 @@ pub fn render_generation_prompt(
                 | ChatTemplateStyle::Phi3
                 | ChatTemplateStyle::Phi4
                 | ChatTemplateStyle::Kimi
+                | ChatTemplateStyle::Granite
         ),
         add_generation_prompt,
         out,
@@ -803,6 +804,9 @@ pub fn render_generation_prompt_with_thinking_cap(
             ChatTemplateStyle::Harmony => {
                 out.push_str(harmony::HARMONY_ASSIST_GEN_PROMPT);
             }
+            ChatTemplateStyle::Granite => {
+                out.push_str(granite::GRANITE_ASSISTANT_START);
+            }
             ChatTemplateStyle::Inkling2 => {
                 // Inkling-2 emits its own `<|message_model|><|content_thinking|>` / `<|content_text|>` turn headers.
             }
@@ -849,6 +853,10 @@ pub fn push_multimodal_msg_prefix(
     if extended::is_extended_style(style) {
         *in_tool_run = false;
         extended::push_extended_multimodal_prefix(style, role, out);
+        return;
+    }
+    if style == ChatTemplateStyle::Granite {
+        granite::push_granite_turn_open(role, in_tool_run, out);
         return;
     }
     match (style, role) {
@@ -909,6 +917,10 @@ pub fn push_multimodal_msg_suffix(
 ) {
     if extended::is_extended_style(style) {
         extended::push_extended_multimodal_suffix(style, out);
+        return;
+    }
+    if style == ChatTemplateStyle::Granite {
+        granite::push_granite_turn_close(role, next_is_tool, out);
         return;
     }
     match (style, role) {
@@ -979,6 +991,7 @@ pub mod extended;
 pub mod gemma4;
 /// `GigaChat` 4 GCML tool-calling and TypeScript namespace formatting helpers.
 pub mod gigachat4;
+pub mod granite;
 /// `OpenAI` Harmony (`gpt-oss`) chat template dialect and TypeScript tool namespace renderer.
 pub mod harmony;
 /// `Inkling-2-Mini` (`inkling2_loop`) chat template dialect and JSON tool-calling helpers.

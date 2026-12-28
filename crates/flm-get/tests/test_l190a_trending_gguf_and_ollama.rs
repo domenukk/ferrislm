@@ -141,6 +141,7 @@ const SAMPLE_TRENDING_LORA_DIFFUSION_GGUF_JSON: &[u8] = br#"[
     },
     {
         "id": "unsloth/Qwen3.8-27B-GGUF",
+        "gguf": {"architecture": "qwen35"},
         "downloads": 120000,
         "likes": 620,
         "trendingScore": 650.0,
@@ -156,6 +157,7 @@ const SAMPLE_TRENDING_LORA_DIFFUSION_GGUF_JSON: &[u8] = br#"[
     },
     {
         "id": "google/gemma-4-12B-it-qat-q4_0-gguf",
+        "gguf": {"architecture": "gemma4"},
         "downloads": 95000,
         "likes": 540,
         "trendingScore": 520.0,
@@ -167,6 +169,7 @@ const SAMPLE_TRENDING_LORA_DIFFUSION_GGUF_JSON: &[u8] = br#"[
     },
     {
         "id": "prism-ml/Ternary-Bonsai-2.5-27B-GGUF",
+        "gguf": {"architecture": "qwen35"},
         "downloads": 74000,
         "likes": 480,
         "trendingScore": 480.0,
@@ -179,6 +182,7 @@ const SAMPLE_TRENDING_LORA_DIFFUSION_GGUF_JSON: &[u8] = br#"[
     },
     {
         "id": "inclusionAI/Ling-Bailing-16B-GGUF",
+        "gguf": {"architecture": "bailing"},
         "downloads": 42000,
         "likes": 310,
         "trendingScore": 390.0,
@@ -284,7 +288,7 @@ fn test_verdict_rejects_lora_adapters_and_diffusion_while_accepting_gguf_repos()
     assert_eq!(
         bonsai_gguf.compatibility,
         FlmCompatibilityVerdict::SupportedQuantized {
-            arch: "prism_hadamard_qwen".to_owned(),
+            arch: "qwen3".to_owned(),
             bits: 2,
         },
         "Ternary-Bonsai Hadamard Q2_0 is supported in L207, got {:?}",

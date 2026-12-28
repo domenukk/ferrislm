@@ -599,6 +599,9 @@ pub fn classify_template_markers(template: &str) -> Option<ChatTemplateStyle> {
     if super::inkling2::is_inkling2_template_text(template) {
         return Some(ChatTemplateStyle::Inkling2);
     }
+    if super::granite::is_granite_template_text(template) {
+        return Some(ChatTemplateStyle::Granite);
+    }
     if template.contains(GIGACHAT4_ROLE_SEP_MARKER)
         && template.contains(GIGACHAT4_MESSAGE_SEP_MARKER)
     {

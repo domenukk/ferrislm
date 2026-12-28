@@ -77,6 +77,12 @@ pub(crate) mod model_types {
     pub(crate) const INKLING2_LOOP: &str = "inkling2_loop";
     pub(crate) const INKLING2_LOOP_TEXT: &str = "inkling2_loop_text";
     pub(crate) const FLM: &str = "flm";
+    pub(crate) const GRANITE: &str = "granite";
+    pub(crate) const GRANITE_MOE: &str = "granitemoe";
+    pub(crate) const GRANITE_MOE_SHARED: &str = "granitemoeshared";
+    pub(crate) const GRANITE_MOE_HYBRID: &str = "granitemoehybrid";
+    pub(crate) const GRANITE_DOCLING: &str = "granite_docling";
+    pub(crate) const GRANITE_DOCLING_TEXT: &str = "granite_docling_text";
 }
 
 pub(crate) const MODEL_TYPE_STYLE_TABLE: &[(&str, ChatTemplateStyle)] = &[
@@ -160,6 +166,15 @@ pub(crate) const MODEL_TYPE_STYLE_TABLE: &[(&str, ChatTemplateStyle)] = &[
     (model_types::INKLING2_TEXT, ChatTemplateStyle::Inkling2),
     (model_types::INKLING2_LOOP, ChatTemplateStyle::Inkling2),
     (model_types::INKLING2_LOOP_TEXT, ChatTemplateStyle::Inkling2),
+    (model_types::GRANITE, ChatTemplateStyle::Granite),
+    (model_types::GRANITE_MOE, ChatTemplateStyle::Granite),
+    (model_types::GRANITE_MOE_SHARED, ChatTemplateStyle::Granite),
+    (model_types::GRANITE_MOE_HYBRID, ChatTemplateStyle::Granite),
+    (model_types::GRANITE_DOCLING, ChatTemplateStyle::Granite),
+    (
+        model_types::GRANITE_DOCLING_TEXT,
+        ChatTemplateStyle::Granite,
+    ),
 ];
 
 /// Returns `true` if `normalized_model_type` supports `<think>` / reasoning blocks by default (`L165.A.2`).
@@ -210,6 +225,12 @@ pub(crate) fn model_type_supports_thinking(normalized_model_type: &str) -> bool 
             | model_types::GEMMA3_TEXT
             | model_types::GEMMA3N
             | model_types::GEMMA3N_TEXT
+            | model_types::GRANITE
+            | model_types::GRANITE_MOE
+            | model_types::GRANITE_MOE_SHARED
+            | model_types::GRANITE_MOE_HYBRID
+            | model_types::GRANITE_DOCLING
+            | model_types::GRANITE_DOCLING_TEXT
     )
 }
 
@@ -218,6 +239,15 @@ pub(crate) const MODEL_TYPE_TOOL_CALL_FORMAT_TABLE: &[(&str, ToolCallFormat)] = 
     (model_types::BAILING_MOE, ToolCallFormat::BailingXml),
     (model_types::BAILING, ToolCallFormat::BailingXml),
     (model_types::FLM, ToolCallFormat::ChatMlJson),
+    (model_types::GRANITE, ToolCallFormat::ChatMlJson),
+    (model_types::GRANITE_MOE, ToolCallFormat::ChatMlJson),
+    (model_types::GRANITE_MOE_SHARED, ToolCallFormat::ChatMlJson),
+    (model_types::GRANITE_MOE_HYBRID, ToolCallFormat::ChatMlJson),
+    (model_types::GRANITE_DOCLING, ToolCallFormat::ChatMlJson),
+    (
+        model_types::GRANITE_DOCLING_TEXT,
+        ToolCallFormat::ChatMlJson,
+    ),
     (model_types::QWEN2, ToolCallFormat::ChatMlJson),
     (model_types::QWEN2_5, ToolCallFormat::ChatMlJson),
     (model_types::QWEN2_5_VL, ToolCallFormat::ChatMlJson),

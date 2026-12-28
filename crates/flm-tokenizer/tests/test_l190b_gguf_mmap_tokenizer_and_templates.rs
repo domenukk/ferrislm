@@ -436,7 +436,7 @@ fn test_l190b_gguf_gemma4_unigram_roundtrip_scores_byte_fallback_and_specials() 
         let unigram = UnigramTokenizer::from_gguf_file(&gguf_path)
             .expect("load directly via UnigramTokenizer::from_gguf_file");
         assert!(
-            !unigram.add_space_prefix,
+            unigram.prepend_scheme == flm_tokenizer::PrependScheme::Never,
             "Gemma4 GGUF must default add_space_prefix = false (model_tag={model_tag})"
         );
 

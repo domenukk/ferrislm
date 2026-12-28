@@ -133,6 +133,7 @@ async fn gate_r_enrich_summaries_skips_gguf_stratapack_absent_siblings_and_gated
     let strata_summary = parse_hub_model_single_json(
         br#"{
             "id": "Edge0/Edge0-145B-q3k",
+            "gguf": {"architecture": "qwen4exp"},
             "tags": ["edge0", "gguf", "latent-moe"],
             "siblings": [
                 {"rfilename": "model-skeleton.gguf", "size": 4200000000},

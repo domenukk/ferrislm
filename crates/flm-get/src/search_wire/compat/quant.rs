@@ -43,6 +43,10 @@ const UNSUPPORTED_EXLLAMA_PREFIXES: &[&str] =
     &["exl2-", "exl2_", "exl3-", "exl3_", "aqlm-", "aqlm_"];
 
 const REASON_EXLLAMA_QUANT_UNSUPPORTED: &str = "ExLlamaV2/ExLlamaV3/AQLM (EXL2/EXL3/AQLM) quantization is not supported; use GGUF, MLX affine, or supported SafeTensors weights";
+const OQ_NAME_PREFIX: &str = "oq";
+const OQ_TRELLIS_SUFFIX: char = 'h';
+const TAG_OQH_TRELLIS: &str = "oqh-trellis";
+const REASON_OQH_UNSUPPORTED: &str = "SafeTensors oQh (trellis-coded) quantization is not supported; use MLX affine, GGUF, or unquantized weights";
 const REASON_INKLING2_OQ4E_UNSUPPORTED: &str = "SafeTensors oq4e quantization is not supported for 'inkling2_loop'; use GGUF, modelopt (NVFP4/MXFP8), or unquantized BF16/F16/F32";
 const REASON_INKLING2_MLX_UNSUPPORTED: &str = "SafeTensors MLX affine quantization is not supported for 'inkling2_loop'; use GGUF, modelopt (NVFP4/MXFP8), or unquantized BF16/F16/F32";
 
@@ -89,6 +93,7 @@ pub(super) struct QuantValidationContext<'a> {
     pub(super) config: Option<&'a HubModelConfigWire>,
     pub(super) quantization_hint: Option<&'a str>,
     pub(super) is_gguf_only: bool,
+    pub(super) has_supported_gguf_alt: bool,
     pub(super) is_strata_pack: bool,
     pub(super) is_inkling2: bool,
     pub(super) is_inkling2_family: bool,
@@ -100,6 +105,10 @@ pub(crate) fn is_valid_mlx_affine_params(bits: u8, group_size: u32) -> bool {
         && group_size
             .saturating_mul(u32::from(bits))
             .is_multiple_of(MLX_AFFINE_PACK_BITS)
+}
+
+pub(super) fn has_nvfp4_tag(lower_tags: &[String]) -> bool {
+    lower_tags.iter().any(|t| t == QUANT_MODE_NVFP4)
 }
 
 fn is_nvfp4_str(raw: Option<&str>) -> bool {
@@ -238,6 +247,25 @@ fn is_exllama_str(raw: Option<&str>) -> bool {
         .is_some_and(|s| is_exllama_token(&s.to_ascii_lowercase()))
 }
 
+/// Returns `true` for the oMLX `oQ<bits>h` name part, as in `Model-oQ6h-mtp`.
+fn has_oqh_name_token(lower_name: &str) -> bool {
+    lower_name
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter_map(|token| token.strip_prefix(OQ_NAME_PREFIX))
+        .filter_map(|rest| rest.strip_suffix(OQ_TRELLIS_SUFFIX))
+        .any(|bits| !bits.is_empty() && bits.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Rejects oMLX `oQh` checkpoints, whose `config.json` lists trellis-coded tensors under
+/// `omlx_oqh`. Listings leave that key out, so the tag and name the exporter writes count too.
+/// The sibling `oQe` format is plain MLX affine with per-layer bit widths.
+fn detect_unsupported_oqh_quant_reason(ctx: &QuantValidationContext<'_>) -> Option<String> {
+    let is_oqh = ctx.lower_tags.iter().any(|tag| tag == TAG_OQH_TRELLIS)
+        || ctx.config.is_some_and(|cfg| cfg.omlx_oqh.is_some())
+        || has_oqh_name_token(ctx.lower_repo);
+    is_oqh.then(|| REASON_OQH_UNSUPPORTED.to_owned())
+}
+
 fn detect_unsupported_exllama_quant_reason(ctx: &QuantValidationContext<'_>) -> Option<String> {
     if ctx.is_gguf_only || ctx.is_strata_pack {
         return None;
@@ -345,12 +373,16 @@ pub(super) fn detect_unsupported_quantization_reason(
     if let Some(reason) = detect_unsupported_exllama_quant_reason(ctx) {
         return Some(reason);
     }
+    if let Some(reason) = detect_unsupported_oqh_quant_reason(ctx) {
+        return Some(reason);
+    }
     if let Some(reason) = detect_unsupported_inkling2_safetensors_quant_reason(ctx) {
         return Some(reason);
     }
-    let allow_nvfp4 = ctx.is_gguf_only || ctx.is_strata_pack || ctx.is_inkling2;
+    let allow_nvfp4 =
+        ctx.is_gguf_only || ctx.has_supported_gguf_alt || ctx.is_strata_pack || ctx.is_inkling2;
     if !allow_nvfp4
-        && (ctx.lower_tags.iter().any(|t| t == QUANT_MODE_NVFP4)
+        && (has_nvfp4_tag(ctx.lower_tags)
             || contains_bounded_token(ctx.lower_repo, QUANT_MODE_NVFP4))
     {
         return Some("SafeTensors NVFP4 quantization format is not yet supported".to_owned());

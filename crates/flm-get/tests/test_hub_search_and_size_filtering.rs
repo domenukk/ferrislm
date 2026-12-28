@@ -109,6 +109,7 @@ const fn sample_hub_models_payload() -> &'static [u8] {
       },
       {
         "id": "unsloth/Phi-4-mini-instruct-4B-4bit",
+        "config": {"model_type": "phi3", "architectures": ["Phi3ForCausalLM"]},
         "author": "unsloth",
         "downloads": 94000,
         "likes": 310,
@@ -120,6 +121,7 @@ const fn sample_hub_models_payload() -> &'static [u8] {
       },
       {
         "id": "meta-llama/Llama-3.1-8B-Instruct",
+        "config": {"model_type": "llama", "architectures": ["LlamaForCausalLM"]},
         "author": "meta-llama",
         "downloads": 1950000,
         "likes": 4300,
@@ -136,6 +138,7 @@ const fn sample_hub_models_payload() -> &'static [u8] {
       },
       {
         "id": "Edge0/Edge0-35B-A3B-preview",
+        "config": {"model_type": "qwen3_5_moe", "architectures": ["Qwen3_5MoeForConditionalGeneration"]},
         "author": "Edge0",
         "downloads": 310000,
         "likes": 1450,
@@ -440,6 +443,7 @@ fn test_b7_to_10_search_hints_and_packed_4bit_param_extraction() {
     let payload = br#"[
         {
             "id": "mlx-community/Qwen3.5-9B-MLX-4bit",
+            "config": {"model_type": "qwen3_5", "architectures": ["Qwen3_5ForConditionalGeneration"]},
             "downloads": 82000,
             "likes": 210,
             "trendingScore": 65.0,
@@ -452,6 +456,7 @@ fn test_b7_to_10_search_hints_and_packed_4bit_param_extraction() {
         },
         {
             "id": "mlx-community/Meta-Llama-3.1-8B-Instruct-4bit",
+            "config": {"model_type": "llama", "architectures": ["LlamaForCausalLM"]},
             "downloads": 195000,
             "likes": 540,
             "trendingScore": 52.0,

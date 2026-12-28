@@ -122,7 +122,7 @@ pub(crate) fn extract_repo_access_metadata<'a>(
     }
 }
 
-/// Nested `text_config` context length fields returned by multimodal `config.json` payloads.
+/// Nested `text_config` fields returned by multimodal `config.json` payloads.
 #[derive(Debug, Default, Deserialize)]
 pub(crate) struct HubTextConfigWire {
     #[serde(default)]
@@ -133,6 +133,28 @@ pub(crate) struct HubTextConfigWire {
     pub(crate) max_seq_len: Option<u64>,
     #[serde(default)]
     pub(crate) seq_length: Option<u64>,
+    #[serde(default)]
+    pub(crate) index_compress_ratio: Option<u64>,
+}
+
+/// Optional `auto_map` reference inside Hugging Face `config.json` summaries.
+#[derive(Debug, Default, Deserialize)]
+pub(crate) struct HubAutoMapWire {
+    #[serde(default, rename = "AutoConfig")]
+    pub(crate) auto_config: Option<String>,
+}
+
+/// Marker confirming a JSON key is present while discarding its nested payload.
+#[derive(Debug, Default, Deserialize)]
+pub(crate) struct PresentConfigMarker(#[serde(default)] serde::de::IgnoredAny);
+
+/// Parameter-count summary block returned by Hugging Face `/api/models?expand[]=safetensors`.
+#[derive(Debug, Deserialize)]
+pub(crate) struct HubModelSafetensorsWire {
+    #[serde(default)]
+    pub(crate) total: Option<u64>,
+    #[serde(default)]
+    pub(crate) parameters: std::collections::BTreeMap<String, u64>,
 }
 
 /// Deserializes Hub YAML front-matter fields that may appear as either a string or string list.
