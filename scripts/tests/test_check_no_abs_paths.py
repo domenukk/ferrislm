@@ -91,6 +91,16 @@ class CheckNoAbsPathsTest(unittest.TestCase):
             ([], [], []),
         )
 
+    def test_rejects_lockfile_tarballs_outside_the_public_npm_registry(self) -> None:
+        public = '      "resolved": "https://registry.npmjs.org/ws/-/ws-8.0.0.tgz",'
+        mirror = '      "resolved": "http://mirror.example.test:999/npm/ws/-/ws-8.0.0.tgz",'
+        workspace_link = '      "resolved": "packages/local",'
+        text = "\n".join([public, mirror, workspace_link])
+        _, _, prov = check_no_abs_paths.scan_text_violations("web/package-lock.json", text)
+        self.assertEqual(prov, [f"2:{mirror}"])
+        _, _, other = check_no_abs_paths.scan_text_violations("web/data.json", text)
+        self.assertEqual(other, [])
+
 
 if __name__ == "__main__":
     unittest.main()

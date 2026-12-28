@@ -394,6 +394,8 @@ jobs:
         run: cd app && dart format --output=none --set-exit-if-changed .
       - name: Flutter analyze
         run: cd app && flutter analyze
+      - name: Generate tiny model fixture (the full-app test runs real inference)
+        run: python3 scripts/gen_tiny_hf_fixture.py models/flm-tiny
       - name: Flutter test (unit, widget & mock-worker web integration)
         env:
           LIBFLM_FFI_PATH: ${{ github.workspace }}/app/build/native/libflm_ffi.so

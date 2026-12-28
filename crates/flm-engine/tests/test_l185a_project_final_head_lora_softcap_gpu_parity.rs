@@ -37,7 +37,7 @@ use flm_model::{
 };
 use flm_ops::{CpuDevice, registry::KernelRegistry};
 use flm_testkit::{
-    gpu::{DEVICE_NAME_VULKAN, require_gpu_env, serial_guard, warn_gpu_skip},
+    gpu::{serial_guard, skip_without_vulkan},
     tolerance::assert_rel_l2,
 };
 use gpu_compute::{BackendKind, CommandStream, ComputeDevice, TypedBuffer};
@@ -112,11 +112,6 @@ const HEAD_B_MID_MAG: f32 = 0.12;
 const HEAD_B_SUBTLE_MAG: f32 = 0.05;
 const UNIFORM_H_IN_VAL: f32 = 1.5;
 
-const ERR_NO_LOADER: &str = "could not load the Vulkan loader";
-const ERR_NO_DEVICE: &str = "no Vulkan physical device is available";
-const ERR_INCOMPATIBLE_DRIVER: &str = "ERROR_INCOMPATIBLE_DRIVER";
-const ERR_FEATURE_DISABLED: &str = "Vulkan feature is not enabled";
-
 #[derive(Clone, Copy)]
 struct AdapterOverlaySpec {
     head_scale: f32,
@@ -145,13 +140,6 @@ const OVERLAY_SPEC_2: AdapterOverlaySpec = AdapterOverlaySpec {
     mid_neg_tok: MID_NEG_TOK_LORA2,
 };
 
-fn is_vulkan_loader_or_icd_absent(reason: &str) -> bool {
-    reason.contains(ERR_NO_LOADER)
-        || reason.contains(ERR_NO_DEVICE)
-        || reason.contains(ERR_INCOMPATIBLE_DRIVER)
-        || reason.contains(ERR_FEATURE_DISABLED)
-}
-
 fn acquire_vulkan_device() -> Option<Arc<dyn ComputeDevice>> {
     match flm_engine::device::select_compute_device(flm_engine::device::DevicePreference::Vulkan) {
         Ok(dev) => {
@@ -168,13 +156,7 @@ fn acquire_vulkan_device() -> Option<Arc<dyn ComputeDevice>> {
             Some(dev)
         }
         Err(err) => {
-            let reason = err.to_string();
-            assert!(
-                !require_gpu_env() && is_vulkan_loader_or_icd_absent(&reason),
-                "Vulkan compute device required (FLM_REQUIRE_GPU={}) failed: {reason}",
-                require_gpu_env()
-            );
-            warn_gpu_skip(DEVICE_NAME_VULKAN, &reason);
+            skip_without_vulkan(&err.to_string());
             None
         }
     }

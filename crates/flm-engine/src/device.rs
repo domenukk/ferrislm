@@ -645,8 +645,13 @@ mod tests {
     #[test]
     #[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
     fn test_explicit_vulkan_device_reports_vulkan_backend_kind_even_on_lavapipe() {
-        let dev = select_compute_device(DevicePreference::Vulkan)
-            .expect("explicit Vulkan device creation");
+        let dev = match select_compute_device(DevicePreference::Vulkan) {
+            Ok(dev) => dev,
+            Err(err) => {
+                flm_testkit::gpu::skip_without_vulkan(&err.to_string());
+                return;
+            }
+        };
         assert_eq!(
             backend_kind_of(dev.as_ref()),
             DeviceBackendKind::Vulkan,

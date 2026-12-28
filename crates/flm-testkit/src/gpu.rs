@@ -57,6 +57,41 @@ pub(crate) fn env_flag_enabled(name: &str) -> bool {
     std::env::var(name).is_ok_and(|v| v == ENV_VAL_ONE || v.eq_ignore_ascii_case(ENV_VAL_TRUE))
 }
 
+/// Messages of the Vulkan initialisation errors that mean "this host has no usable driver".
+///
+/// `ash` renders `VK_ERROR_INCOMPATIBLE_DRIVER` as prose, which is what a runner with the loader
+/// but no installed ICD reports.
+const VULKAN_ABSENT_REASONS: [&str; 5] = [
+    "could not load the Vulkan loader",
+    "no Vulkan physical device is available",
+    "Unable to find a Vulkan driver",
+    "ERROR_INCOMPATIBLE_DRIVER",
+    "Vulkan feature is not enabled",
+];
+
+/// Whether `reason` says the host has no Vulkan loader, driver, or device, as opposed to a real
+/// initialisation failure on a host that has one.
+#[must_use]
+pub fn is_vulkan_absent(reason: &str) -> bool {
+    VULKAN_ABSENT_REASONS
+        .iter()
+        .any(|absent| reason.contains(absent))
+}
+
+/// Records that a Vulkan test is being skipped because device creation failed with `reason`.
+///
+/// # Panics
+///
+/// Panics if [`require_gpu_env`] is set, or if `reason` is anything but a missing driver.
+pub fn skip_without_vulkan(reason: &str) {
+    assert!(
+        !require_gpu_env() && is_vulkan_absent(reason),
+        "Vulkan compute device required ({ENV_REQUIRE_GPU}={}) failed: {reason}",
+        require_gpu_env()
+    );
+    warn_gpu_skip(DEVICE_NAME_VULKAN, reason);
+}
+
 /// Checks if GPU tests should fail rather than skip when no device is available.
 #[must_use]
 pub fn require_gpu_env() -> bool {

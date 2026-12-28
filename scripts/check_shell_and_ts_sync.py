@@ -277,6 +277,14 @@ def check_landing_ts_sync(root: Path, tool_root: Path = REPO_ROOT) -> list[str]:
     prettier_cfg = root / ".prettierrc.json"
     if not prettier_cfg.is_file():
         prettier_cfg = tool_root / ".prettierrc.json"
+    # `landing/app.js` is committed Prettier-formatted, so raw `tsc` output can never match it.
+    if prettier_cmd is None:
+        return [
+            "`prettier` not found in tests/web_e2e/node_modules/.bin, PATH, or the npx cache; "
+            "cannot compare landing/app.js with landing/app.ts"
+        ]
+    if not prettier_cfg.is_file():
+        return [".prettierrc.json not found; cannot compare landing/app.js with landing/app.ts"]
 
     with tempfile.TemporaryDirectory(prefix="flm-landing-ts-") as tmp:
         out_dir = Path(tmp)
@@ -305,27 +313,26 @@ def check_landing_ts_sync(root: Path, tool_root: Path = REPO_ROOT) -> list[str]:
         if not compiled_js.is_file():
             return ["tsc completed without emitting app.js"]
 
-        if prettier_cmd is not None and prettier_cfg.is_file():
-            fmt_proc = subprocess.run(
-                [
-                    *prettier_cmd,
-                    "--config",
-                    str(prettier_cfg),
-                    "--ignore-path",
-                    os.devnull,
-                    "--write",
-                    str(compiled_js),
-                ],
-                cwd=out_dir,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if fmt_proc.returncode != 0:
-                detail = (fmt_proc.stdout + "\n" + fmt_proc.stderr).strip()
-                return [f"prettier failed formatting compiled app.js:\n{detail}"]
-            if compiled_js.name not in fmt_proc.stdout:
-                return [f"prettier skipped formatting {compiled_js} (stdout={fmt_proc.stdout!r})"]
+        fmt_proc = subprocess.run(
+            [
+                *prettier_cmd,
+                "--config",
+                str(prettier_cfg),
+                "--ignore-path",
+                os.devnull,
+                "--write",
+                str(compiled_js),
+            ],
+            cwd=out_dir,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if fmt_proc.returncode != 0:
+            detail = (fmt_proc.stdout + "\n" + fmt_proc.stderr).strip()
+            return [f"prettier failed formatting compiled app.js:\n{detail}"]
+        if compiled_js.name not in fmt_proc.stdout:
+            return [f"prettier skipped formatting {compiled_js} (stdout={fmt_proc.stdout!r})"]
 
         expected = compiled_js.read_text(encoding="utf-8")
 

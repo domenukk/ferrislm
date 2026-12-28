@@ -47,6 +47,37 @@ Future<void> _pumpFrames(WidgetTester tester, {int frames = 20}) async {
   }
 }
 
+/// Waits for a finished assistant reply, pumping between polls.
+///
+/// Streamed tokens reach [chatProvider] through timers that belong to the test's
+/// fake clock, so waiting inside `runAsync` alone never lets a reply arrive.
+Future<void> _pumpUntilReply(
+  WidgetTester tester,
+  ProviderContainer container, {
+  required int minMessages,
+}) async {
+  for (int poll = 0; poll < _kMaxInferencePolls; poll++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(
+        const Duration(milliseconds: _kInferencePollIntervalMs),
+      ),
+    );
+    await _pumpFrames(tester);
+    final chatState = container.read(chatProvider);
+    if (!chatState.isStreaming &&
+        chatState.messages.length >= minMessages &&
+        chatState.messages.last.content.trim().isNotEmpty) {
+      return;
+    }
+  }
+  final chatState = container.read(chatProvider);
+  fail(
+    'No finished reply after $_kMaxInferencePolls polls: '
+    'messages=${chatState.messages.length}, '
+    'isStreaming=${chatState.isStreaming}, error=${chatState.errorMessage}',
+  );
+}
+
 Future<void> _captureBoundary(
   WidgetTester tester,
   GlobalKey boundaryKey,
@@ -217,6 +248,13 @@ void main() {
         await tester.enterText(textField, '');
         await _pumpFrames(tester, frames: 10);
 
+        expect(
+          container.read(modelManagerProvider).hasActiveModel,
+          isTrue,
+          reason: 'No local model found. Generate one with: '
+              'python3 scripts/gen_tiny_hf_fixture.py models/flm-tiny',
+        );
+
         // 3. Dispatch real English prompt through libflm_ffi.so (Vulkan / Lavapipe)
         await tester.runAsync(() async {
           await chatNotifier.sendMessage(
@@ -224,18 +262,8 @@ void main() {
             const [],
             thinkingMode: ThinkingMode.off,
           );
-          for (int poll = 0; poll < _kMaxInferencePolls; poll++) {
-            await Future<void>.delayed(
-              const Duration(milliseconds: _kInferencePollIntervalMs),
-            );
-            final chatState = container.read(chatProvider);
-            if (!chatState.isStreaming &&
-                chatState.messages.length >= 2 &&
-                chatState.messages.last.content.trim().isNotEmpty) {
-              break;
-            }
-          }
         });
+        await _pumpUntilReply(tester, container, minMessages: 2);
         await _pumpFrames(tester, frames: 20);
         final finalChatState = container.read(chatProvider);
         debugPrint('MESSAGES COUNT: ${finalChatState.messages.length}');
@@ -265,18 +293,8 @@ void main() {
             const [],
             thinkingMode: ThinkingMode.off,
           );
-          for (int poll = 0; poll < _kMaxInferencePolls; poll++) {
-            await Future<void>.delayed(
-              const Duration(milliseconds: _kInferencePollIntervalMs),
-            );
-            final chatState = container.read(chatProvider);
-            if (!chatState.isStreaming &&
-                chatState.messages.length >= 4 &&
-                chatState.messages.last.content.trim().isNotEmpty) {
-              break;
-            }
-          }
         });
+        await _pumpUntilReply(tester, container, minMessages: 4);
         await _pumpFrames(tester, frames: 20);
         final multiModelChatState = container.read(chatProvider);
         expect(multiModelChatState.messages.length, greaterThanOrEqualTo(4));

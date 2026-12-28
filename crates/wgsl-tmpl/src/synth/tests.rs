@@ -68,7 +68,7 @@ fn declarations_lower_to_native_wgsl_wesl_msl_and_glsl_items() {
         "alias Scalar = f16;\n@id(0) override USE_FAST: bool = true;\nconst WORKGROUP_SIZE: u32 = 256u;\n"
     );
     assert_eq!(
-        prologue.render_for_dialect("", TargetDialect::Msl),
+        prologue.render_for_dialect("uint n = WORKGROUP_SIZE;", TargetDialect::Msl),
         "using Scalar = half;\nconstant bool USE_FAST [[function_constant(0)]];\nconstant uint WORKGROUP_SIZE = 256u;\n"
     );
     assert_eq!(
@@ -263,7 +263,7 @@ fn msl_declarations_lower_to_using_and_constant_after_includes() {
             Declaration::Const(ScalarValue::U32(8)),
         )
         .unwrap();
-    let rendered = prologue.render_for_dialect("", TargetDialect::Msl);
+    let rendered = prologue.render_for_dialect("uint t[SIMDGROUP_TILE_DIM];", TargetDialect::Msl);
     assert_eq!(
         rendered,
         "constant uint SIMDGROUP_TILE_DIM = 8u;\nusing Scalar = half;\n"
@@ -275,5 +275,24 @@ fn msl_declarations_lower_to_using_and_constant_after_includes() {
     assert_eq!(
         spliced,
         "#include <metal_stdlib>\nusing namespace metal;\n\nconstant uint SIMDGROUP_TILE_DIM = 8u;\nusing Scalar = half;\nkernel void main_k() {}\n"
+    );
+}
+
+#[test]
+fn msl_omits_constants_the_body_never_reads() {
+    let mut prologue = Prologue::default();
+    for (line, name) in ["MODE", "TILE"].into_iter().enumerate() {
+        prologue
+            .declare("<u>", line, name, Declaration::Const(ScalarValue::U32(8)))
+            .unwrap();
+    }
+    let body = "/* MODE */ kernel void k() { uint TILE_MODE = TILE; } // MODE\n";
+    assert_eq!(
+        prologue.render_for_dialect(body, TargetDialect::Msl),
+        "constant uint TILE = 8u;\n"
+    );
+    assert_eq!(
+        prologue.render_for_dialect(body, TargetDialect::Vulkan),
+        "const MODE: u32 = 8u;\nconst TILE: u32 = 8u;\n"
     );
 }

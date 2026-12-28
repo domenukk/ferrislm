@@ -427,11 +427,13 @@ impl CompiledTemplate {
         )?;
 
         // Zero-memmove front-to-back prologue emission when `ops[0]` holds the full preamble
-        // and the root requires no `enable`/`requires` synthesis.
+        // and the root requires no `enable`/`requires` synthesis. MSL is excluded because its
+        // prologue depends on which constants the expanded body reads.
         if let (Some(&CompiledOp::StaticSpan { start, end }), Some(rel)) =
             (graph.root.ops.first(), graph.root.fast_preamble_split)
             && state.prologue.has_no_extensions()
             && !state.flags.may_touch_extensions
+            && dialect != TargetDialect::Msl
         {
             let root_decls = state.prologue.declaration_count();
             let split_at = start.saturating_add(rel);

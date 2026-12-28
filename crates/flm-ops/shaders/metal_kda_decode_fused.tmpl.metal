@@ -66,7 +66,7 @@ kernel void metal_kda_decode_fused_kernel(
     threadgroup float sh_q_sg[4];
     threadgroup float sh_k_sg[4];
     threadgroup float sh_o_sg[4];
-    threadgroup float sh_beta;
+    threadgroup float sh_beta[1];
 
     const uint proj = params.num_heads * 128u;
     const uint base_idx = head * 128u;
@@ -139,7 +139,7 @@ kernel void metal_kda_decode_fused_kernel(
             const uint b_idx = compact_f
                 ? (4u * proj + params.num_heads + head)
                 : (5u * proj + head);
-            sh_beta = kda_sigmoid(in_proj_out[b_idx]);
+            sh_beta[0] = kda_sigmoid(in_proj_out[b_idx]);
         }
     }
 
@@ -179,7 +179,7 @@ kernel void metal_kda_decode_fused_kernel(
         sh_q[col + 2u],
         sh_q[col + 3u]
     ) * q_scale;
-    const float beta_head = sh_beta;
+    const float beta_head = sh_beta[0];
 
     for (uint r = sg_id; r < 128u; r += KDA_NUM_SG) {
         const uint idx = (base_idx + r) * 32u + lane;

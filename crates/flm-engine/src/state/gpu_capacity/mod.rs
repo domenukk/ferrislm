@@ -667,25 +667,14 @@ mod tests {
     use std::sync::Arc;
 
     use flm_model::{Model, modules::lora::LoraDelta};
-    use flm_testkit::gpu::{DEVICE_NAME_VULKAN, require_gpu_env, serial_guard, warn_gpu_skip};
+    use flm_testkit::gpu::{serial_guard, skip_without_vulkan};
 
     use crate::state_machine::finalize::FAST_ARGMAX_SELECTED_LOGIT;
 
-    const ERR_NO_LOADER: &str = "could not load the Vulkan loader";
-    const ERR_NO_DEVICE: &str = "no Vulkan physical device is available";
-    const ERR_INCOMPATIBLE_DRIVER: &str = "ERROR_INCOMPATIBLE_DRIVER";
-    const ERR_FEATURE_DISABLED: &str = "Vulkan feature is not enabled";
     const H_A_PATTERN: [f32; 7] = [-0.75, -0.5, -0.25, 0.35, 0.25, 0.5, 0.75];
     const H_B_PRIMARY: f32 = 3.0;
     const H_B_SECONDARY: f32 = 2.0;
     const REP_PENALTY_STRONG: f32 = 16.0;
-
-    fn is_vulkan_loader_or_icd_absent(reason: &str) -> bool {
-        reason.contains(ERR_NO_LOADER)
-            || reason.contains(ERR_NO_DEVICE)
-            || reason.contains(ERR_INCOMPATIBLE_DRIVER)
-            || reason.contains(ERR_FEATURE_DISABLED)
-    }
 
     fn build_gpu_and_host_lora_pair() -> Option<(Model, Model, Model, Model)> {
         let model_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -698,13 +687,7 @@ mod tests {
             match crate::device::select_compute_device(crate::device::DevicePreference::Vulkan) {
                 Ok(dev) => dev,
                 Err(err) => {
-                    let reason = err.to_string();
-                    assert!(
-                        !require_gpu_env() && is_vulkan_loader_or_icd_absent(&reason),
-                        "Vulkan compute device required (FLM_REQUIRE_GPU={}) failed: {reason}",
-                        require_gpu_env()
-                    );
-                    warn_gpu_skip(DEVICE_NAME_VULKAN, &reason);
+                    skip_without_vulkan(&err.to_string());
                     return None;
                 }
             };

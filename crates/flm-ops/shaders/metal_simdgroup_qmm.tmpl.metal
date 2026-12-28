@@ -35,7 +35,6 @@ using namespace metal;
 // `uint` word (8 contiguous nibbles) with coalesced reads and vectorized hardware
 // transpose (`transpose_matrix = true`) in `simdgroup_load`.
 constant uint SG_MMA_DIM = 8u;
-constant uint TG_THREADS = 128u;
 constant uint NUM_SIMDGROUPS = 4u;
 constant uint SG_M_TILES = (TILE_M / 2u) / SG_MMA_DIM;
 constant uint SG_N_TILES = (TILE_N / 2u) / SG_MMA_DIM;
@@ -43,7 +42,14 @@ constant uint K_MMA_STEPS = TILE_K / SG_MMA_DIM;
 constant uint TILE_A_STRIDE = TILE_K + 8u;
 constant uint TILE_W_K_STRIDE = TILE_K + 8u;
 constant uint NIBBLES_PER_WORD = 8u;
+//!if NAX_CLAMP_GUARD
+//!match InputScalar
+//!case f16
 constant float METAL_NAX_HALF_MAX_FINITE = 65504.0f;
+//!case bf16
+//!case f32
+//!endmatch
+//!endif
 
 typedef simdgroup_matrix<InputScalar, 8, 8> simdgroup_in8x8;
 typedef simdgroup_matrix<float, 8, 8> simdgroup_float8x8;

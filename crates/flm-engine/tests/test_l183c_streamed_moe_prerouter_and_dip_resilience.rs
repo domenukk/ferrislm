@@ -42,7 +42,7 @@ use flm_safetensors::{AtomicFileSafeTensorsWriter, DeclaredTensor};
 use flm_stream::{ExpertStore, StreamMode, StreamOptions};
 use flm_testkit::{
     TinyModelSpec,
-    gpu::{DEVICE_NAME_VULKAN, require_gpu_env, serial_guard, warn_gpu_skip},
+    gpu::{serial_guard, skip_without_vulkan},
     tolerance::TOL_STREAMING_EQUIVALENCE,
 };
 use flm_tokenizer::{BpeTokenizer, Tokenizer};
@@ -82,24 +82,11 @@ const ANDROID_RESERVE_BYTES: u64 = (32 + 56 + 256) * MIB;
 const COLLAPSED_SLOT_CEILING: usize = 350;
 const RECOVERED_SLOT_FLOOR: usize = 900;
 
-const ERR_NO_LOADER: &str = "could not load the Vulkan loader";
-const ERR_NO_DEVICE: &str = "no Vulkan physical device is available";
-const ERR_INCOMPATIBLE_DRIVER: &str = "ERROR_INCOMPATIBLE_DRIVER";
-
 fn acquire_vulkan_device() -> Option<Arc<dyn ComputeDevice>> {
     match Context::new() {
         Ok(vk_ctx) => Some(Arc::new(vk_ctx)),
         Err(err) => {
-            let reason = err.to_string();
-            let absent = reason.contains(ERR_NO_LOADER)
-                || reason.contains(ERR_NO_DEVICE)
-                || reason.contains(ERR_INCOMPATIBLE_DRIVER);
-            assert!(
-                !require_gpu_env() && absent,
-                "Vulkan compute device required (FLM_REQUIRE_GPU={}) failed: {reason}",
-                require_gpu_env()
-            );
-            warn_gpu_skip(DEVICE_NAME_VULKAN, &reason);
+            skip_without_vulkan(&err.to_string());
             None
         }
     }

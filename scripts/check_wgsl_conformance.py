@@ -11,6 +11,7 @@ Validates every `test-matrix:` specialization point across `gpu-compute` and `fl
    (`wgsl_conformance`).
 3. Khronos `spirv-val --target-env vulkan1.3`, Google Dawn `tint --validate`, and Apple
    `xcrun metal -std=metal3.1 -Wall -Werror` whenever those toolchains are installed on PATH.
+   Expanded MSL is checked for unused module-scope symbols on every host.
 4. SPIRV-Cross SPIR-V -> MSL conversion of every emitted module through
    `MoltenVKShaderConverter` (the exact path the Vulkan backend takes on macOS/iOS) whenever it
    is installed on PATH.
@@ -25,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 SHADER_DIRS = (
@@ -53,6 +55,25 @@ SUMMARY_RE = re.compile(
     r"spirv_val=(\d+)\s+tint=(\d+)\s+"
     r"uniformity_audited=(\d+)\s+failures=(\d+)"
 )
+
+MSL_COMMENT_RE = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
+MSL_IDENTIFIER_RE = re.compile(r"\b[A-Za-z_]\w*\b")
+# Module-scope definitions `-Wall` expects something to read: literal constants, static functions.
+MSL_MODULE_SYMBOL_RE = re.compile(
+    r"^(?:constant\s+\w+\s+(\w+)\s*=|static\s+(?:inline\s+)?[\w<>, ]+?\s+(\w+)\s*\()",
+    re.MULTILINE,
+)
+
+
+def unused_msl_symbols(source: str) -> list[str]:
+    """Return module-scope constants and static functions of `source` that nothing else mentions.
+
+    `xcrun metal -Wall -Werror` rejects these, but only on macOS; this finds them on every host.
+    """
+    code = MSL_COMMENT_RE.sub(" ", source)
+    mentions = Counter(MSL_IDENTIFIER_RE.findall(code))
+    symbols = (m.group(1) or m.group(2) for m in MSL_MODULE_SYMBOL_RE.finditer(code))
+    return [name for name in symbols if mentions[name] == 1]
 
 
 def _run_cmd(
@@ -125,24 +146,27 @@ def _cargo_run_prefix(jobs: int, release: bool) -> list[str]:
     return prefix
 
 
-def _validate_macos_metal_templates(
-    root: Path, shader_dirs: list[str], cargo_prefix: list[str]
-) -> tuple[int, int]:
-    """Compiles expanded `.tmpl.metal` templates with `xcrun metal -std=metal3.1 -Wall -Werror`."""
+def _metal_sdks(root: Path) -> list[str]:
+    """Return the Apple SDKs whose `metal` compiler runs on this host (empty off macOS)."""
     if sys.platform != "darwin" or shutil.which("xcrun") is None:
-        return (0, 0)
+        return []
     if not _metal_compiler_runs(root, "macosx"):
-        return (0, 0)
+        return []
+    return ["macosx", *(["iphoneos"] if _metal_compiler_runs(root, "iphoneos") else [])]
 
-    metal_templates = []
-    for rel in shader_dirs:
-        base = root / rel
-        if base.is_dir():
-            metal_templates.extend(sorted(base.rglob("*.tmpl.metal")))
-    if not metal_templates:
-        return (0, 0)
 
-    validated = 0
+def _validate_metal_templates(
+    root: Path, shader_dirs: list[str], cargo_prefix: list[str]
+) -> tuple[int, int, int]:
+    """Lint expanded `.tmpl.metal` templates, and compile them where `xcrun metal` is available.
+
+    Returns `(linted, compiled, failures)`.
+    """
+    if not any(any((root / rel).rglob("*.tmpl.metal")) for rel in shader_dirs):
+        return (0, 0, 0)
+
+    linted = 0
+    compiled = 0
     failures = 0
     with tempfile.TemporaryDirectory(prefix="wgsl_conf_metal_") as tmp:
         dump_dir = Path(tmp) / "expanded"
@@ -160,13 +184,18 @@ def _validate_macos_metal_templates(
         res = _run_cmd(cmd, root)
         if res.returncode != 0:
             sys.stderr.write(res.stderr)
-            return (0, 1)
+            return (0, 0, 1)
 
-        sdks = ["macosx"]
-        if _metal_compiler_runs(root, "iphoneos"):
-            sdks.append("iphoneos")
-
+        sdks = _metal_sdks(root)
         for metal_file in sorted(dump_dir.glob("*.metal")):
+            unused = unused_msl_symbols(metal_file.read_text(encoding="utf-8"))
+            if unused:
+                sys.stderr.write(
+                    f"FAIL {metal_file.name} [unused MSL symbols]: {', '.join(unused)}\n"
+                )
+                failures += 1
+            else:
+                linted += 1
             for sdk in sdks:
                 air_out = Path(tmp) / f"{metal_file.stem}_{sdk}.air"
                 m_cmd = [
@@ -184,14 +213,17 @@ def _validate_macos_metal_templates(
                 ]
                 m_res = _run_cmd(m_cmd, root)
                 if m_res.returncode == 0:
-                    validated += 1
+                    compiled += 1
                 else:
                     sys.stderr.write(
                         f"FAIL {metal_file.name} [xcrun -sdk {sdk} metal]: {m_res.stderr}\n"
                     )
                     failures += 1
 
-    return (validated, failures)
+    if linted + failures == 0:
+        sys.stderr.write("FAIL [metal templates]: expansion produced no .metal files\n")
+        failures = 1
+    return (linted, compiled, failures)
 
 
 def _validate_moltenvk_msl(root: Path, spirv_dir: Path) -> tuple[int, int]:
@@ -334,7 +366,7 @@ def main() -> int:
 
         mvk_ok, mvk_fail = _validate_moltenvk_msl(root, spirv_dir)
 
-    metal_ok, metal_fail = _validate_macos_metal_templates(
+    msl_linted, metal_ok, metal_fail = _validate_metal_templates(
         root, shader_dirs, _cargo_run_prefix(args.jobs, args.release)
     )
     match = SUMMARY_RE.search(conf_res.stdout)
@@ -373,7 +405,7 @@ def main() -> int:
             f"spirv_linkage_skipped={spirv_linkage_skipped}, "
             f"spirv_val={spv_val_ok} ({'active' if has_spirv_val else 'not-installed'}), "
             f"tint={tint_ok} ({'active' if has_tint else 'not-installed'}), "
-            f"uniformity_audited={unif_ok}, macos_metal={metal_ok}, "
+            f"uniformity_audited={unif_ok}, msl_linted={msl_linted}, macos_metal={metal_ok}, "
             f"moltenvk_msl={mvk_ok} ({'active' if has_moltenvk else 'not-installed'}), "
             f"failures={fails + metal_fail + mvk_fail + invariant_fail}"
         )

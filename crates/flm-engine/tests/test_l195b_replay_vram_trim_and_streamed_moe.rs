@@ -56,7 +56,7 @@ use flm_safetensors::{AtomicFileSafeTensorsWriter, DeclaredTensor};
 use flm_stream::{ExpertStore, StreamMode, StreamOptions};
 use flm_testkit::{
     TinyModelSpec,
-    gpu::{DEVICE_NAME_VULKAN, require_gpu_env, serial_guard, warn_gpu_skip},
+    gpu::{serial_guard, skip_without_vulkan},
     tolerance::{TOL_CPU_GPU_F32, TOL_ROPE_CPU_GPU_F32},
 };
 use flm_tokenizer::{BpeTokenizer, Tokenizer};
@@ -111,26 +111,13 @@ const EDGE0_8B_TOTAL_EXPERTS: usize = 2_944;
 const EDGE0_8B_SLOTS_512: usize = 512;
 const EDGE0_8B_SLOT_BYTES: usize = 1_363_968;
 
-const ERR_NO_LOADER: &str = "could not load the Vulkan loader";
-const ERR_NO_DEVICE: &str = "no Vulkan physical device is available";
-const ERR_INCOMPATIBLE_DRIVER: &str = "ERROR_INCOMPATIBLE_DRIVER";
-
 fn acquire_vulkan_device() -> Option<Arc<dyn ComputeDevice>> {
     static SHARED_DEVICE: OnceLock<Option<Arc<dyn ComputeDevice>>> = OnceLock::new();
     SHARED_DEVICE
         .get_or_init(|| match Context::new() {
             Ok(vk_ctx) => Some(Arc::new(vk_ctx)),
             Err(err) => {
-                let reason = err.to_string();
-                let absent = reason.contains(ERR_NO_LOADER)
-                    || reason.contains(ERR_NO_DEVICE)
-                    || reason.contains(ERR_INCOMPATIBLE_DRIVER);
-                assert!(
-                    !require_gpu_env() && absent,
-                    "Vulkan compute device required (FLM_REQUIRE_GPU={}) failed: {reason}",
-                    require_gpu_env()
-                );
-                warn_gpu_skip(DEVICE_NAME_VULKAN, &reason);
+                skip_without_vulkan(&err.to_string());
                 None
             }
         })

@@ -5,6 +5,8 @@ use std::sync::{Arc, atomic::Ordering};
 use flm_common::Result;
 use flm_model::{ModelConfig, model::Model};
 #[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
+use flm_testkit::gpu::skip_without_vulkan;
+#[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
 use gpu_compute::{ComputeDevice, vulkan::Context};
 
 use super::{
@@ -40,8 +42,23 @@ const SEED_MOE: u64 = 0x5EED_1723;
 const MOE_TOKENS: [u32; 4] = [7, 23, 41, 89];
 
 #[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
-fn parity(json: &str, seed: u64, toks: [u32; 4]) -> Result<(Model, SessionState, [usize; 4])> {
-    let ctx: Arc<dyn ComputeDevice> = Arc::new(Context::new().map_err(super::capture::vk_err)?);
+fn acquire_vulkan_device() -> Option<Arc<dyn ComputeDevice>> {
+    match Context::new() {
+        Ok(ctx) => Some(Arc::new(ctx)),
+        Err(err) => {
+            skip_without_vulkan(&err.to_string());
+            None
+        }
+    }
+}
+
+#[cfg(all(feature = "vulkan", not(target_arch = "wasm32")))]
+fn parity(
+    ctx: Arc<dyn ComputeDevice>,
+    json: &str,
+    seed: u64,
+    toks: [u32; 4],
+) -> Result<(Model, SessionState, [usize; 4])> {
     let cfg = ModelConfig::from_json_str(json).map_err(super::capture::vk_err)?;
     let m = build_seeded_random_model(ctx, &cfg, seed);
     set_session_active_adapter(None);
@@ -90,11 +107,17 @@ fn test_pure_kda_and_hybrid_gqa_secondary_replay_bit_exact() -> Result<()> {
             None => [0; 4],
         }
     };
-    let (_m0, _s0, kda_rec) = parity(TINY_KDA_JSON, SEED_KDA, KDA_TOKENS)?;
+    let Some(ctx) = acquire_vulkan_device() else {
+        return Ok(());
+    };
+    let (_m0, _s0, kda_rec) = parity(ctx, TINY_KDA_JSON, SEED_KDA, KDA_TOKENS)?;
     let [misses, hits, lists, sec_d] = stats();
     assert_eq!((misses, hits, lists, kda_rec), (1, 3, 1, [sec_d, 0, 0, 0]));
 
-    let (m_hyb, mut st_hyb, hyb_rec) = parity(TINY_HYBRID_JSON, SEED_HYBRID, HYBRID_TOKENS)?;
+    let Some(ctx) = acquire_vulkan_device() else {
+        return Ok(());
+    };
+    let (m_hyb, mut st_hyb, hyb_rec) = parity(ctx, TINY_HYBRID_JSON, SEED_HYBRID, HYBRID_TOKENS)?;
     let [h_misses, h_hits, h_lists, h_sec_d] = stats();
     assert!(h_sec_d > 0);
     assert_eq!(
@@ -125,7 +148,10 @@ fn test_pure_kda_and_hybrid_gqa_secondary_replay_bit_exact() -> Result<()> {
 #[test]
 fn test_bailing_kda_moe_secondary_replay_bit_exact() -> Result<()> {
     let guard = lock_unpoisoned(&REPLAY_UNIT_TEST_MUTEX);
-    let (m, _st, rec) = parity(TINY_BAILING_MOE_JSON, SEED_MOE, MOE_TOKENS)?;
+    let Some(ctx) = acquire_vulkan_device() else {
+        return Ok(());
+    };
+    let (m, _st, rec) = parity(ctx, TINY_BAILING_MOE_JSON, SEED_MOE, MOE_TOKENS)?;
     assert!(
         m.layers
             .iter()

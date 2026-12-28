@@ -45,10 +45,19 @@ constant uint CSR_MAX_WG_DIM = 65535u;
 constant uint CSR_TILE_EXPERT_MASK = 0xFFFFu;
 constant uint CSR_TILE_COUNT_SHIFT = 16u;
 constant uint CSR_SLOT_UNMAPPED = 0xFFFFFFFFu;
+//!if WITH_SLOT_POOL
 constant uint CSR_LUT_MISS_BIT = 0x80000000u;
 constant uint CSR_LUT_SLOT_MASK = 0x7FFFFFFFu;
+//!endif
 constant uint CSR_NIBBLES_PER_WORD = 8u;
+//!if NAX_CLAMP_GUARD
+//!match InputScalar
+//!case f16
 constant float METAL_NAX_HALF_MAX_FINITE = 65504.0f;
+//!case bf16
+//!case f32
+//!endmatch
+//!endif
 
 typedef simdgroup_matrix<InputScalar, 8, 8> simdgroup_in8x8;
 typedef simdgroup_matrix<float, 8, 8> simdgroup_float8x8;
@@ -100,9 +109,11 @@ static inline InputScalar csr_nax_clamp_dequant(float wv) {
 //!endif
 }
 
+//!if (FUSED_SWIGLU && !WITH_SLOT_POOL) || (!FUSED_SWIGLU && PACKED_SB)
 static inline float2 csr_unpack_bf16x2(uint sb) {
     return float2(as_type<float>(sb << 16u), as_type<float>(sb & 0xFFFF0000u));
 }
+//!endif
 
 //!if WITH_SLOT_POOL
 struct CsrSlotOffsets {

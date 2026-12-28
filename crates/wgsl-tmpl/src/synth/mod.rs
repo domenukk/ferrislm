@@ -207,6 +207,11 @@ impl Declaration {
         }
     }
 
+    /// Returns `true` if this declaration lowers to a literal module-scope constant.
+    const fn is_constant(&self) -> bool {
+        matches!(self, Self::Const(_) | Self::EnumVariantConst { .. })
+    }
+
     /// Returns `true` if emitting this declaration obliges a WGSL/WESL module to `enable f16;`.
     const fn requires_f16(&self) -> bool {
         match *self {
@@ -386,7 +391,17 @@ impl Prologue {
                 }
             }
         }
+        // `xcrun metal -Wall -Werror` rejects a module-scope constant nothing reads, which is what a
+        // parameter consumed only by `//!if` directives would otherwise lower to.
+        let used = matches!(dialect, TargetDialect::Msl).then(|| code_identifiers(source));
         for (name, declaration) in &self.declarations {
+            if declaration.is_constant()
+                && used
+                    .as_ref()
+                    .is_some_and(|ids| !ids.contains(name.as_str()))
+            {
+                continue;
+            }
             out.push_str(&declaration.render_for(name, dialect));
             out.push(LINE_END);
         }
@@ -426,6 +441,23 @@ impl Prologue {
             TargetDialect::Vulkan,
         )
     }
+}
+
+/// Collects every identifier-shaped token of `source` that lies outside comments.
+fn code_identifiers(source: &str) -> BTreeSet<&str> {
+    let mut identifiers = BTreeSet::new();
+    let mut comments = CommentState::new();
+    for line in source.split_inclusive(LINE_END) {
+        comments.for_each_code_span(line, |span| {
+            if let Some(code) = line.get(span) {
+                identifiers.extend(
+                    code.split(|c: char| !is_identifier_char(c))
+                        .filter(|token| !token.is_empty()),
+                );
+            }
+        });
+    }
+    identifiers
 }
 
 /// Strips `keyword` when followed by at least one whitespace character, returning the

@@ -315,7 +315,8 @@ kernel void run(device Precision* out [[buffer(0)]]) {
     let msl = Template::new(msl_tmpl)
         .with_default_dialect(TargetDialect::Msl)
         .expand()?;
-    assert!(msl.contains("constant uint FILTER_NEAREST = 0u;"), "{msl}");
+    // Nothing reads it, and `xcrun metal -Wall -Werror` rejects unused module-scope constants.
+    assert!(!msl.contains("FILTER_NEAREST"), "{msl}");
     assert!(msl.contains("constant uint FILTER_LINEAR = 1u;"), "{msl}");
     assert!(msl.contains("constant uint FILTER = 1u;"), "{msl}");
     assert!(msl.contains("constant uint RADIUS = 3u;"), "{msl}");

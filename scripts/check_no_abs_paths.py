@@ -55,6 +55,12 @@ CORP_FQDN_RE: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 
+# 5. npm lockfile tarballs resolved through anything but the public registry: a private mirror
+#    leaks its hostname and makes `npm ci` fail for everyone outside that network.
+NPM_LOCKFILE_NAME: Final[str] = "package-lock.json"
+NPM_PUBLIC_REGISTRY: Final[str] = "https://registry.npmjs.org/"
+NPM_RESOLVED_URL_RE: Final[re.Pattern[str]] = re.compile(r'"resolved"\s*:\s*"(\w[\w+.-]*://[^"]*)"')
+
 SCANNED_EXTENSIONS: Final[frozenset[str]] = frozenset(
     {
         ".rs",
@@ -107,6 +113,8 @@ def scan_text_violations(
     may_have_corp_fqdn = ".corp." in text.lower()
     may_have_json_prov = is_json and ("host_machine" in text or "os_kernel" in text)
 
+    is_npm_lockfile = Path(rel_str).name == NPM_LOCKFILE_NAME
+
     path_hits: list[str] = []
     secret_hits: list[str] = []
     provenance_hits: list[str] = []
@@ -125,6 +133,9 @@ def scan_text_violations(
             may_have_corp_fqdn and CORP_FQDN_RE.search(line)
         ):
             provenance_hits.append(f"{idx}:{line}")
+        if is_npm_lockfile and (resolved := NPM_RESOLVED_URL_RE.search(line)):
+            if not resolved.group(1).startswith(NPM_PUBLIC_REGISTRY):
+                provenance_hits.append(f"{idx}:{line}")
 
     return path_hits, secret_hits, provenance_hits
 
