@@ -397,7 +397,7 @@ test.describe("Deep Modals, Command Palette, Context Inspector, File Editor, Tra
     await page.keyboard.press("Control+6");
     await page.waitForTimeout(600);
     const benchBtn = page.getByRole("button", { name: /Benchmark Model/i }).first();
-    if (await benchBtn.isVisible()) {
+    if ((await benchBtn.isVisible()) && (await benchBtn.isEnabled())) {
       await benchBtn.click();
       await page.waitForTimeout(700);
       await page.mouse.move(640, 400);

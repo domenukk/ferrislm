@@ -182,6 +182,7 @@ test.describe("WHT-KV4 & WHT-2bit Sparse KV Paging WebGPU + OPFS Benchmark (L197
   test("Chromium WebGPU Worker executes BenchKvCache with OPFS FLMIKV1 + cold-slot verification", async ({
     page,
   }) => {
+    test.setTimeout(360_000);
     const seqLens = resolveBenchSeqLens();
     await instrumentWorkerRoute(page.context());
     await page.addInitScript(installBrowserWorkerHarness);

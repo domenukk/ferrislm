@@ -70,7 +70,10 @@ test.describe("Live Browser Comments, Quotes & Clipboard Copy/Paste E2E", () => 
       .toBe("Please verify both review items.");
 
     const commentChipGroup = page.getByRole("group", { name: /slots\.rs:42/ }).first();
-    const quoteChipGroup = page.getByRole("group", { name: /Turn #3 · Assistant/ }).first();
+    const quoteChipGroup = page
+      .getByRole("button", { name: /Turn #3 · Assistant/ })
+      .or(page.getByText(/Turn #3 · Assistant/))
+      .first();
     await expect(commentChipGroup).toBeVisible({ timeout: 10_000 });
     await expect(quoteChipGroup).toBeVisible({ timeout: 10_000 });
 

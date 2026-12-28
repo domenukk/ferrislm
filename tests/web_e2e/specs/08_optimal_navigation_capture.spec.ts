@@ -43,7 +43,7 @@ test.describe('Optimal Navigation, Tablet Compact Rail, Files/Scripts, and Onboa
     await page.waitForTimeout(500);
     await app.semanticsNode(/^Settings\b/).click();
     await page.waitForTimeout(1200);
-    await app.semanticsButton(/Setup/).click();
+    await app.semanticsButton(/Setup/i).click();
     await page.waitForTimeout(1000);
     expect(
       (await app.containsSemanticsText('Model Setup')) ||

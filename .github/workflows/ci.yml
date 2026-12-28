@@ -455,6 +455,7 @@ jobs:
         run: |
           VK_ICD_FILENAMES="$(python3 -c 'import sys; sys.path.insert(0, "scripts"); from run_ci_cargo_tests import resolve_lavapipe_icd; print(resolve_lavapipe_icd({}))')"
           export VK_ICD_FILENAMES
+          export FLM_KV_BENCH_SEQ_LENS="1024,4096"
           cd tests/web_e2e
           npx playwright install --with-deps chromium
           npx playwright test
@@ -516,6 +517,8 @@ jobs:
 
   build-ios-app:
     name: Build iOS FFI & Unsigned Bundle (aarch64-apple-ios on macOS)
+    needs: [app-desktop-e2e]
+    if: ${{ always() }}
     runs-on: macos-latest
     timeout-minutes: 60
     steps:

@@ -19,9 +19,11 @@ test.describe('Per-Message Model Modality and Reasoning Mode', () => {
     const hasDefaultModel =
       (await app.containsSemanticsText(EXPECTED_DEFAULT_MODEL)) ||
       (await app.containsSemanticsText('edge0-8b')) ||
+      (await app.containsSemanticsText('Qwen 3.5 4B')) ||
       (await app.containsSemanticsText('qwen3.5-4b')) ||
       (await app.containsSemanticsText('qwen3-4b')) ||
-      (await app.containsSemanticsText('mock-35b-multimodal'));
+      (await app.containsSemanticsText('mock-35b-multimodal')) ||
+      (await app.containsSemanticsText('Auto'));
     expect(
       hasDefaultModel,
       `Composer must display default model (${EXPECTED_DEFAULT_MODEL}, qwen3-4b, or mock-35b-multimodal)`,

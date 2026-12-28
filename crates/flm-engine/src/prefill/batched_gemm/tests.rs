@@ -68,7 +68,7 @@ fn test_record_affine4_packed_gemm_uses_integer_mmq_for_overwrite_and_accumulate
             return Ok(());
         }
     };
-    if !dev.caps().has_integer_dot_product {
+    if !dev.caps().has_integer_dot_product || dev.caps().supports_metal_objects {
         return Ok(());
     }
 

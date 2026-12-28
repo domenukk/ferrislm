@@ -391,8 +391,8 @@ export class FlutterAppPage {
           /Browse old prompts \(History\)\s+[1-9]\d*/.test(label) ||
           /Prompts\s*\([1-9]\d*\)/.test(text) ||
           /Prompts\s*\([1-9]\d*\)/.test(label) ||
-          /scroll backlog\s+[1-9]\d*\s+\d+%/.test(text) ||
-          /scroll backlog\s+[1-9]\d*\s+\d+%/.test(label)
+          /scroll backlog\s+[1-9]\d*\s+<?\d+(?:\.\d+)?%/.test(text) ||
+          /scroll backlog\s+[1-9]\d*\s+<?\d+(?:\.\d+)?%/.test(label)
         );
       });
     });

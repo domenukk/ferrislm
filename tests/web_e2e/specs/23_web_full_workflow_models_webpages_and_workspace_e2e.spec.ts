@@ -139,34 +139,46 @@ test.describe("Live Web Full Workflow: Model Downloads, Webpages, Reader Fetch, 
       page.getByRole("button", { name: /Use Best-Effort Browser Cache/i }),
     ).toHaveCount(0);
 
-    // Wait for initial Hub cards to finish rendering so layout does not shift under Custom Repo clicks.
-    await page.waitForTimeout(800);
-    const repoInput = page.getByRole("textbox", { name: /HuggingFace Repository ID/i }).first();
-    if (!(await repoInput.isVisible())) {
-      const customToggle = page
-        .getByRole("button", { name: /Custom Hugging Face repo/i })
-        .first();
-      await customToggle.scrollIntoViewIfNeeded();
-      await customToggle.click();
-      await page.waitForTimeout(400);
+    // Switch to Browse Hugging Face and search `test-org/tiny-flm` to trigger direct-repo download.
+    const browseHubTab = page.getByRole("button", { name: /Browse Hugging Face/i }).first();
+    if (await browseHubTab.isVisible()) {
+      await browseHubTab.click();
+      await page.waitForTimeout(500);
     }
-    await expect(repoInput).toBeVisible({ timeout: 10_000 });
-    await repoInput.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(200);
-    await repoInput.click();
-    await page.waitForTimeout(200);
-    await page.keyboard.press("Control+a");
-    await page.keyboard.press("Backspace");
-    await page.keyboard.type("test-org/tiny-flm", { delay: 15 });
-    await expect(repoInput).toHaveValue("test-org/tiny-flm", { timeout: 5_000 });
-    await page.waitForTimeout(UI_CONSTANTS.INPUT_DEBOUNCE_MS);
-
-    const downloadToBrowserBtn = page
-      .getByRole("button", { name: /Download to Browser|Download Model/i })
+    const hubSearchInput = page
+      .getByRole("textbox", { name: /Search Hugging Face|Search models/i })
       .first();
-    await downloadToBrowserBtn.scrollIntoViewIfNeeded();
-    await expect(downloadToBrowserBtn).toBeEnabled({ timeout: 10_000 });
-    await downloadToBrowserBtn.click();
+    if (await hubSearchInput.isVisible()) {
+      await hubSearchInput.click();
+      await page.waitForTimeout(200);
+      await hubSearchInput.fill("test-org/tiny-flm");
+      await page.waitForTimeout(600);
+      const directDownloadBtn = page.getByRole("button", { name: /^Download$/i }).first();
+      await expect(directDownloadBtn).toBeVisible({ timeout: 15_000 });
+      await expect(directDownloadBtn).toBeEnabled({ timeout: 10_000 });
+      await directDownloadBtn.click();
+    } else {
+      const repoInput = page.getByRole("textbox", { name: /HuggingFace Repository ID/i }).first();
+      if (!(await repoInput.isVisible())) {
+        const customToggle = page
+          .getByRole("button", { name: /Custom Hugging Face repo/i })
+          .first();
+        await customToggle.scrollIntoViewIfNeeded();
+        await customToggle.click();
+        await page.waitForTimeout(400);
+      }
+      await expect(repoInput).toBeVisible({ timeout: 10_000 });
+      await repoInput.scrollIntoViewIfNeeded();
+      await repoInput.click();
+      await repoInput.fill("test-org/tiny-flm");
+      await page.waitForTimeout(UI_CONSTANTS.INPUT_DEBOUNCE_MS);
+      const downloadToBrowserBtn = page
+        .getByRole("button", { name: /Download to Browser|Download Model/i })
+        .first();
+      await downloadToBrowserBtn.scrollIntoViewIfNeeded();
+      await expect(downloadToBrowserBtn).toBeEnabled({ timeout: 10_000 });
+      await downloadToBrowserBtn.click();
+    }
 
     // Wait for real OPFS file `test-org__tiny-flm__model.safetensors` (54,589 bytes) to finish writing.
     await expect

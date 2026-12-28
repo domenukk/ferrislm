@@ -350,7 +350,10 @@ test.describe("Live Browser Voice Input (Web Audio + SpeechRecognition) & Voice 
       .toBeGreaterThanOrEqual(1);
 
     await expect(
-      page.getByRole("heading", { name: "Verify live voice roundtrip", exact: true }).first(),
+      page
+        .getByRole("heading", { name: /Verify live voice roundtrip/ })
+        .or(page.getByRole("button", { name: /Verify live voice roundtrip/ }))
+        .first(),
     ).toBeVisible({ timeout: 10_000 });
     expect(await app.containsSemanticsText("<SYSTEM> The following text is from speech to text")).toBe(
       false,

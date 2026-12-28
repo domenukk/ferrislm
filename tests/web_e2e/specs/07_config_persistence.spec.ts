@@ -4,8 +4,8 @@ import { FlutterAppPage, UI_CONSTANTS } from "../fixtures/flutter_page.js";
 const DESKTOP_VIEWPORT = { width: 1280, height: 800 };
 const SETTINGS_NAV_PATTERN = /^Settings\b/;
 const APPEARANCE_SECTION_TITLE = "Appearance & Theme";
-const LIGHTS_OUT_THEME_DESCRIPTION = "Pitch black (#000000) for OLED panels";
-const DARK_THEME_DESCRIPTION = "Oxblood dark surfaces \u2014 the ferrisLM default";
+const LIGHTS_OUT_THEME_DESCRIPTION = "True black for OLED screens";
+const DARK_THEME_DESCRIPTION = "Warm dark theme (default)";
 
 test.describe("Configuration and Theme Persistence (L69.C.2)", () => {
   let app: FlutterAppPage;

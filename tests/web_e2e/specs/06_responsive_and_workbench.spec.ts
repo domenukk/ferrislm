@@ -12,8 +12,8 @@ const SETTINGS_NAV_PATTERN = /^Settings\b/;
 const CONVERSATIONS_NAV_PATTERN = /^Conversations\b/;
 const APPEARANCE_SECTION_TITLE = "Appearance & Theme";
 const LEGACY_THEME_TOGGLE_PATTERN = /Switch to .* Theme/;
-const DARK_THEME_DESCRIPTION = "Oxblood dark surfaces \u2014 the ferrisLM default";
-const LIGHTS_OUT_THEME_DESCRIPTION = "Pitch black (#000000) for OLED panels";
+const DARK_THEME_DESCRIPTION = "Warm dark theme (default)";
+const LIGHTS_OUT_THEME_DESCRIPTION = "True black for OLED screens";
 
 test.describe("Responsive Viewports, Studio Workbench, and Theme Switching", () => {
   let app: FlutterAppPage;
@@ -47,8 +47,12 @@ test.describe("Responsive Viewports, Studio Workbench, and Theme Switching", () 
     expect(hasQuickLaunch, "Desktop 3-pane view must display Studio Workbench").toBe(true);
 
     // 2. Verify individual workbench action buttons
-    const hasNoteBtn = await app.containsSemanticsText(EXPECTED_MARKDOWN_NOTE_BUTTON);
-    const hasSnippetBtn = await app.containsSemanticsText(EXPECTED_CODE_SNIPPET_BUTTON);
+    const hasNoteBtn =
+      (await app.containsSemanticsText(EXPECTED_MARKDOWN_NOTE_BUTTON)) ||
+      (await app.containsSemanticsText("New note"));
+    const hasSnippetBtn =
+      (await app.containsSemanticsText(EXPECTED_CODE_SNIPPET_BUTTON)) ||
+      (await app.containsSemanticsText("New script"));
     const hasPaletteBtn =
       (await app.containsSemanticsText(EXPECTED_COMMAND_PALETTE_BUTTON)) ||
       (await app.containsSemanticsText("Ctrl+K"));
