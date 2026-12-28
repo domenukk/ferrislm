@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+pub(crate) use crate::model_meta::HubModelSafetensorsWire;
 use crate::{
     error::{HubError, Result},
     modality::{DeviceFitSummary, ModelModalityCapabilities},
@@ -14,8 +15,6 @@ use crate::{
         PinnedModelCatalog,
     },
 };
-
-pub(crate) use crate::model_meta::HubModelSafetensorsWire;
 
 const MODEL_TYPE_TAG_PREFIX: &str = "model_type:";
 const GGUF_ARCH_TAG_PREFIX: &str = "gguf_arch:";

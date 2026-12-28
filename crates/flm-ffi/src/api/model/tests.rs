@@ -29,6 +29,7 @@ fn l165_f_compute_hub_model_info_and_capability_badges_for_official_models() {
             "trendingScore": 80.0,
             "pipeline_tag": "any-to-any",
             "tags": ["safetensors", "qwen3_moe", "4-bit", "code", "thinking", "tools"],
+            "config": {"model_type": "qwen3_moe", "architectures": ["Qwen3MoeForCausalLM"]},
             "safetensors": {"total": 7923998112, "parameters": {"U32": 7000000000, "BF16": 300000000}}
         },
         {
@@ -39,6 +40,7 @@ fn l165_f_compute_hub_model_info_and_capability_badges_for_official_models() {
             "trendingScore": 140.0,
             "pipeline_tag": "image-text-to-text",
             "tags": ["safetensors", "qwen3_5", "4-bit"],
+            "config": {"model_type": "qwen3_5", "architectures": ["Qwen3_5ForConditionalGeneration"]},
             "safetensors": {"total": 852985920, "parameters": {"U32": 751894528, "BF16": 101091104}}
         }
     ]"#;
