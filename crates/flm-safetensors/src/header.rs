@@ -1,6 +1,6 @@
 //! Hardened safetensors header parsing and bounds checking.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use flm_common::{DType, Error, Result, Shape, TensorDesc};
 use serde::Deserialize;
@@ -138,6 +138,8 @@ pub struct Header {
     pub payload_base: usize,
     /// 64-bit byte offset in the file where tensor payload starts (8 + `header_len`).
     pub payload_base_u64: u64,
+    /// Names in `tensors` / `tensor_infos` that the file does not declare (see [`Self::is_alias`]).
+    pub(crate) aliases: BTreeSet<String>,
 }
 
 impl Header {
@@ -239,8 +241,7 @@ impl Header {
         }
 
         Self::validate_non_overlapping(&mut intervals)?;
-        Self::populate_aliases(&mut tensors);
-        Self::populate_info_aliases(&mut tensor_infos);
+        let aliases = Self::populate_all_aliases(&mut tensors, &mut tensor_infos);
 
         Ok(Self {
             metadata,
@@ -249,7 +250,32 @@ impl Header {
             header_len,
             payload_base,
             payload_base_u64,
+            aliases,
         })
+    }
+
+    /// Returns `true` if `name` was synthesized from another tensor rather than declared in the file.
+    ///
+    /// Aliases are inferred from one header, so in a single shard they can shadow a tensor that
+    /// lives in another shard. Anything combining shards must let declared tensors win.
+    #[must_use]
+    pub fn is_alias(&self, name: &str) -> bool {
+        self.aliases.contains(name)
+    }
+
+    /// Adds every alias to both maps and returns the names that were added.
+    pub(crate) fn populate_all_aliases(
+        tensors: &mut BTreeMap<String, TensorDesc>,
+        tensor_infos: &mut BTreeMap<String, TensorInfo>,
+    ) -> BTreeSet<String> {
+        let declared: BTreeSet<String> = tensor_infos.keys().cloned().collect();
+        Self::populate_aliases(tensors);
+        Self::populate_info_aliases(tensor_infos);
+        tensor_infos
+            .keys()
+            .filter(|name| !declared.contains(*name))
+            .cloned()
+            .collect()
     }
 
     /// Returns `true` if the payload base and all tensor start offsets in the file are aligned to `alignment` bytes.

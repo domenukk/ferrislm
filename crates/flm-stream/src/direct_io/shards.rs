@@ -334,10 +334,15 @@ pub(super) type ShardsLayoutIndex = (
 pub(super) fn resolve_shards_layout(shards: &[DirectIoShard]) -> ShardsLayoutIndex {
     let total_tensors: usize = shards.iter().map(|s| s.header.tensor_infos.len()).sum();
     let mut tensor_to_shard = HashMap::with_capacity(total_tensors);
-    for (idx, shard) in shards.iter().enumerate() {
-        let shard_id = ShardIdx::new(idx);
-        for name in shard.header.tensor_infos.keys() {
-            tensor_to_shard.entry(name.clone()).or_insert(shard_id);
+    // Declared tensors first: an alias inferred from one shard must not shadow another shard's data.
+    for alias_pass in [false, true] {
+        for (idx, shard) in shards.iter().enumerate() {
+            let shard_id = ShardIdx::new(idx);
+            for name in shard.header.tensor_infos.keys() {
+                if shard.header.is_alias(name) == alias_pass {
+                    tensor_to_shard.entry(name.clone()).or_insert(shard_id);
+                }
+            }
         }
     }
     let naming = NamingScheme::detect_from_keys(

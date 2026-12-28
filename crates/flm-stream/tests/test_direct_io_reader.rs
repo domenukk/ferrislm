@@ -820,3 +820,47 @@ fn test_direct_io_coalesces_contiguous_non_4096_subtensors() {
         }
     }
 }
+
+/// Writes a safetensors shard holding single-element `F32` tensors in `names` order.
+fn write_scalar_shard(path: &Path, names: &[&str]) {
+    let width = size_of::<f32>();
+    let entries: Vec<String> = names
+        .iter()
+        .enumerate()
+        .map(|(idx, name)| {
+            let (begin, end) = (idx * width, (idx + 1) * width);
+            format!(r#""{name}":{{"dtype":"F32","shape":[1],"data_offsets":[{begin},{end}]}}"#)
+        })
+        .collect();
+    let header = format!("{{{}}}", entries.join(","));
+    let mut bytes = (header.len() as u64).to_le_bytes().to_vec();
+    bytes.extend_from_slice(header.as_bytes());
+    bytes.resize(bytes.len() + names.len() * width, 0);
+    std::fs::write(path, bytes).expect("write shard");
+}
+
+/// Shard 1 holds a complete layer 0 and only `q_proj` of layer 1, so on its own it looks as if
+/// layer 1 borrows layer 0's keys. Shard 2 holds the real tensor.
+#[test]
+fn test_shard_local_alias_does_not_shadow_tensor_declared_in_later_shard() {
+    let pid = std::process::id();
+    let files = [1, 2].map(|shard| {
+        let name = format!("flm_split_layer_{pid}-0000{shard}-of-00002.safetensors");
+        TempDirectIoFile::new(std::env::temp_dir().join(name))
+    });
+    let paths = files.each_ref().map(TempDirectIoFile::path);
+    let split_key = "model.layers.1.self_attn.k_proj.weight";
+    write_scalar_shard(
+        paths[0],
+        &[
+            "model.layers.0.self_attn.q_proj.weight",
+            "model.layers.0.self_attn.k_proj.weight",
+            "model.layers.1.self_attn.q_proj.weight",
+        ],
+    );
+    write_scalar_shard(paths[1], &[split_key]);
+
+    let reader = DirectIoReader::open_sharded(&paths).expect("open shards");
+    let info = reader.tensor_info(split_key).expect("indexed tensor");
+    assert_eq!(info.data_offsets, (0, size_of::<f32>() as u64));
+}

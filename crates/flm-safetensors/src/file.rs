@@ -288,6 +288,11 @@ impl SafeTensors {
             }
             let shard_payload_base_u64 = shard_header.payload_base_u64;
             for (tensor_name, mut info) in shard_header.tensor_infos {
+                // A shard-local alias may stand in for a tensor another shard declares, so aliases
+                // are derived again below from the complete set of declared tensors.
+                if shard_header.aliases.contains(&tensor_name) {
+                    continue;
+                }
                 let abs_start_u64 = virtual_base_u64
                     .checked_add(shard_payload_base_u64)
                     .and_then(|b| b.checked_add(info.data_offsets.0))
@@ -319,8 +324,7 @@ impl SafeTensors {
             }
         }
 
-        Header::populate_info_aliases(&mut unified_tensor_infos);
-        Header::populate_aliases(&mut unified_tensors);
+        let aliases = Header::populate_all_aliases(&mut unified_tensors, &mut unified_tensor_infos);
 
         let header = Header {
             metadata: unified_metadata,
@@ -329,6 +333,7 @@ impl SafeTensors {
             header_len: 0,
             payload_base: 0,
             payload_base_u64: 0,
+            aliases,
         };
 
         Ok(Self {

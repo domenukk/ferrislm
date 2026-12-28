@@ -281,3 +281,101 @@ fn test_sharded_model_language_model_aliasing_and_fp8_int_dtypes() {
         &ids_i64
     );
 }
+
+const SHARD_NAMES: [&str; 2] = [
+    "model-00001-of-00002.safetensors",
+    "model-00002-of-00002.safetensors",
+];
+
+fn attn_name(layer: usize, proj: &str) -> String {
+    format!("model.layers.{layer}.self_attn.{proj}.weight")
+}
+
+/// Writes one shard of single-element `F32` tensors.
+fn write_shard(path: &std::path::Path, tensors: &[(String, f32)]) {
+    let width = size_of::<f32>();
+    let entries: Vec<String> = tensors
+        .iter()
+        .enumerate()
+        .map(|(idx, (name, _value))| {
+            let (begin, end) = (idx * width, (idx + 1) * width);
+            format!(r#""{name}":{{"dtype":"F32","shape":[1],"data_offsets":[{begin},{end}]}}"#)
+        })
+        .collect();
+    let header = format!("{{{}}}", entries.join(","));
+    let mut bytes = (header.len() as u64).to_le_bytes().to_vec();
+    bytes.extend_from_slice(header.as_bytes());
+    bytes.extend(
+        tensors
+            .iter()
+            .flat_map(|(_name, value)| value.to_le_bytes()),
+    );
+    fs::write(path, bytes).expect("write shard");
+}
+
+/// Opens a two-shard archive and returns the value of each requested tensor.
+fn read_sharded(shards: [&[(String, f32)]; 2], names: &[String]) -> Vec<Option<f32>> {
+    let dir = tempdir().expect("create tempdir");
+    let mut weight_map = Vec::new();
+    for (shard, tensors) in SHARD_NAMES.iter().zip(shards) {
+        write_shard(&dir.path().join(shard), tensors);
+        weight_map.extend(
+            tensors
+                .iter()
+                .map(|(name, _value)| format!(r#""{name}":"{shard}""#)),
+        );
+    }
+    let index = dir.path().join("model.safetensors.index.json");
+    let body = weight_map.join(",");
+    fs::write(
+        &index,
+        format!(r#"{{"metadata":{{}},"weight_map":{{{body}}}}}"#),
+    )
+    .expect("write index");
+    let archive = SafeTensors::open(&index).expect("open sharded archive");
+    names
+        .iter()
+        .map(|name| {
+            archive.desc(name).map(|_desc| {
+                archive
+                    .tensor_typed::<f32>(name)
+                    .expect("read tensor")
+                    .as_ref()
+                    .first()
+                    .copied()
+                    .expect("one element")
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn test_layer_split_across_shards_keeps_its_own_kv_projections() {
+    // Layer 1 has q in one shard and k/v in the other, next to a complete layer 0.
+    let layer0 = ["q_proj", "k_proj", "v_proj"]
+        .iter()
+        .zip([0.1, 0.2, 0.3])
+        .map(|(proj, value)| (attn_name(0, proj), value));
+    let with_q: Vec<_> = layer0.chain([(attn_name(1, "q_proj"), 1.1)]).collect();
+    let with_kv = vec![(attn_name(1, "k_proj"), 1.2), (attn_name(1, "v_proj"), 1.3)];
+    let names = [attn_name(1, "k_proj"), attn_name(1, "v_proj")];
+    let expected = vec![Some(1.2), Some(1.3)];
+
+    assert_eq!(read_sharded([&with_kv, &with_q], &names), expected);
+    assert_eq!(read_sharded([&with_q, &with_kv], &names), expected);
+}
+
+#[test]
+fn test_kv_shared_layer_still_borrows_from_donor_in_another_shard() {
+    let donor = vec![
+        (attn_name(0, "q_proj"), 0.1),
+        (attn_name(0, "k_proj"), 0.2),
+        (attn_name(0, "v_proj"), 0.3),
+    ];
+    let consumer = vec![(attn_name(1, "q_proj"), 1.1)];
+    let names = [attn_name(1, "k_proj"), attn_name(1, "v_proj")];
+    assert_eq!(
+        read_sharded([&donor, &consumer], &names),
+        vec![Some(0.2), Some(0.3)]
+    );
+}
