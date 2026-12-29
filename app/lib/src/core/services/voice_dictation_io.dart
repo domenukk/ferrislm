@@ -25,6 +25,7 @@ abstract final class _VoiceDictationIoConstants {
   static const String methodStop = 'stopRecording';
   static const String methodTranscribeWav = 'transcribeWav';
   static const String callbackTranscriptDelta = 'onTranscriptDelta';
+  static const String callbackSessionEnded = 'onSessionEnded';
   static const String callbackPcmFrame = 'onPcmFrame';
   static const String callbackError = 'onError';
   static const String keyTranscript = 'transcript';
@@ -201,6 +202,11 @@ class IoVoiceDictationService implements VoiceDictationService {
             _usingChannel &&
             _activeStopFuture == null) {
           await ingestPcm16Frame(arg);
+        }
+      } else if (call.method ==
+          _VoiceDictationIoConstants.callbackSessionEnded) {
+        if (_usingChannel && _activeStopFuture == null) {
+          unawaited(_stopRecordingInternal(triggeredBySilenceEndpoint: true));
         }
       } else if (call.method == _VoiceDictationIoConstants.callbackError) {
         final Object? arg = call.arguments;

@@ -643,6 +643,57 @@ void main() {
         expect(kotlinSrc, contains('emitTranscriptIfChanged'));
         expect(kotlinSrc, contains('KEY_DIAGNOSTIC_ERROR'));
         expect(kotlinSrc, contains('FINAL_RESULTS_WAIT_TIMEOUT_MS = 1500L'));
+
+        // Post-utterance regression guards: clear initialOfflinePackErrorCode once online
+        // recognition produces results/partials or restarts utterance 2+, notify Dart via
+        // METHOD_ON_SESSION_ENDED for legacy-mode pauses, and route errors through classifyRecognitionError.
+        expect(kotlinSrc, contains('METHOD_ON_SESSION_ENDED'));
+        expect(kotlinSrc, contains('clearOfflinePackFallbackState()'));
+        expect(kotlinSrc, contains('notifySessionEnded()'));
+        expect(kotlinSrc, contains('sessionEndedNotified'));
+        expect(kotlinSrc, contains('classifyRecognitionError('));
+        final int onResultsStart = kotlinSrc.indexOf('override fun onResults(');
+        final int onPartialStart =
+            kotlinSrc.indexOf('override fun onPartialResults(');
+        final int onEventStart = kotlinSrc.indexOf('override fun onEvent(');
+        final int schedStart =
+            kotlinSrc.indexOf('private fun scheduleUtteranceRestart()');
+        final int cancelStart =
+            kotlinSrc.indexOf('private fun cancelPendingRestart()');
+        expect(onResultsStart, greaterThan(0));
+        expect(onPartialStart, greaterThan(onResultsStart));
+        expect(onEventStart, greaterThan(onPartialStart));
+        expect(schedStart, greaterThan(0));
+        expect(cancelStart, greaterThan(schedStart));
+        expect(
+          kotlinSrc.substring(onResultsStart, onPartialStart),
+          contains('clearOfflinePackFallbackState()'),
+        );
+        expect(
+          kotlinSrc.substring(onPartialStart, onEventStart),
+          contains('clearOfflinePackFallbackState()'),
+        );
+        expect(
+          kotlinSrc.substring(schedStart, cancelStart),
+          contains('clearOfflinePackFallbackState()'),
+        );
+
+        final String supportSrc = _resolveRepoFile(
+          'android/app/src/main/kotlin/com/ferrislm/app/bridge/AndroidVoiceCaptureSupport.kt',
+        ).readAsStringSync();
+        expect(supportSrc, contains('enum class AndroidSpeechErrorAction'));
+        expect(supportSrc, contains('KEEP_AUDIO_RECORD_ALIVE'));
+        expect(supportSrc, contains('FINALIZE_WITH_COMMITTED_TRANSCRIPT'));
+        expect(supportSrc, contains('ABORT_AND_REPORT_ERROR'));
+        expect(supportSrc, contains('fun isGracefulPostUtteranceError('));
+        expect(supportSrc, contains('ERROR_SPEECH_TIMEOUT'));
+        expect(supportSrc, contains('ERROR_NO_MATCH'));
+        expect(supportSrc, contains('fun classifyRecognitionError('));
+        expect(
+          supportSrc,
+          contains(
+              'if (isExhaustedOfflinePackError && !hasCommittedTranscript)'),
+        );
       },
     );
   });
@@ -706,6 +757,10 @@ void main() {
           hasAnySessionTranscript: false,
         );
         expect(third.shouldRestart, isFalse);
+        expect(
+          third.action,
+          equals(WebSpeechEndAction.terminateSessionWithError),
+        );
 
         // Receiving a real result resets empty counter and resumes prompt restart without releasing MediaRecorder.
         ctrl.recordSpeechRecognitionResult();
@@ -738,6 +793,149 @@ void main() {
         );
         expect(rawAudio.shouldRestart, isTrue);
         expect(rawAudio.releaseMediaRecorderFirst, isFalse);
+      },
+    );
+
+    test(
+      'returns terminal close action on post-release empty-restart exhaustion, fatal errors, or thrown start() so recording never hangs in a zombie state',
+      () {
+        final WebVoiceSessionLifecycleController ctrl =
+            WebVoiceSessionLifecycleController();
+        ctrl.beginNewSession();
+
+        // 1. User speaks a phrase after MediaRecorder was released, then pauses through
+        //    empty-restart exhaustion -> must finalize cleanly with the transcript.
+        ctrl.recordSpeechRecognitionStarted();
+        ctrl.recordSpeechRecognitionError('no-speech');
+        final WebSpeechRestartDecision release =
+            ctrl.decideSpeechRecognitionRestart(
+          isActivelyRecording: true,
+          hasFatalError: false,
+          hasActiveMediaRecorder: true,
+          preferRawAudio: false,
+          hasAnySessionTranscript: false,
+        );
+        expect(release.releaseMediaRecorderFirst, isTrue);
+
+        ctrl.recordSpeechRecognitionStarted();
+        ctrl.recordSpeechRecognitionResult();
+        final WebSpeechRestartDecision afterUtterance =
+            ctrl.decideSpeechRecognitionRestart(
+          isActivelyRecording: true,
+          hasFatalError: false,
+          hasActiveMediaRecorder: false,
+          preferRawAudio: false,
+          hasAnySessionTranscript: true,
+        );
+        expect(afterUtterance.action, equals(WebSpeechEndAction.restart));
+
+        for (int i = 0;
+            i <
+                WebVoiceSessionLifecycleController
+                    .defaultMaxConsecutiveEmptyRestarts;
+            i++) {
+          ctrl.recordSpeechRecognitionStarted();
+          ctrl.recordSpeechRecognitionError('no-speech');
+          final WebSpeechRestartDecision retry =
+              ctrl.decideSpeechRecognitionRestart(
+            isActivelyRecording: true,
+            hasFatalError: false,
+            hasActiveMediaRecorder: false,
+            preferRawAudio: false,
+            hasAnySessionTranscript: true,
+          );
+          expect(retry.action, equals(WebSpeechEndAction.restart));
+        }
+
+        ctrl.recordSpeechRecognitionStarted();
+        final WebSpeechRestartDecision exhaustedWithTranscript =
+            ctrl.decideSpeechRecognitionRestart(
+          isActivelyRecording: true,
+          hasFatalError: false,
+          hasActiveMediaRecorder: false,
+          preferRawAudio: false,
+          hasAnySessionTranscript: true,
+        );
+        expect(exhaustedWithTranscript.shouldRestart, isFalse);
+        expect(
+          exhaustedWithTranscript.action,
+          equals(WebSpeechEndAction.finalizeSessionWithTranscript),
+        );
+
+        // 2. Post-release fatal error (e.g. network / language-not-supported) with no
+        //    transcript terminates with error; with active MediaRecorder it keeps MediaRecorder.
+        ctrl.beginNewSession();
+        ctrl.recordSpeechRecognitionStarted();
+        expect(
+          ctrl
+              .decideSpeechRecognitionRestart(
+                isActivelyRecording: true,
+                hasFatalError: true,
+                hasActiveMediaRecorder: false,
+                preferRawAudio: false,
+                hasAnySessionTranscript: false,
+              )
+              .action,
+          equals(WebSpeechEndAction.terminateSessionWithError),
+        );
+        expect(
+          ctrl
+              .decideSpeechRecognitionRestart(
+                isActivelyRecording: true,
+                hasFatalError: true,
+                hasActiveMediaRecorder: true,
+                preferRawAudio: false,
+                hasAnySessionTranscript: false,
+              )
+              .action,
+          equals(WebSpeechEndAction.keepMediaRecorderOnly),
+        );
+
+        // 3. Inactive or stopping sessions return none.
+        expect(
+          ctrl
+              .decideSpeechRecognitionRestart(
+                isActivelyRecording: false,
+                hasFatalError: false,
+                hasActiveMediaRecorder: false,
+                preferRawAudio: false,
+                hasAnySessionTranscript: false,
+              )
+              .action,
+          equals(WebSpeechEndAction.none),
+        );
+
+        // 4. resolveTerminalEndAction covers thrown activeRec.start() cleanly.
+        expect(
+          WebVoiceSessionLifecycleController.resolveTerminalEndAction(
+            hasActiveMediaRecorder: true,
+            hasAnySessionTranscript: false,
+          ),
+          equals(WebSpeechEndAction.keepMediaRecorderOnly),
+        );
+        expect(
+          WebVoiceSessionLifecycleController.resolveTerminalEndAction(
+            hasActiveMediaRecorder: false,
+            hasAnySessionTranscript: true,
+          ),
+          equals(WebSpeechEndAction.finalizeSessionWithTranscript),
+        );
+        expect(
+          WebVoiceSessionLifecycleController.resolveTerminalEndAction(
+            hasActiveMediaRecorder: false,
+            hasAnySessionTranscript: false,
+          ),
+          equals(WebSpeechEndAction.terminateSessionWithError),
+        );
+
+        // 5. Verify voice_dictation_web.dart wires terminal close & avoids 800 ms flush
+        //    stall on already-ended recognizers.
+        final String webSrc =
+            _resolveRepoFile('lib/src/core/services/voice_dictation_web.dart')
+                .readAsStringSync();
+        expect(webSrc, contains('_applyTerminalSpeechEndAction('));
+        expect(webSrc, contains('_isSpeechRecognitionActive'));
+        expect(webSrc, contains('shouldFlushRecognition'));
       },
     );
   });

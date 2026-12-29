@@ -10,6 +10,21 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
+ * Action taken by [AndroidVoiceRecorderSession] when [SpeechRecognizer.onError] fires
+ * while recording is still active (after any eligible offline-to-online retry).
+ */
+internal enum class AndroidSpeechErrorAction {
+    /** Destroy the failed recognizer and keep `AudioRecord` WAV capture alive. */
+    KEEP_AUDIO_RECORD_ALIVE,
+
+    /** Stop waiting for further speech and notify Dart to finalize cleanly with buffered transcript/WAV. */
+    FINALIZE_WITH_COMMITTED_TRANSCRIPT,
+
+    /** Stop capture and emit `onError` to Dart with the diagnostic message. */
+    ABORT_AND_REPORT_ERROR,
+}
+
+/**
  * Pure PCM16/WAV encoding, Android voice-settings launcher, transcript joining,
  * and [SpeechRecognizer] error mapping helpers for [AndroidVoiceCaptureHelper].
  */
@@ -86,6 +101,38 @@ internal object AndroidVoiceCaptureSupport {
             return next
         }
         return "$base $next"
+    }
+
+    fun isGracefulPostUtteranceError(error: Int): Boolean =
+        error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+            error == SpeechRecognizer.ERROR_NO_MATCH
+
+    fun classifyRecognitionError(
+        error: Int,
+        usingDirectAudioRecord: Boolean,
+        hasCommittedTranscript: Boolean,
+        isExhaustedOfflinePackError: Boolean
+    ): AndroidSpeechErrorAction {
+        if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+            return AndroidSpeechErrorAction.ABORT_AND_REPORT_ERROR
+        }
+        if (error == SpeechRecognizer.ERROR_AUDIO) {
+            return if (hasCommittedTranscript) {
+                AndroidSpeechErrorAction.FINALIZE_WITH_COMMITTED_TRANSCRIPT
+            } else {
+                AndroidSpeechErrorAction.ABORT_AND_REPORT_ERROR
+            }
+        }
+        if (isExhaustedOfflinePackError && !hasCommittedTranscript) {
+            return AndroidSpeechErrorAction.ABORT_AND_REPORT_ERROR
+        }
+        if (usingDirectAudioRecord) {
+            return AndroidSpeechErrorAction.KEEP_AUDIO_RECORD_ALIVE
+        }
+        if (hasCommittedTranscript) {
+            return AndroidSpeechErrorAction.FINALIZE_WITH_COMMITTED_TRANSCRIPT
+        }
+        return AndroidSpeechErrorAction.ABORT_AND_REPORT_ERROR
     }
 
     fun mapSpeechRecognizerError(error: Int): String =

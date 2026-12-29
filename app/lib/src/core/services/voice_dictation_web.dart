@@ -193,6 +193,7 @@ class _WebVoiceDictationService implements VoiceDictationService {
   Timer? _recognitionRestartTimer;
   Completer<void>? _recognitionEndCompleter;
   bool _isActivelyRecording = false;
+  bool _isSpeechRecognitionActive = false;
   bool _hasFatalSpeechError = false;
   bool _hasSimulatedTranscript = false;
   bool _preferRawAudio = false;
@@ -224,6 +225,7 @@ class _WebVoiceDictationService implements VoiceDictationService {
   void _abortActiveSessionResources() {
     _lifecycle.abortActiveSession();
     _isActivelyRecording = false;
+    _isSpeechRecognitionActive = false;
     _onSilenceEndpoint = null;
     _recognitionRestartTimer?.cancel();
     _recognitionRestartTimer = null;
@@ -280,6 +282,78 @@ class _WebVoiceDictationService implements VoiceDictationService {
       }
     }
     _audioChunks.clear();
+  }
+
+  bool get _hasActiveMediaFallback =>
+      _mediaRecorder != null || _mediaStream != null;
+
+  bool get _hasAnySessionTranscript =>
+      _committedSessionTranscript.trim().isNotEmpty ||
+      _activeRecognitionTranscript.trim().isNotEmpty;
+
+  void _commitActiveRecognitionTranscript({bool emitIfChanged = false}) {
+    if (_activeRecognitionTranscript.isEmpty) {
+      return;
+    }
+    _committedSessionTranscript =
+        VoiceTranscriptAccumulator.appendCommittedSegment(
+      _committedSessionTranscript,
+      _activeRecognitionTranscript,
+      nextIsFinal: true,
+    );
+    _activeRecognitionTranscript = '';
+    if (emitIfChanged) {
+      final String committed = _committedSessionTranscript.trim();
+      if (committed.isNotEmpty && committed != _lastEmittedSessionTranscript) {
+        _lastEmittedSessionTranscript = committed;
+        _onTranscriptDelta?.call(committed);
+      }
+    }
+  }
+
+  /// Applies a terminal outcome when `SpeechRecognition` has ended or failed to restart.
+  ///
+  /// Always clears `_speechRecognition` (preventing a later manual Stop from stalling
+  /// for [_kSpeechRecognitionStopFlushTimeout] on an already-ended recognizer). When no
+  /// `MediaRecorder` fallback remains, closes the session and either finalizes the
+  /// committed transcript or reports a diagnostic error.
+  void _applyTerminalSpeechEndAction(
+    WebSpeechEndAction action, {
+    String? fallbackDiagnostic,
+  }) {
+    _recognitionRestartTimer?.cancel();
+    _recognitionRestartTimer = null;
+    _isSpeechRecognitionActive = false;
+    _speechRecognition = null;
+    final Completer<void>? endCompleter = _recognitionEndCompleter;
+    _recognitionEndCompleter = null;
+    if (endCompleter != null && !endCompleter.isCompleted) {
+      endCompleter.complete();
+    }
+    switch (action) {
+      case WebSpeechEndAction.none:
+      case WebSpeechEndAction.restart:
+      case WebSpeechEndAction.keepMediaRecorderOnly:
+        return;
+      case WebSpeechEndAction.finalizeSessionWithTranscript:
+        _commitActiveRecognitionTranscript(emitIfChanged: true);
+        final VoidCallback? endpointCb = _onSilenceEndpoint;
+        _isActivelyRecording = false;
+        _lifecycle.abortActiveSession();
+        _clearSessionCallbacks();
+        endpointCb?.call();
+      case WebSpeechEndAction.terminateSessionWithError:
+        final String existing = (_lastDiagnosticError ?? '').trim();
+        final String diagnostic = existing.isNotEmpty
+            ? existing
+            : (fallbackDiagnostic ?? kWebSpeechNoSpeechDiagnostic);
+        _lastDiagnosticError = diagnostic;
+        final ValueChanged<String>? errCb = _onError;
+        _isActivelyRecording = false;
+        _lifecycle.abortActiveSession();
+        _clearSessionCallbacks();
+        errCb?.call(diagnostic);
+    }
   }
 
   void _clearSessionCallbacks() {
@@ -488,13 +562,41 @@ class _WebVoiceDictationService implements VoiceDictationService {
               case _kErrCodeNetwork:
                 _hasFatalSpeechError = true;
                 _lastDiagnosticError = kWebSpeechNetworkErrorDiagnostic;
+                if (!_hasActiveMediaFallback && !_isStopping) {
+                  _applyTerminalSpeechEndAction(
+                    WebVoiceSessionLifecycleController.resolveTerminalEndAction(
+                      hasActiveMediaRecorder: false,
+                      hasAnySessionTranscript: _hasAnySessionTranscript,
+                    ),
+                    fallbackDiagnostic: kWebSpeechNetworkErrorDiagnostic,
+                  );
+                }
               case _kErrCodeLanguageNotSupported:
                 _hasFatalSpeechError = true;
                 _lastDiagnosticError = kWebSpeechLanguageUnsupportedDiagnostic;
+                if (!_hasActiveMediaFallback && !_isStopping) {
+                  _applyTerminalSpeechEndAction(
+                    WebVoiceSessionLifecycleController.resolveTerminalEndAction(
+                      hasActiveMediaRecorder: false,
+                      hasAnySessionTranscript: _hasAnySessionTranscript,
+                    ),
+                    fallbackDiagnostic: kWebSpeechLanguageUnsupportedDiagnostic,
+                  );
+                }
               case _kErrCodeNoSpeech:
                 _lastDiagnosticError ??= kWebSpeechNoSpeechDiagnostic;
               case _kErrCodeAborted:
                 _hasFatalSpeechError = true;
+                if (!_hasActiveMediaFallback && !_isStopping) {
+                  _applyTerminalSpeechEndAction(
+                    WebVoiceSessionLifecycleController.resolveTerminalEndAction(
+                      hasActiveMediaRecorder: false,
+                      hasAnySessionTranscript: _hasAnySessionTranscript,
+                    ),
+                    fallbackDiagnostic:
+                        'Browser speech recognition error ($errCode).',
+                  );
+                }
               default:
                 _lastDiagnosticError ??=
                     'Browser speech recognition error ($errCode).';
@@ -507,17 +609,11 @@ class _WebVoiceDictationService implements VoiceDictationService {
             if (sessionId != _sessionGeneration) {
               return;
             }
-            if (_activeRecognitionTranscript.isNotEmpty) {
-              _committedSessionTranscript =
-                  VoiceTranscriptAccumulator.appendCommittedSegment(
-                _committedSessionTranscript,
-                _activeRecognitionTranscript,
-                nextIsFinal: true,
-              );
-              _activeRecognitionTranscript = '';
-            }
+            _isSpeechRecognitionActive = false;
+            _commitActiveRecognitionTranscript();
             final Completer<void>? endCompleter = _recognitionEndCompleter;
             if (_isStopping) {
+              _speechRecognition = null;
               if (endCompleter != null && !endCompleter.isCompleted) {
                 endCompleter.complete();
               }
@@ -527,13 +623,12 @@ class _WebVoiceDictationService implements VoiceDictationService {
                 _lifecycle.decideSpeechRecognitionRestart(
               isActivelyRecording: _isActivelyRecording,
               hasFatalError: _hasFatalSpeechError,
-              hasActiveMediaRecorder:
-                  _mediaRecorder != null || _mediaStream != null,
+              hasActiveMediaRecorder: _hasActiveMediaFallback,
               preferRawAudio: _preferRawAudio,
-              hasAnySessionTranscript: _committedSessionTranscript.isNotEmpty ||
-                  _activeRecognitionTranscript.isNotEmpty,
+              hasAnySessionTranscript: _hasAnySessionTranscript,
             );
             if (!restartDecision.shouldRestart) {
+              _applyTerminalSpeechEndAction(restartDecision.action);
               return;
             }
             if (restartDecision.releaseMediaRecorderFirst &&
@@ -557,10 +652,23 @@ class _WebVoiceDictationService implements VoiceDictationService {
                 }
                 try {
                   _lifecycle.recordSpeechRecognitionStarted();
+                  _isSpeechRecognitionActive = true;
                   activeRec.start();
                 } catch (err) {
+                  _isSpeechRecognitionActive = false;
                   debugPrint(
-                    '[VoiceDictationWeb] SpeechRecognition auto-restart skipped: $err',
+                    '[VoiceDictationWeb] SpeechRecognition auto-restart failed: $err',
+                  );
+                  _hasFatalSpeechError = true;
+                  final String fallbackMsg =
+                      'Browser speech recognition restart failed ($err).';
+                  _lastDiagnosticError ??= fallbackMsg;
+                  _applyTerminalSpeechEndAction(
+                    WebVoiceSessionLifecycleController.resolveTerminalEndAction(
+                      hasActiveMediaRecorder: _hasActiveMediaFallback,
+                      hasAnySessionTranscript: _hasAnySessionTranscript,
+                    ),
+                    fallbackDiagnostic: fallbackMsg,
                   );
                 }
               },
@@ -568,6 +676,7 @@ class _WebVoiceDictationService implements VoiceDictationService {
           }.toJS,
         );
         _lifecycle.recordSpeechRecognitionStarted();
+        _isSpeechRecognitionActive = true;
         recognition.start();
         _speechRecognition = recognition;
       }
@@ -576,6 +685,7 @@ class _WebVoiceDictationService implements VoiceDictationService {
       debugPrint(
         'Web SpeechRecognition initialization failed: $err\n$stackTrace',
       );
+      _isSpeechRecognitionActive = false;
       _speechRecognition = null;
       _lastDiagnosticError = err.toString();
       return err.toString();
@@ -791,7 +901,11 @@ class _WebVoiceDictationService implements VoiceDictationService {
         final List<Future<void>> pendingStops = <Future<void>>[];
 
         final _JsSpeechRecognition? recognition = _speechRecognition;
-        if (recognition != null) {
+        final bool shouldFlushRecognition =
+            recognition != null && _isSpeechRecognitionActive;
+        _isSpeechRecognitionActive = false;
+        _speechRecognition = null;
+        if (shouldFlushRecognition) {
           final Completer<void> endCompleter = Completer<void>();
           _recognitionEndCompleter = endCompleter;
           try {
@@ -805,7 +919,6 @@ class _WebVoiceDictationService implements VoiceDictationService {
           } catch (err, stackTrace) {
             debugPrint('Error stopping SpeechRecognition: $err\n$stackTrace');
           }
-          _speechRecognition = null;
         }
 
         final web.MediaRecorder? recorder = _mediaRecorder;

@@ -58,21 +58,57 @@ final class WebAnalyserFrameDecision {
   });
 }
 
+/// Next lifecycle action when browser `SpeechRecognition` stops or fails to restart.
+enum WebSpeechEndAction {
+  /// Session is already stopping or inactive; take no action.
+  none,
+
+  /// Keep recording open and schedule `SpeechRecognition.start()` after [WebSpeechRestartDecision.delay].
+  restart,
+
+  /// Do not restart `SpeechRecognition`; keep recording open via the active `MediaRecorder`.
+  keepMediaRecorderOnly,
+
+  /// Do not restart `SpeechRecognition`; close the session and finalize the captured transcript.
+  finalizeSessionWithTranscript,
+
+  /// Do not restart `SpeechRecognition`; close the session and surface a diagnostic error.
+  terminateSessionWithError,
+}
+
 /// Result of deciding whether and how to restart browser `SpeechRecognition` after `end`.
 @immutable
 final class WebSpeechRestartDecision {
-  final bool shouldRestart;
+  final WebSpeechEndAction action;
   final Duration delay;
   final bool releaseMediaRecorderFirst;
 
   const WebSpeechRestartDecision({
-    required this.shouldRestart,
+    required this.action,
     this.delay = Duration.zero,
     this.releaseMediaRecorderFirst = false,
   });
 
-  static const WebSpeechRestartDecision doNotRestart =
-      WebSpeechRestartDecision(shouldRestart: false);
+  /// Whether `SpeechRecognition.start()` should be scheduled again.
+  bool get shouldRestart => action == WebSpeechEndAction.restart;
+
+  static const WebSpeechRestartDecision none =
+      WebSpeechRestartDecision(action: WebSpeechEndAction.none);
+
+  static const WebSpeechRestartDecision keepMediaRecorderOnly =
+      WebSpeechRestartDecision(
+    action: WebSpeechEndAction.keepMediaRecorderOnly,
+  );
+
+  static const WebSpeechRestartDecision finalizeSessionWithTranscript =
+      WebSpeechRestartDecision(
+    action: WebSpeechEndAction.finalizeSessionWithTranscript,
+  );
+
+  static const WebSpeechRestartDecision terminateSessionWithError =
+      WebSpeechRestartDecision(
+    action: WebSpeechEndAction.terminateSessionWithError,
+  );
 }
 
 /// Pure-Dart Single Source of Truth coordinating Web voice dictation session generations,
@@ -195,13 +231,28 @@ final class WebVoiceSessionLifecycleController {
     _lastSpeechErrorSinceStart = errorCode;
   }
 
+  /// Resolves the terminal action when `SpeechRecognition` cannot continue (for example
+  /// after hitting restart limits, a fatal recognition error, or a thrown `start()` call).
+  static WebSpeechEndAction resolveTerminalEndAction({
+    required bool hasActiveMediaRecorder,
+    required bool hasAnySessionTranscript,
+  }) {
+    if (hasActiveMediaRecorder) {
+      return WebSpeechEndAction.keepMediaRecorderOnly;
+    }
+    return hasAnySessionTranscript
+        ? WebSpeechEndAction.finalizeSessionWithTranscript
+        : WebSpeechEndAction.terminateSessionWithError;
+  }
+
   /// Decides whether to auto-restart `SpeechRecognition` after an `end` event.
   ///
   /// Restarts promptly when the attempt produced real speech (so multi-sentence
-  /// dictation continues across pauses on Chrome Android), but backs off and caps
+  /// dictation continues across pauses on Chrome Android), backs off and caps
   /// consecutive empty/`no-speech` restarts to prevent repeated chime/reload loops,
-  /// and requests releasing an active `MediaRecorder` once when microphone contention
-  /// occurs while transcribing to text.
+  /// requests releasing an active `MediaRecorder` once when microphone contention
+  /// occurs while transcribing to text, and returns a terminal close action when
+  /// no `MediaRecorder` fallback remains so recording never stalls in a zombie state.
   WebSpeechRestartDecision decideSpeechRecognitionRestart({
     required bool isActivelyRecording,
     required bool hasFatalError,
@@ -209,15 +260,31 @@ final class WebVoiceSessionLifecycleController {
     required bool preferRawAudio,
     required bool hasAnySessionTranscript,
   }) {
-    if (_isStopping ||
-        !isActivelyRecording ||
-        hasFatalError ||
-        _autoRestartCount >= maxAutoRestarts) {
-      return WebSpeechRestartDecision.doNotRestart;
+    if (_isStopping || !isActivelyRecording) {
+      return WebSpeechRestartDecision.none;
+    }
+    WebSpeechRestartDecision terminalDecision() =>
+        switch (resolveTerminalEndAction(
+          hasActiveMediaRecorder: hasActiveMediaRecorder,
+          hasAnySessionTranscript: hasAnySessionTranscript,
+        )) {
+          WebSpeechEndAction.keepMediaRecorderOnly =>
+            WebSpeechRestartDecision.keepMediaRecorderOnly,
+          WebSpeechEndAction.finalizeSessionWithTranscript =>
+            WebSpeechRestartDecision.finalizeSessionWithTranscript,
+          WebSpeechEndAction.terminateSessionWithError =>
+            WebSpeechRestartDecision.terminateSessionWithError,
+          WebSpeechEndAction.none ||
+          WebSpeechEndAction.restart =>
+            WebSpeechRestartDecision.none,
+        };
+
+    if (hasFatalError || _autoRestartCount >= maxAutoRestarts) {
+      return terminalDecision();
     }
     if (!_receivedResultSinceSpeechStart) {
       if (_consecutiveEmptyRestarts >= maxConsecutiveEmptyRestarts) {
-        return WebSpeechRestartDecision.doNotRestart;
+        return terminalDecision();
       }
       final bool isMicContentionCandidate = !preferRawAudio &&
           hasActiveMediaRecorder &&
@@ -232,14 +299,14 @@ final class WebVoiceSessionLifecycleController {
       _consecutiveEmptyRestarts++;
       _autoRestartCount++;
       return WebSpeechRestartDecision(
-        shouldRestart: true,
+        action: WebSpeechEndAction.restart,
         delay: defaultEmptyRestartBackoffDelays[delayIndex],
         releaseMediaRecorderFirst: isMicContentionCandidate,
       );
     }
     _autoRestartCount++;
     return const WebSpeechRestartDecision(
-      shouldRestart: true,
+      action: WebSpeechEndAction.restart,
       delay: defaultNormalRestartDelay,
     );
   }

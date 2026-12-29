@@ -59,6 +59,7 @@ internal object AndroidVoiceCaptureHelper {
     const val KEY_WAV_BYTES = "wavBytes"
     const val METHOD_ON_PCM_FRAME = "onPcmFrame"
     const val METHOD_ON_TRANSCRIPT_DELTA = "onTranscriptDelta"
+    const val METHOD_ON_SESSION_ENDED = "onSessionEnded"
     const val METHOD_ON_ERROR = "onError"
     const val METHOD_OPEN_VOICE_INPUT_SETTINGS = "openVoiceInputSettings"
     const val METHOD_OPEN_VOICE_INPUT_SETTINGS_SNAKE = "open_voice_input_settings"
@@ -206,6 +207,7 @@ internal class AndroidVoiceRecorderSession(
     private val uiPcmFlushScheduled = AtomicBoolean(false)
     private val utteranceRestartCount = AtomicInteger(0)
     private val stopRequested = AtomicBoolean(false)
+    private val sessionEndedNotified = AtomicBoolean(false)
     private val isFinalized = AtomicBoolean(false)
     private val finalResultDelivered = AtomicBoolean(false)
     private val startReplied = AtomicBoolean(false)
@@ -489,7 +491,13 @@ internal class AndroidVoiceRecorderSession(
     private fun retrySpeechRecognizerWithoutOfflinePreference(): Boolean =
         startRecognizerAttempt(preferOffline = false)
 
+    private fun clearOfflinePackFallbackState() {
+        initialOfflinePackErrorCode = null
+        lastDiagnosticError = null
+    }
+
     private fun scheduleUtteranceRestart() {
+        clearOfflinePackFallbackState()
         cancelPendingRestart()
         val runnable = Runnable {
             pendingRestartRunnable = null
@@ -497,10 +505,34 @@ internal class AndroidVoiceRecorderSession(
             val preferOffline = !hasRetriedWithoutOfflinePref.get()
             if (!startRecognizerAttempt(preferOffline = preferOffline)) {
                 finalResultDelivered.set(true)
+                if (!usingDirectAudioRecord && committedTranscript.isNotEmpty()) {
+                    notifySessionEnded()
+                }
             }
         }
         pendingRestartRunnable = runnable
         mainHandler.postDelayed(runnable, AndroidVoiceCaptureHelper.UTTERANCE_RESTART_DELAY_MS)
+    }
+
+    private fun notifySessionEnded() {
+        if (stopRequested.get() || isFinalized.get()) return
+        if (!sessionEndedNotified.compareAndSet(false, true)) return
+        cancelPendingRestart()
+        destroySpeechRecognizerSafely()
+        finalResultDelivered.set(true)
+        isRunning.set(false)
+        if (usingDirectAudioRecord) {
+            stopAudioRecordSafely()
+            signalPipeWriterShutdown(forceCloseReadEnd = true)
+        }
+        runOnMainThread {
+            if (!isFinalized.get()) {
+                channelVoiceDictation?.invokeMethod(
+                    AndroidVoiceCaptureHelper.METHOD_ON_SESSION_ENDED,
+                    null
+                )
+            }
+        }
     }
 
     private fun cancelPendingRestart() {
@@ -731,30 +763,6 @@ internal class AndroidVoiceRecorderSession(
             override fun onError(error: Int) {
                 if (isFinalized.get() || speechRecognizer !== recognizer) return
                 val message = mapSpeechRecognizerError(error)
-                if (error == SpeechRecognizer.ERROR_CLIENT) {
-                    if (lastDiagnosticError == null) {
-                        lastDiagnosticError = message
-                    }
-                    destroySpeechRecognizerSafely()
-                    finalResultDelivered.set(true)
-                    if (stopRequested.get()) {
-                        runOnMainThread { onFinalResultsOrError?.invoke() }
-                    } else if (usingDirectAudioRecord) {
-                        signalPipeWriterShutdown(forceCloseReadEnd = true)
-                    } else {
-                        stopRequested.set(true)
-                        isRunning.set(false)
-                        runOnMainThread {
-                            if (!isFinalized.get()) {
-                                channelVoiceDictation?.invokeMethod(
-                                    AndroidVoiceCaptureHelper.METHOD_ON_ERROR,
-                                    message
-                                )
-                            }
-                        }
-                    }
-                    return
-                }
                 if (isOfflineLanguagePackError(error) &&
                     !stopRequested.get() &&
                     !isFinalized.get() &&
@@ -770,37 +778,65 @@ internal class AndroidVoiceRecorderSession(
                         return
                     }
                 }
+                val hasCommittedTranscript = committedTranscript.isNotEmpty()
+                val isGracefulPause = hasCommittedTranscript &&
+                    AndroidVoiceCaptureSupport.isGracefulPostUtteranceError(error)
                 val effectiveMessage = formatEffectiveErrorMessage(error, message)
-                Log.w(LOG_TAG, "Android SpeechRecognizer error ($error): $effectiveMessage")
-                lastDiagnosticError = effectiveMessage
+                if (isGracefulPause) {
+                    Log.d(
+                        LOG_TAG,
+                        "Android SpeechRecognizer post-utterance pause ($error) after committed transcript"
+                    )
+                } else {
+                    Log.w(LOG_TAG, "Android SpeechRecognizer error ($error): $effectiveMessage")
+                    if (error != SpeechRecognizer.ERROR_CLIENT || lastDiagnosticError == null) {
+                        lastDiagnosticError = effectiveMessage
+                    }
+                }
                 finalResultDelivered.set(true)
                 if (stopRequested.get()) {
-                    onFinalResultsOrError?.invoke()
+                    destroySpeechRecognizerSafely()
+                    runOnMainThread { onFinalResultsOrError?.invoke() }
                     return
                 }
-                val isFatalMicError = error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ||
-                    error == SpeechRecognizer.ERROR_AUDIO
                 val isExhaustedOfflinePackError =
                     isOfflineLanguagePackError(error) || initialOfflinePackErrorCode != null
-                if (usingDirectAudioRecord && !isFatalMicError && !isExhaustedOfflinePackError) {
-                    // Keep AudioRecord WAV capture alive for native-audio models; surface diagnosticError on stop.
-                    destroySpeechRecognizerSafely()
-                    signalPipeWriterShutdown(forceCloseReadEnd = true)
-                    return
-                }
-                stopRequested.set(true)
-                isRunning.set(false)
-                if (usingDirectAudioRecord) {
-                    stopAudioRecordSafely()
-                    signalPipeWriterShutdown(forceCloseReadEnd = true)
-                }
-                destroySpeechRecognizerSafely()
-                runOnMainThread {
-                    if (!isFinalized.get()) {
-                        channelVoiceDictation?.invokeMethod(
-                            AndroidVoiceCaptureHelper.METHOD_ON_ERROR,
+                when (
+                    AndroidVoiceCaptureSupport.classifyRecognitionError(
+                        error = error,
+                        usingDirectAudioRecord = usingDirectAudioRecord,
+                        hasCommittedTranscript = hasCommittedTranscript,
+                        isExhaustedOfflinePackError = isExhaustedOfflinePackError
+                    )
+                ) {
+                    AndroidSpeechErrorAction.KEEP_AUDIO_RECORD_ALIVE -> {
+                        destroySpeechRecognizerSafely()
+                        signalPipeWriterShutdown(forceCloseReadEnd = true)
+                    }
+                    AndroidSpeechErrorAction.FINALIZE_WITH_COMMITTED_TRANSCRIPT -> {
+                        notifySessionEnded()
+                    }
+                    AndroidSpeechErrorAction.ABORT_AND_REPORT_ERROR -> {
+                        stopRequested.set(true)
+                        isRunning.set(false)
+                        if (usingDirectAudioRecord) {
+                            stopAudioRecordSafely()
+                            signalPipeWriterShutdown(forceCloseReadEnd = true)
+                        }
+                        destroySpeechRecognizerSafely()
+                        val reportedMessage = if (error == SpeechRecognizer.ERROR_CLIENT) {
+                            message
+                        } else {
                             effectiveMessage
-                        )
+                        }
+                        runOnMainThread {
+                            if (!isFinalized.get()) {
+                                channelVoiceDictation?.invokeMethod(
+                                    AndroidVoiceCaptureHelper.METHOD_ON_ERROR,
+                                    reportedMessage
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -809,6 +845,7 @@ internal class AndroidVoiceRecorderSession(
                 if (isFinalized.get() || speechRecognizer !== recognizer) return
                 val best = extractBestRecognitionText(results)
                 if (best.isNotEmpty()) {
+                    clearOfflinePackFallbackState()
                     val combined = composeSessionTranscript(committedTranscript, best)
                     committedTranscript = combined
                     emitTranscriptIfChanged(combined)
@@ -825,6 +862,9 @@ internal class AndroidVoiceRecorderSession(
                     runOnMainThread { scheduleUtteranceRestart() }
                 } else {
                     finalResultDelivered.set(true)
+                    if (!usingDirectAudioRecord && committedTranscript.isNotEmpty()) {
+                        notifySessionEnded()
+                    }
                 }
             }
 
@@ -832,6 +872,7 @@ internal class AndroidVoiceRecorderSession(
                 if (isFinalized.get() || speechRecognizer !== recognizer) return
                 val best = extractBestRecognitionText(partialResults)
                 if (best.isNotEmpty()) {
+                    clearOfflinePackFallbackState()
                     emitTranscriptIfChanged(composeSessionTranscript(committedTranscript, best))
                 }
             }

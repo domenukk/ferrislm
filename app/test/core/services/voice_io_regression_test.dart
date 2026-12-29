@@ -922,6 +922,122 @@ void main() {
         expect(container.read(composerProvider).displayText, isEmpty);
       },
     );
+
+    testWidgets(
+      'onSessionEnded finalizes committed transcript and buffered WAV cleanly without error and coalesces with concurrent cancel',
+      (WidgetTester tester) async {
+        const MethodChannel voiceChannel =
+            MethodChannel('com.ferrislm.app/voice_dictation');
+        int stopCalls = 0;
+        Completer<void>? stopGate;
+        Map<String, Object?> nextStopReply = <String, Object?>{
+          'transcript': 'First sentence.',
+          'filename': 'voice_recording.wav',
+        };
+
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          voiceChannel,
+          (MethodCall call) async {
+            if (call.method == 'startRecording') {
+              return true;
+            }
+            if (call.method == 'stopRecording') {
+              stopCalls++;
+              final Completer<void>? gate = stopGate;
+              if (gate != null) {
+                await gate.future;
+              }
+              return nextStopReply;
+            }
+            return null;
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger
+              .setMockMethodCallHandler(voiceChannel, null);
+        });
+
+        final ProviderContainer container = ProviderContainer(
+          overrides: <Override>[
+            backendServiceProvider.overrideWithValue(MockBackendService()),
+            runtimePermissionServiceProvider
+                .overrideWithValue(const _GrantedMicPermissions()),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final ComposerNotifier notifier =
+            container.read(composerProvider.notifier);
+
+        // 1. Legacy API 29-32 post-utterance pause (text-only mode, no WAV).
+        await notifier.toggleVoiceRecording(supportsNativeAudio: false);
+        await tester.pump();
+        await _sendPlatformVoiceCallback(
+          tester,
+          'onTranscriptDelta',
+          'First sentence.',
+        );
+        await _sendPlatformVoiceCallback(tester, 'onSessionEnded', null);
+        await tester.pump();
+        await tester.pump();
+
+        final ComposerState legacyState = container.read(composerProvider);
+        expect(stopCalls, equals(1));
+        expect(legacyState.isRecordingVoice, isFalse);
+        expect(legacyState.errorMessage, isNull);
+        expect(legacyState.displayText, equals('First sentence.'));
+        expect(legacyState.isFromSpeechToText, isTrue);
+
+        // 2. Native-audio mode (e.g. post-utterance ERROR_AUDIO) preserves buffered WAV.
+        notifier.clear();
+        stopCalls = 0;
+        nextStopReply = <String, Object?>{
+          'transcript': 'Buffered clip',
+          'wavBytes': _minimalWav16k(),
+          'filename': 'voice_recording.wav',
+        };
+        await notifier.toggleVoiceRecording(supportsNativeAudio: true);
+        await tester.pump();
+        await _sendPlatformVoiceCallback(tester, 'onSessionEnded', null);
+        await tester.pump();
+        await tester.pump();
+
+        final ComposerState audioState = container.read(composerProvider);
+        expect(stopCalls, equals(1));
+        expect(audioState.isRecordingVoice, isFalse);
+        expect(audioState.errorMessage, isNull);
+        expect(audioState.attachments, hasLength(1));
+        expect(audioState.attachments.single.isAudio, isTrue);
+
+        // 3. Concurrent cancel while onSessionEnded stopRecording is in flight coalesces cleanly.
+        notifier.clear();
+        stopCalls = 0;
+        stopGate = Completer<void>();
+        nextStopReply = <String, Object?>{
+          'transcript': 'Cancelled clip',
+          'wavBytes': _minimalWav16k(),
+          'filename': 'voice_recording.wav',
+        };
+        await notifier.toggleVoiceRecording(supportsNativeAudio: false);
+        await tester.pump();
+        await _sendPlatformVoiceCallback(tester, 'onSessionEnded', null);
+        await tester.pump();
+        expect(stopCalls, equals(1));
+
+        final Future<void> cancelFuture = notifier.cancelVoiceRecording();
+        await tester.pump();
+        expect(stopCalls, equals(1));
+        stopGate.complete();
+        await cancelFuture;
+        await tester.pump();
+
+        final ComposerState cancelledState = container.read(composerProvider);
+        expect(cancelledState.isRecordingVoice, isFalse);
+        expect(cancelledState.displayText, isEmpty);
+        expect(cancelledState.attachments, isEmpty);
+        expect(cancelledState.errorMessage, isNull);
+      },
+    );
   });
 }
 
