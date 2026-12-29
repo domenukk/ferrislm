@@ -529,43 +529,46 @@ class _ContextBudgetBarState extends State<ContextBudgetBar> {
 
   Widget _buildBacklogBadge(ThemeData theme, {bool compact = false}) {
     final Color fg = theme.colorScheme.onSurfaceVariant;
-    return Container(
-      key: const Key('context_budget_backlog_badge'),
-      padding: EdgeInsets.symmetric(
-        horizontal: compact
-            ? LayoutConstants.spacingTiny
-            : LayoutConstants.spacingIntermediate,
-        vertical: LayoutConstants.resizeDividerWidth,
-      ),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest
-            .withValues(alpha: ThemeConstants.pillInactiveAlpha),
-        borderRadius: BorderRadius.circular(LayoutConstants.radiusPill),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          OnboardingSvgIcon(
-            glyph: OnboardingSvgGlyph.chevronUp,
-            fallbackIcon: Icons.unfold_more,
-            size: LayoutConstants.iconSizeTiny,
-            color: fg,
-          ),
-          const SizedBox(width: LayoutConstants.spacingMicro),
-          Text(
-            compact
-                ? '${widget.backlogCount}'
-                : 'Backlog (${widget.backlogCount})',
-            style: theme.textTheme.labelSmall?.copyWith(
-              fontSize: LayoutConstants.fontSizeMicro,
-              fontWeight: FontWeight.w600,
+    final String backlogLabel = 'Backlog (${widget.backlogCount})';
+    return Semantics(
+      label: backlogLabel,
+      excludeSemantics: true,
+      child: Container(
+        key: const Key('context_budget_backlog_badge'),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact
+              ? LayoutConstants.spacingTiny
+              : LayoutConstants.spacingIntermediate,
+          vertical: LayoutConstants.resizeDividerWidth,
+        ),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest
+              .withValues(alpha: ThemeConstants.pillInactiveAlpha),
+          borderRadius: BorderRadius.circular(LayoutConstants.radiusPill),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            OnboardingSvgIcon(
+              glyph: OnboardingSvgGlyph.chevronUp,
+              fallbackIcon: Icons.unfold_more,
+              size: LayoutConstants.iconSizeTiny,
               color: fg,
-              fontFeatures: const <FontFeature>[
-                FontFeature.tabularFigures(),
-              ],
             ),
-          ),
-        ],
+            const SizedBox(width: LayoutConstants.spacingMicro),
+            Text(
+              compact ? '${widget.backlogCount}' : backlogLabel,
+              style: theme.textTheme.labelSmall?.copyWith(
+                fontSize: LayoutConstants.fontSizeMicro,
+                fontWeight: FontWeight.w600,
+                color: fg,
+                fontFeatures: const <FontFeature>[
+                  FontFeature.tabularFigures(),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

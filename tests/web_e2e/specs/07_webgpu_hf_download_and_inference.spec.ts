@@ -544,6 +544,8 @@ test.describe('HuggingFace Hub to OPFS Download and WebGPU Worker Inference (L66
     expect(outcome.pausedState).toBe(true);
     expect(outcome.resumedState).toBe(false);
 
+    // Reload Flutter UI so ModelManagerNotifier picks up `test-org/flm-tiny-english` written by the standalone worker.
+    await app.gotoApp('/');
     await app.submitPromptViaEnter('Hello');
     const closeSetupDialogBtn = page.getByRole('button', { name: 'Close', exact: true });
     if (await closeSetupDialogBtn.isVisible()) {
