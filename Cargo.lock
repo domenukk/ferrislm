@@ -1697,7 +1697,7 @@ dependencies = [
 
 [[package]]
 name = "flm-agent"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1752,7 +1752,7 @@ dependencies = [
 
 [[package]]
 name = "flm-agy-bridge"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "agy-bridge",
  "flm-agent",
@@ -1767,7 +1767,7 @@ dependencies = [
 
 [[package]]
 name = "flm-audio"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "bytemuck",
  "flm-common",
@@ -1806,7 +1806,7 @@ dependencies = [
 
 [[package]]
 name = "flm-chat"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "aes-gcm",
  "axum",
@@ -1858,7 +1858,7 @@ dependencies = [
 
 [[package]]
 name = "flm-cli"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "axum",
  "bytemuck",
@@ -1907,7 +1907,7 @@ dependencies = [
 
 [[package]]
 name = "flm-common"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "agent-vcs-core",
  "bytemuck",
@@ -1927,7 +1927,7 @@ dependencies = [
 
 [[package]]
 name = "flm-config"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "agent-vcs-core",
  "libafl",
@@ -1958,7 +1958,7 @@ dependencies = [
 
 [[package]]
 name = "flm-engine"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "bytemuck",
  "fast_rands",
@@ -1990,7 +1990,7 @@ dependencies = [
 
 [[package]]
 name = "flm-ffi"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "axum",
  "flm-agent",
@@ -2027,7 +2027,7 @@ dependencies = [
 
 [[package]]
 name = "flm-fuzz"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "autarkie-derive",
  "flm-agent",
@@ -2058,7 +2058,7 @@ dependencies = [
 
 [[package]]
 name = "flm-get"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "axum",
  "bytemuck",
@@ -2101,7 +2101,7 @@ dependencies = [
 
 [[package]]
 name = "flm-model"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "bytemuck",
  "fast_rands",
@@ -2130,7 +2130,7 @@ dependencies = [
 
 [[package]]
 name = "flm-ops"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "blake3",
  "bytemuck",
@@ -2162,7 +2162,7 @@ dependencies = [
 
 [[package]]
 name = "flm-quant"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "bytemuck",
  "criterion",
@@ -2185,7 +2185,7 @@ dependencies = [
 
 [[package]]
 name = "flm-runtime"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "bytemuck",
  "fast_rands",
@@ -2224,7 +2224,7 @@ dependencies = [
 
 [[package]]
 name = "flm-safetensors"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "bytemuck",
  "fast_rands",
@@ -2246,7 +2246,7 @@ dependencies = [
 
 [[package]]
 name = "flm-serve"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2307,7 +2307,7 @@ dependencies = [
 
 [[package]]
 name = "flm-stream"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "crossbeam-queue",
  "flm-common",
@@ -2325,7 +2325,7 @@ dependencies = [
 
 [[package]]
 name = "flm-testkit"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "fast_rands",
  "flm-common",
@@ -2349,7 +2349,7 @@ dependencies = [
 
 [[package]]
 name = "flm-tokenizer"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "bytemuck",
  "criterion",
@@ -2374,7 +2374,7 @@ dependencies = [
 
 [[package]]
 name = "flm-train"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "bytemuck",
  "fast_rands",
@@ -2401,7 +2401,7 @@ dependencies = [
 
 [[package]]
 name = "flm-vcs"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "aes-gcm",
  "agent-vcs-core",
@@ -2429,7 +2429,7 @@ dependencies = [
 
 [[package]]
 name = "flm-web"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "bytemuck",
  "flm-agent",
@@ -2832,7 +2832,7 @@ dependencies = [
 
 [[package]]
 name = "graph-device"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "bytemuck",
  "flm-common",
@@ -8029,7 +8029,7 @@ dependencies = [
 
 [[package]]
 name = "wgsl-tmpl"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "naga",
  "thiserror 2.0.21",

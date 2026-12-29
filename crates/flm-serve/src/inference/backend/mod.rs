@@ -967,13 +967,18 @@ mod tests {
             .expect("bind loopback");
         let addr = listener.local_addr().expect("local_addr");
         let server_task = tokio::spawn(async move {
+            const TEST_HTTP_OK_RESPONSE: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 21\r\nConnection: close\r\n\r\n{\"ok\":true,\"ts\":\"1\"}";
             for _ in 0..2 {
                 match listener.accept().await {
                     Ok((mut stream, _)) => {
-                        let mut buf = [0_u8; 2048];
-                        let _n = tokio::io::AsyncReadExt::read(&mut stream, &mut buf).await;
-                        let resp = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 21\r\nConnection: close\r\n\r\n{\"ok\":true,\"ts\":\"1\"}";
-                        let _w = tokio::io::AsyncWriteExt::write_all(&mut stream, resp).await;
+                        if let Err(err) = crate::test_http::read_http_request_and_reply(
+                            &mut stream,
+                            TEST_HTTP_OK_RESPONSE,
+                        )
+                        .await
+                        {
+                            tracing::warn!(error = %err, "loopback HTTP reply failed in test");
+                        }
                     }
                     Err(err) => {
                         tracing::warn!(error = %err, "loopback accept failed in test");

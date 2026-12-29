@@ -695,7 +695,6 @@ mod tests {
     #[tokio::test]
     async fn test_cluster_model_latest_tag_matching_and_no_auth_header_leak() {
         use flm_config::placement::{ClusterPeerConfig, ClusterPeerRoles};
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
         let mut peer_state = ClusterPeerLiveState::from_config(ClusterPeerConfig {
             name: "peer-alpha".to_owned(),
@@ -721,16 +720,11 @@ mod tests {
         peer_state.config.url = format!("http://{addr}");
 
         let server_task = tokio::spawn(async move {
+            const HTTP_OK_RESPONSE: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}";
             let (mut stream, _) = listener.accept().await.expect("accept");
-            let mut buf = vec![0u8; 4096];
-            let n = stream.read(&mut buf).await.expect("read request");
-            let req_text = String::from_utf8_lossy(&buf[..n]).into_owned();
-            let http_resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\n\r\n{\"ok\":true}";
-            stream
-                .write_all(http_resp.as_bytes())
+            crate::test_http::read_http_request_and_reply(&mut stream, HTTP_OK_RESPONSE)
                 .await
-                .expect("write response");
-            req_text
+                .expect("read request and write response")
         });
 
         let mut client_headers = HeaderMap::new();

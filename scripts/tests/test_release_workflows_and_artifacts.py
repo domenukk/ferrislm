@@ -18,7 +18,7 @@ import zipfile
 sys.dont_write_bytecode = True
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-EXPECTED_RELEASE_VERSION = "0.2.4"
+EXPECTED_RELEASE_VERSION = "0.2.5"
 EXPECTED_RUST_CHANNEL = "1.100.0"
 FORBIDDEN_INTERNAL_BUILD_PREFIX = "bl" + "aze-"
 FORBIDDEN_LEGACY_REPO_SLUG = "edge" + "0-rs"

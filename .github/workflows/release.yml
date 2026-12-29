@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag matching Cargo.toml (e.g. v0.2.4). Defaults to v<workspace.package.version>."
+        description: "Release tag matching Cargo.toml (e.g. v0.2.5). Defaults to v<workspace.package.version>."
         required: false
         type: string
         default: ""

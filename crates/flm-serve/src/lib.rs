@@ -54,6 +54,8 @@ pub mod sse;
 pub mod state;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod strata_backend;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub(crate) mod test_http;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use api::chat_non_stream::extract_thinking_tags;

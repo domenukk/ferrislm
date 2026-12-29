@@ -42,7 +42,7 @@ flm-config.workspace = true
 flm-get.workspace = true
 flm-box.workspace = true
 flm-vcs.workspace = true
-flm-tokenizer = { version = "0.2.4", path = "../flm-tokenizer", default-features = false }
+flm-tokenizer = { version = "0.2.5", path = "../flm-tokenizer", default-features = false }
 futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -60,13 +60,13 @@ hex.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 axum.workspace = true
-flm-engine = { version = "0.2.4", path = "../flm-engine", default-features = false, features = [
+flm-engine = { version = "0.2.5", path = "../flm-engine", default-features = false, features = [
   "vulkan",
   "wgpu",
 ], optional = true }
-flm-quant = { version = "0.2.4", path = "../flm-quant", optional = true }
-flm-runtime = { version = "0.2.4", path = "../flm-runtime", default-features = false, optional = true }
-flm-train = { version = "0.2.4", path = "../flm-train", default-features = false, optional = true }
+flm-quant = { version = "0.2.5", path = "../flm-quant", optional = true }
+flm-runtime = { version = "0.2.5", path = "../flm-runtime", default-features = false, optional = true }
+flm-train = { version = "0.2.5", path = "../flm-train", default-features = false, optional = true }
 redb.workspace = true
 reqwest = { workspace = true, features = [
   "stream",

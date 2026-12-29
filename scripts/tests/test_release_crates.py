@@ -591,10 +591,11 @@ def test_verify_packages_enforces_bounded_cargo_jobs(
     )
 
     assert lock_path.read_text(encoding="utf-8") == original_lock_content
-    assert len(recorded_calls) == 3
+    assert len(recorded_calls) == 4
     wave0_cmd, wave0_jobs = recorded_calls[0]
     wave1_cmd, wave1_jobs = recorded_calls[1]
-    check_cmd, check_jobs = recorded_calls[2]
+    fetch_cmd, fetch_jobs = recorded_calls[2]
+    check_cmd, check_jobs = recorded_calls[3]
 
     assert wave0_cmd[:4] == ["cargo", "package", "-j", EXPECTED_BOUNDED_JOBS]
     assert "--no-verify" not in wave0_cmd
@@ -604,6 +605,9 @@ def test_verify_packages_enforces_bounded_cargo_jobs(
     assert "--no-verify" in wave1_cmd
     assert "--config" in wave1_cmd
     assert wave1_jobs == EXPECTED_BOUNDED_JOBS
+
+    assert fetch_cmd == ["cargo", "fetch", "--locked"]
+    assert fetch_jobs == EXPECTED_BOUNDED_JOBS
 
     assert check_cmd == [
         "cargo",

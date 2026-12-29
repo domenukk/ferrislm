@@ -36,7 +36,7 @@ KIB_BYTES = 1024
 MIB_BYTES = 1024 * 1024
 MAX_CRATE_ARCHIVE_BYTES = 10 * MIB_BYTES
 CRATES_IO_INDEX_BASE = "https://index.crates.io"
-USER_AGENT = "ferrislm-release-crates/0.2.4"
+USER_AGENT = "ferrislm-release-crates/0.2.5"
 HTTP_TIMEOUT_SECONDS = 8
 HTTP_NOT_FOUND = 404
 CARGO_EXECUTABLE = "cargo"
@@ -389,6 +389,14 @@ def verify_packages(
 
             if not verify_unpacked_build:
                 return
+
+            print("=== Prefetching locked workspace dependencies for offline unpacked check ===")
+            subprocess.run(
+                [CARGO_EXECUTABLE, "fetch", "--locked"],
+                cwd=str(pkg_cwd),
+                env=pkg_env,
+                check=True,
+            )
 
             ws_manifest = (
                 f'[workspace]\nresolver = "{WORKSPACE_RESOLVER}"\nmembers = [\n'
