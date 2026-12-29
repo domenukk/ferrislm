@@ -633,6 +633,111 @@ void main() {
         expect(bufEnd, greaterThan(bufStart));
         final String bufBody = kotlinSrc.substring(bufStart, bufEnd);
         expect(bufBody, contains('mainHandler.post'));
+
+        // Android voice hardening: generation-scoped pipe recreation, UI PCM coalescing,
+        // utterance restart, diagnostic propagation, and >= 1 s final-results timeout.
+        expect(kotlinSrc, contains('pipeGeneration'));
+        expect(kotlinSrc, contains('recreatePipeAndStartWriter'));
+        expect(kotlinSrc, contains('uiPcmFlushScheduled'));
+        expect(kotlinSrc, contains('scheduleUtteranceRestart'));
+        expect(kotlinSrc, contains('emitTranscriptIfChanged'));
+        expect(kotlinSrc, contains('KEY_DIAGNOSTIC_ERROR'));
+        expect(kotlinSrc, contains('FINAL_RESULTS_WAIT_TIMEOUT_MS = 1500L'));
+      },
+    );
+  });
+
+  group(
+      'WebVoiceSessionLifecycleController restart throttling & mic contention',
+      () {
+    test(
+      'backs off and caps consecutive empty restarts, requests releasing MediaRecorder on contention, and resets after speech result',
+      () {
+        final WebVoiceSessionLifecycleController ctrl =
+            WebVoiceSessionLifecycleController();
+        ctrl.beginNewSession();
+        ctrl.recordSpeechRecognitionStarted();
+        ctrl.recordSpeechRecognitionError('audio-capture');
+
+        // 1st empty attempt after audio-capture: restarts with backoff and releases MediaRecorder (STT mode).
+        final WebSpeechRestartDecision first =
+            ctrl.decideSpeechRecognitionRestart(
+          isActivelyRecording: true,
+          hasFatalError: false,
+          hasActiveMediaRecorder: true,
+          preferRawAudio: false,
+          hasAnySessionTranscript: false,
+        );
+        expect(first.shouldRestart, isTrue);
+        expect(first.releaseMediaRecorderFirst, isTrue);
+        expect(
+          first.delay,
+          equals(WebVoiceSessionLifecycleController
+              .defaultEmptyRestartBackoffDelays[0]),
+        );
+
+        // 2nd consecutive empty attempt: slower backoff.
+        ctrl.recordSpeechRecognitionStarted();
+        ctrl.recordSpeechRecognitionError('no-speech');
+        final WebSpeechRestartDecision second =
+            ctrl.decideSpeechRecognitionRestart(
+          isActivelyRecording: true,
+          hasFatalError: false,
+          hasActiveMediaRecorder: false,
+          preferRawAudio: false,
+          hasAnySessionTranscript: false,
+        );
+        expect(second.shouldRestart, isTrue);
+        expect(second.releaseMediaRecorderFirst, isFalse);
+        expect(
+          second.delay,
+          equals(WebVoiceSessionLifecycleController
+              .defaultEmptyRestartBackoffDelays[1]),
+        );
+
+        // 3rd consecutive empty attempt: stopped instead of looping 20 times.
+        ctrl.recordSpeechRecognitionStarted();
+        final WebSpeechRestartDecision third =
+            ctrl.decideSpeechRecognitionRestart(
+          isActivelyRecording: true,
+          hasFatalError: false,
+          hasActiveMediaRecorder: false,
+          preferRawAudio: false,
+          hasAnySessionTranscript: false,
+        );
+        expect(third.shouldRestart, isFalse);
+
+        // Receiving a real result resets empty counter and resumes prompt restart without releasing MediaRecorder.
+        ctrl.recordSpeechRecognitionResult();
+        final WebSpeechRestartDecision afterSpeech =
+            ctrl.decideSpeechRecognitionRestart(
+          isActivelyRecording: true,
+          hasFatalError: false,
+          hasActiveMediaRecorder: true,
+          preferRawAudio: false,
+          hasAnySessionTranscript: true,
+        );
+        expect(afterSpeech.shouldRestart, isTrue);
+        expect(afterSpeech.releaseMediaRecorderFirst, isFalse);
+        expect(
+          afterSpeech.delay,
+          equals(WebVoiceSessionLifecycleController.defaultNormalRestartDelay),
+        );
+
+        // preferRawAudio=true never asks to drop MediaRecorder.
+        ctrl.beginNewSession();
+        ctrl.recordSpeechRecognitionStarted();
+        ctrl.recordSpeechRecognitionError('no-speech');
+        final WebSpeechRestartDecision rawAudio =
+            ctrl.decideSpeechRecognitionRestart(
+          isActivelyRecording: true,
+          hasFatalError: false,
+          hasActiveMediaRecorder: true,
+          preferRawAudio: true,
+          hasAnySessionTranscript: false,
+        );
+        expect(rawAudio.shouldRestart, isTrue);
+        expect(rawAudio.releaseMediaRecorderFirst, isFalse);
       },
     );
   });

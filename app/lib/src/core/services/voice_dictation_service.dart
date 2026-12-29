@@ -33,6 +33,7 @@ abstract interface class VoiceDictationService {
     ValueChanged<List<double>>? onWaveformUpdated,
     VoidCallback? onBargeInDetected,
     VoidCallback? onSilenceEndpoint,
+    bool preferRawAudio = false,
   });
 
   /// Stops active recording session and flushes final transcript / audio clip.

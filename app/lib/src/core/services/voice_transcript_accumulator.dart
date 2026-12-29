@@ -40,9 +40,52 @@ class SpeechRecognitionSegment {
 abstract final class VoiceTranscriptAccumulator {
   static const int _minWordOverlapForStitch = 2;
   static const int _minContiguousTailWordsForRevision = 2;
+  static const int _minAnchoredPrefixWordsForRevision = 1;
+  static const int _minAnchoredTailWordsForRevision = 1;
   static const int _minWordsForFinalTailDedup = 2;
   static const String _closingPunctuationChars = '.,!?;:)]}';
   static const String _sentenceTerminalChars = '.!?';
+
+  static const Map<String, List<String>> _contractionExpansions =
+      <String, List<String>>{
+    "i'm": <String>['i', 'am'],
+    "i've": <String>['i', 'have'],
+    "i'll": <String>['i', 'will'],
+    "i'd": <String>['i', 'would'],
+    "you're": <String>['you', 'are'],
+    "you've": <String>['you', 'have'],
+    "you'll": <String>['you', 'will'],
+    "we're": <String>['we', 'are'],
+    "we've": <String>['we', 'have'],
+    "we'll": <String>['we', 'will'],
+    "they're": <String>['they', 'are'],
+    "they've": <String>['they', 'have'],
+    "they'll": <String>['they', 'will'],
+    "he's": <String>['he', 'is'],
+    "she's": <String>['she', 'is'],
+    "it's": <String>['it', 'is'],
+    "that's": <String>['that', 'is'],
+    "there's": <String>['there', 'is'],
+    "what's": <String>['what', 'is'],
+    "who's": <String>['who', 'is'],
+    "let's": <String>['let', 'us'],
+    "isn't": <String>['is', 'not'],
+    "aren't": <String>['are', 'not'],
+    "wasn't": <String>['was', 'not'],
+    "weren't": <String>['were', 'not'],
+    "don't": <String>['do', 'not'],
+    "doesn't": <String>['does', 'not'],
+    "didn't": <String>['did', 'not'],
+    "can't": <String>['can', 'not'],
+    'cannot': <String>['can', 'not'],
+    "won't": <String>['will', 'not'],
+    "wouldn't": <String>['would', 'not'],
+    "couldn't": <String>['could', 'not'],
+    "shouldn't": <String>['should', 'not'],
+    "haven't": <String>['have', 'not'],
+    "hasn't": <String>['has', 'not'],
+    "hadn't": <String>['had', 'not'],
+  };
 
   static final RegExp _whitespacePattern = RegExp(r'\s+');
   static final RegExp _nonWordComparisonPattern =
@@ -90,13 +133,22 @@ abstract final class VoiceTranscriptAccumulator {
       return next;
     }
 
-    // 1. Exact normalized match: prefer richer punctuation/casing variant.
-    if (_wordListsEqual(baseNormWords, nextNormWords)) {
-      return _preferRicherVariant(combined, next);
+    final List<String> baseCanonWords =
+        _canonicalComparisonWords(baseNormWords);
+    final List<String> nextCanonWords =
+        _canonicalComparisonWords(nextNormWords);
+
+    // 1. Exact normalized match (including mid-sentence contractions): prefer richer variant.
+    if (_wordListsEqual(baseCanonWords, nextCanonWords)) {
+      return _preferRicherVariant(
+        combined,
+        next,
+        preferCandidate: nextIsFinal && !combinedIsFinal,
+      );
     }
 
-    // 2. Cumulative extension (`next` begins with all normalized words of `combined`).
-    if (_startsWithWords(nextNormWords, baseNormWords)) {
+    // 2. Cumulative extension (`next` begins with all canonical words of `combined`).
+    if (_startsWithWords(nextCanonWords, baseCanonWords)) {
       return next;
     }
 
@@ -104,7 +156,7 @@ abstract final class VoiceTranscriptAccumulator {
     //    Always suppress trailing interims; only suppress finalized entries when
     //    `combined` has not already closed a sentence (so distinct finalized
     //    sentences are never dropped).
-    if (_startsWithWords(baseNormWords, nextNormWords) &&
+    if (_startsWithWords(baseCanonWords, nextCanonWords) &&
         (!nextIsFinal || !_endsWithSentenceTerminal(combined))) {
       return combined;
     }
@@ -126,7 +178,7 @@ abstract final class VoiceTranscriptAccumulator {
     }
 
     // 5. Trailing segment already matches `next` verbatim (Chrome Android repeating the last slot).
-    if (_endsWithWords(baseNormWords, nextNormWords)) {
+    if (_endsWithWords(baseCanonWords, nextCanonWords)) {
       return combined;
     }
 
@@ -134,15 +186,18 @@ abstract final class VoiceTranscriptAccumulator {
     //    finalized sentence with a new finalized one):
     //    (a) Contiguous leading-word or 2<->1 contraction revision
     //        (e.g. "hi how are you doing" -> "high how are you doing today",
-    //        or "i am testing the audio" -> "I'm testing the audio input"), OR
-    //    (b) Same-head interior word insertion retaining 100% of `combined`'s words
+    //        or "i am testing the audio" -> "I'm testing the audio input"),
+    //    (b) Anchored interior local revision bounded by matching prefix AND suffix
+    //        (e.g. "check the test file" -> "check that test file"), OR
+    //    (c) Same-head interior word insertion retaining 100% of `combined`'s words
     //        in order (e.g. "I'm testing audio" -> "I'm testing, live audio.").
     final bool canReplaceInPlace = !(combinedIsFinal &&
         nextIsFinal &&
         _endsWithSentenceTerminal(combined));
     if (canReplaceInPlace &&
-        (_isContiguousLeadingRevision(baseNormWords, nextNormWords) ||
-            _isSameHeadWordInsertionRevision(baseNormWords, nextNormWords))) {
+        (_isContiguousLeadingRevision(baseCanonWords, nextCanonWords) ||
+            _isAnchoredInteriorRevision(baseCanonWords, nextCanonWords) ||
+            _isSameHeadWordInsertionRevision(baseCanonWords, nextCanonWords))) {
       return next;
     }
 
@@ -185,13 +240,18 @@ abstract final class VoiceTranscriptAccumulator {
       return next;
     }
 
-    // 1. Exact duplicate of the entire committed transcript.
-    if (_wordListsEqual(baseNormWords, nextNormWords)) {
+    final List<String> baseCanonWords =
+        _canonicalComparisonWords(baseNormWords);
+    final List<String> nextCanonWords =
+        _canonicalComparisonWords(nextNormWords);
+
+    // 1. Exact duplicate of the entire committed transcript (including contractions).
+    if (_wordListsEqual(baseCanonWords, nextCanonWords)) {
       return _preferRicherVariant(base, next);
     }
 
     // 2. Full cumulative re-emission (`next` starts with all committed words).
-    if (_startsWithWords(nextNormWords, baseNormWords)) {
+    if (_startsWithWords(nextCanonWords, baseCanonWords)) {
       return next;
     }
 
@@ -200,8 +260,14 @@ abstract final class VoiceTranscriptAccumulator {
     //    (e.g. starting a second sentence "Fix the..." after "Fix the audio.") stay visible.
     if (nextIsFinal &&
         nextNormWords.length >= _minWordsForFinalTailDedup &&
-        _endsWithWords(baseNormWords, nextNormWords)) {
+        _endsWithWords(baseCanonWords, nextCanonWords)) {
       return base;
+    }
+
+    // 3b. Unclosed utterance re-emitted across a restart with a single anchored interior revision.
+    if (!_endsWithSentenceTerminal(base) &&
+        _isAnchoredInteriorRevision(baseCanonWords, nextCanonWords)) {
+      return next;
     }
 
     // 4. Multi-word contiguous suffix/prefix overlap stitch (`"live audio."` + `"live audio. Next."`).
@@ -287,6 +353,73 @@ abstract final class VoiceTranscriptAccumulator {
       }
     }
     return false;
+  }
+
+  /// Returns `true` when [nextWords] matches a non-empty leading prefix of
+  /// [baseWords], differs by a single local `(1, 1)` / `(2, 1)` / `(1, 2)` edit,
+  /// and matches the remaining non-empty tail of [baseWords] contiguously.
+  ///
+  /// Requiring a matching word on *both* sides of the edit prevents collapsing
+  /// distinct unclosed phrases sharing an opening (e.g. `"Fix the audio"` vs
+  /// `"Fix the video too"`).
+  static bool _isAnchoredInteriorRevision(
+    List<String> baseWords,
+    List<String> nextWords,
+  ) {
+    final int minLen = baseWords.length < nextWords.length
+        ? baseWords.length
+        : nextWords.length;
+    int prefixLen = 0;
+    while (prefixLen < minLen && baseWords[prefixLen] == nextWords[prefixLen]) {
+      prefixLen++;
+    }
+    if (prefixLen < _minAnchoredPrefixWordsForRevision) {
+      return false;
+    }
+    for (final _LeadingRevisionAlignment alignment
+        in _leadingRevisionAlignments) {
+      final int baseTailStart = prefixLen + alignment.baseOffset;
+      final int nextTailStart = prefixLen + alignment.nextOffset;
+      final int tailLen = baseWords.length - baseTailStart;
+      if (tailLen < _minAnchoredTailWordsForRevision ||
+          nextTailStart + tailLen > nextWords.length) {
+        continue;
+      }
+      bool matches = true;
+      for (int i = 0; i < tailLen; i++) {
+        if (baseWords[baseTailStart + i] != nextWords[nextTailStart + i]) {
+          matches = false;
+          break;
+        }
+      }
+      if (matches) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static List<String> _canonicalComparisonWords(List<String> normWords) {
+    bool hasExpandable = false;
+    for (final String word in normWords) {
+      if (_contractionExpansions.containsKey(word)) {
+        hasExpandable = true;
+        break;
+      }
+    }
+    if (!hasExpandable) {
+      return normWords;
+    }
+    final List<String> expanded = <String>[];
+    for (final String word in normWords) {
+      final List<String>? parts = _contractionExpansions[word];
+      if (parts != null) {
+        expanded.addAll(parts);
+      } else {
+        expanded.add(word);
+      }
+    }
+    return expanded;
   }
 
   /// Returns `true` when [nextWords] starts with the exact same word as [baseWords]
@@ -399,12 +532,21 @@ abstract final class VoiceTranscriptAccumulator {
     return 0;
   }
 
-  static String _preferRicherVariant(String current, String candidate) {
+  static String _preferRicherVariant(
+    String current,
+    String candidate, {
+    bool preferCandidate = false,
+  }) {
+    if (preferCandidate) {
+      return candidate;
+    }
     if (candidate.length > current.length) {
       return candidate;
     }
     if (current.length > candidate.length) {
-      return current;
+      final bool candidateContracted =
+          candidate.contains("'") && !current.contains("'");
+      return candidateContracted ? candidate : current;
     }
     final bool candidateHasUpper = candidate != candidate.toLowerCase();
     final bool currentHasUpper = current != current.toLowerCase();

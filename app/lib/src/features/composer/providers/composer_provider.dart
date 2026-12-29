@@ -763,9 +763,13 @@ final StateNotifierProvider<ComposerNotifier, ComposerState> composerProvider =
     });
     return ComposerNotifier(
       runtimePermissionService: runtimePermissions,
-      onMicrophonePermissionGranted: () => ref
-          .read(settingsProvider.notifier)
-          .setMicrophonePermissionGranted(true),
+      onMicrophonePermissionGranted: () async {
+        if (!ref.read(settingsProvider).microphonePermissionGranted) {
+          await ref
+              .read(settingsProvider.notifier)
+              .setMicrophonePermissionGranted(true);
+        }
+      },
       onVoiceBargeInDetected: () {
         if (ref.read(ttsProvider).isSpeaking ||
             ref.read(ttsProvider).isPaused) {

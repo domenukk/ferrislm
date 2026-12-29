@@ -55,18 +55,10 @@ const int _kSimulatedSpeechDelayMs = 120;
 /// Upper bound waited for the MediaRecorder `stop` event and WAV transcoding before giving up.
 const Duration _kMediaRecorderStopTimeout = Duration(seconds: 5);
 
-/// Short window waited for `SpeechRecognition.stop()` to flush its final `result`
+/// Window waited for `SpeechRecognition.stop()` to flush its final `result`
 /// event before closing the session.
 const Duration _kSpeechRecognitionStopFlushTimeout =
-    Duration(milliseconds: 300);
-
-/// Cooldown before restarting `SpeechRecognition` after an unexpected browser
-/// silence `end` while the user is still actively recording.
-const Duration _kSpeechRecognitionAutoRestartDelay =
-    Duration(milliseconds: 150);
-
-/// Safety cap on automatic `SpeechRecognition` restarts within a single session.
-const int _kMaxSpeechRecognitionAutoRestarts = 20;
+    Duration(milliseconds: 800);
 
 const List<double> _kDebugSimulatedWaveform = <double>[
   0.35,
@@ -200,10 +192,11 @@ class _WebVoiceDictationService implements VoiceDictationService {
   Timer? _waveformTimer;
   Timer? _recognitionRestartTimer;
   Completer<void>? _recognitionEndCompleter;
-  int _autoRestartCount = 0;
   bool _isActivelyRecording = false;
   bool _hasFatalSpeechError = false;
   bool _hasSimulatedTranscript = false;
+  bool _preferRawAudio = false;
+  bool _hasRetriedWithoutMediaRecorder = false;
   String _activeRecorderMimeType = _kWebAudioClipMimeType;
   String _committedSessionTranscript = '';
   String _activeRecognitionTranscript = '';
@@ -254,6 +247,12 @@ class _WebVoiceDictationService implements VoiceDictationService {
       }
     }
 
+    _releaseMediaRecorderOnly();
+  }
+
+  void _releaseMediaRecorderOnly() {
+    _stopWebAudioWaveformAnalyser();
+
     final web.MediaRecorder? prevRecorder = _mediaRecorder;
     _mediaRecorder = null;
     if (prevRecorder != null) {
@@ -261,7 +260,7 @@ class _WebVoiceDictationService implements VoiceDictationService {
         prevRecorder.stop();
       } catch (err) {
         debugPrint(
-          '[VoiceDictationWeb] Stopping prior MediaRecorder failed: $err',
+          '[VoiceDictationWeb] Stopping MediaRecorder failed: $err',
         );
       }
     }
@@ -276,11 +275,20 @@ class _WebVoiceDictationService implements VoiceDictationService {
         }
       } catch (err) {
         debugPrint(
-          '[VoiceDictationWeb] Stopping prior MediaStream tracks failed: $err',
+          '[VoiceDictationWeb] Stopping MediaStream tracks failed: $err',
         );
       }
     }
     _audioChunks.clear();
+  }
+
+  void _clearSessionCallbacks() {
+    _onTranscriptDelta = null;
+    _onAudioClipRecorded = null;
+    _onError = null;
+    _onWaveformUpdated = null;
+    _onBargeInDetected = null;
+    _onSilenceEndpoint = null;
   }
 
   @override
@@ -291,12 +299,14 @@ class _WebVoiceDictationService implements VoiceDictationService {
     ValueChanged<List<double>>? onWaveformUpdated,
     VoidCallback? onBargeInDetected,
     VoidCallback? onSilenceEndpoint,
+    bool preferRawAudio = false,
   }) async {
     _abortActiveSessionResources();
     final int sessionId = _lifecycle.beginNewSession();
     _isActivelyRecording = true;
     _hasFatalSpeechError = false;
-    _autoRestartCount = 0;
+    _preferRawAudio = preferRawAudio;
+    _hasRetriedWithoutMediaRecorder = false;
     _committedSessionTranscript = '';
     _activeRecognitionTranscript = '';
     _lastEmittedSessionTranscript = '';
@@ -408,6 +418,7 @@ class _WebVoiceDictationService implements VoiceDictationService {
             if (assembled.isEmpty) {
               return;
             }
+            _lifecycle.recordSpeechRecognitionResult();
             final bool allFinal =
                 segments.isNotEmpty && segments.every((s) => s.isFinal);
             _activeRecognitionTranscript = assembled;
@@ -436,15 +447,44 @@ class _WebVoiceDictationService implements VoiceDictationService {
             debugPrint(
               '[VoiceDictationWeb] SpeechRecognition error event: $errCode',
             );
+            _lifecycle.recordSpeechRecognitionError(errCode);
             switch (errCode) {
               case _kErrCodeNotAllowed:
               case _kErrCodeServiceNotAllowed:
-              case _kErrCodeAudioCapture:
                 _hasFatalSpeechError = true;
                 final String msg =
                     '$kWebVoiceDictationUnavailableMessage ($errCode)';
                 _lastDiagnosticError = msg;
-                _onError?.call(msg);
+                final ValueChanged<String>? errCb = _onError;
+                _abortActiveSessionResources();
+                _clearSessionCallbacks();
+                errCb?.call(msg);
+              case _kErrCodeAudioCapture:
+                final String msg =
+                    '$kWebVoiceDictationUnavailableMessage ($errCode)';
+                final bool hasMedia =
+                    _mediaRecorder != null || _mediaStream != null;
+                if (hasMedia && _preferRawAudio) {
+                  // Keep MediaRecorder alive for native-audio models when browser STT hits mic contention.
+                  _hasFatalSpeechError = true;
+                  _lastDiagnosticError = msg;
+                } else if (hasMedia &&
+                    !_hasRetriedWithoutMediaRecorder &&
+                    !_isStopping &&
+                    _committedSessionTranscript.isEmpty &&
+                    _activeRecognitionTranscript.isEmpty) {
+                  // Release MediaRecorder once so Android Chrome SpeechRecognition can acquire the mic.
+                  _hasRetriedWithoutMediaRecorder = true;
+                  _lastDiagnosticError = msg;
+                  _releaseMediaRecorderOnly();
+                } else {
+                  _hasFatalSpeechError = true;
+                  _lastDiagnosticError = msg;
+                  final ValueChanged<String>? errCb = _onError;
+                  _abortActiveSessionResources();
+                  _clearSessionCallbacks();
+                  errCb?.call(msg);
+                }
               case _kErrCodeNetwork:
                 _hasFatalSpeechError = true;
                 _lastDiagnosticError = kWebSpeechNetworkErrorDiagnostic;
@@ -483,15 +523,27 @@ class _WebVoiceDictationService implements VoiceDictationService {
               }
               return;
             }
-            if (!_isActivelyRecording ||
-                _hasFatalSpeechError ||
-                _autoRestartCount >= _kMaxSpeechRecognitionAutoRestarts) {
+            final WebSpeechRestartDecision restartDecision =
+                _lifecycle.decideSpeechRecognitionRestart(
+              isActivelyRecording: _isActivelyRecording,
+              hasFatalError: _hasFatalSpeechError,
+              hasActiveMediaRecorder:
+                  _mediaRecorder != null || _mediaStream != null,
+              preferRawAudio: _preferRawAudio,
+              hasAnySessionTranscript: _committedSessionTranscript.isNotEmpty ||
+                  _activeRecognitionTranscript.isNotEmpty,
+            );
+            if (!restartDecision.shouldRestart) {
               return;
             }
-            _autoRestartCount++;
+            if (restartDecision.releaseMediaRecorderFirst &&
+                !_hasRetriedWithoutMediaRecorder) {
+              _hasRetriedWithoutMediaRecorder = true;
+              _releaseMediaRecorderOnly();
+            }
             _recognitionRestartTimer?.cancel();
             _recognitionRestartTimer = Timer(
-              _kSpeechRecognitionAutoRestartDelay,
+              restartDecision.delay,
               () {
                 if (sessionId != _sessionGeneration ||
                     !_isActivelyRecording ||
@@ -504,6 +556,7 @@ class _WebVoiceDictationService implements VoiceDictationService {
                   return;
                 }
                 try {
+                  _lifecycle.recordSpeechRecognitionStarted();
                   activeRec.start();
                 } catch (err) {
                   debugPrint(
@@ -514,6 +567,7 @@ class _WebVoiceDictationService implements VoiceDictationService {
             );
           }.toJS,
         );
+        _lifecycle.recordSpeechRecognitionStarted();
         recognition.start();
         _speechRecognition = recognition;
       }

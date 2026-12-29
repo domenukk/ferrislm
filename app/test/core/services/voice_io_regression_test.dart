@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:ferrislm_app/src/core/constants/composer_constants.dart';
 import 'package:ferrislm_app/src/core/services/backend_service_provider.dart';
@@ -575,6 +576,85 @@ void main() {
           ),
           equals('Fix the audio Fix the video too'),
         );
+
+        // 12. Mid-sentence contractions and anchored interior single-word revisions collapse
+        //     without duplicating the whole sentence (Chrome Android & post-restart).
+        expect(
+          VoiceTranscriptAccumulator.assembleWebSpeechResults(
+            const <SpeechRecognitionSegment>[
+              SpeechRecognitionSegment(
+                transcript: 'the voice input does not work',
+                isFinal: true,
+              ),
+              SpeechRecognitionSegment(
+                transcript: "the voice input doesn't work properly",
+                isFinal: false,
+              ),
+            ],
+          ),
+          equals("the voice input doesn't work properly"),
+        );
+        expect(
+          VoiceTranscriptAccumulator.assembleWebSpeechResults(
+            const <SpeechRecognitionSegment>[
+              SpeechRecognitionSegment(
+                transcript: 'okay I am testing this',
+                isFinal: false,
+              ),
+              SpeechRecognitionSegment(
+                transcript: "okay I'm testing this right now",
+                isFinal: true,
+              ),
+            ],
+          ),
+          equals("okay I'm testing this right now"),
+        );
+        expect(
+          VoiceTranscriptAccumulator.assembleWebSpeechResults(
+            const <SpeechRecognitionSegment>[
+              SpeechRecognitionSegment(
+                transcript: 'it is loading and will not stop',
+                isFinal: false,
+              ),
+              SpeechRecognitionSegment(
+                transcript: "it's loading and won't stop",
+                isFinal: true,
+              ),
+            ],
+          ),
+          equals("it's loading and won't stop"),
+        );
+        expect(
+          VoiceTranscriptAccumulator.assembleWebSpeechResults(
+            const <SpeechRecognitionSegment>[
+              SpeechRecognitionSegment(
+                transcript: 'check the test file',
+                isFinal: false,
+              ),
+              SpeechRecognitionSegment(
+                transcript: 'check that test file please',
+                isFinal: true,
+              ),
+            ],
+          ),
+          equals('check that test file please'),
+        );
+        expect(
+          VoiceTranscriptAccumulator.appendCommittedSegment(
+            'the voice input does not work',
+            "the voice input doesn't work on Android",
+            nextIsFinal: true,
+          ),
+          equals("the voice input doesn't work on Android"),
+        );
+        expect(
+          VoiceTranscriptAccumulator.appendCommittedSegment(
+            'check the test file',
+            'check that test file',
+            nextIsFinal: true,
+          ),
+          equals('check that test file'),
+        );
       },
     );
 
@@ -662,6 +742,184 @@ void main() {
           container.read(composerProvider).displayText,
           equals("Note: I'm testing, audio input today!"),
         );
+      },
+    );
+
+    testWidgets(
+      'surfaces PlatformException & stop diagnosticError, coalesces silence-endpoint stop on cancel, ignores stale post-stop callbacks, and isolates waveform rebuilds',
+      (WidgetTester tester) async {
+        const MethodChannel voiceChannel =
+            MethodChannel('com.ferrislm.app/voice_dictation');
+        bool throwStartPlatformError = true;
+        Completer<void>? stopGate;
+        Map<String, Object?> nextStopReply = <String, Object?>{
+          'transcript': '',
+          'diagnosticError': 'Speech recognition service error.',
+          'filename': 'voice_recording.wav',
+        };
+        int stopCalls = 0;
+
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          voiceChannel,
+          (MethodCall call) async {
+            if (call.method == 'startRecording') {
+              if (throwStartPlatformError) {
+                throw PlatformException(
+                  code: 'STT_START_FAILED',
+                  message: 'Microphone busy in another app.',
+                );
+              }
+              return true;
+            }
+            if (call.method == 'stopRecording') {
+              stopCalls++;
+              final Completer<void>? gate = stopGate;
+              if (gate != null) {
+                await gate.future;
+              }
+              return nextStopReply;
+            }
+            return null;
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger
+              .setMockMethodCallHandler(voiceChannel, null);
+        });
+
+        final ProviderContainer container = ProviderContainer(
+          overrides: <Override>[
+            backendServiceProvider.overrideWithValue(MockBackendService()),
+            runtimePermissionServiceProvider
+                .overrideWithValue(const _GrantedMicPermissions()),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final ComposerNotifier notifier =
+            container.read(composerProvider.notifier);
+
+        // 1. PlatformException from startRecording is surfaced verbatim (not swallowed into generic message).
+        await notifier.toggleVoiceRecording(supportsNativeAudio: false);
+        await tester.pump();
+        expect(container.read(composerProvider).isRecordingVoice, isFalse);
+        expect(
+          container.read(composerProvider).errorMessage,
+          equals('Microphone busy in another app.'),
+        );
+
+        // 2. diagnosticError returned by stopRecording is preserved when transcript is empty.
+        throwStartPlatformError = false;
+        await notifier.toggleVoiceRecording(supportsNativeAudio: false);
+        await tester.pump();
+        expect(container.read(composerProvider).isRecordingVoice, isTrue);
+
+        // 2b. ComposerStaticUiSlice ignores waveform & elapsed changes, and duplicate partials don't emit twice.
+        final ComposerState beforeWave = container.read(composerProvider);
+        int sliceNotifications = 0;
+        final ProviderSubscription<ComposerStaticUiSlice> sub =
+            container.listen<ComposerStaticUiSlice>(
+          composerProvider.select(ComposerStaticUiSlice.new),
+          (_, __) => sliceNotifications++,
+        );
+        addTearDown(sub.close);
+
+        notifier.setVoiceRecordingStateForTest(
+          isRecording: true,
+          elapsed: const Duration(seconds: 3),
+          waveformBars: const <double>[0.2, 0.4, 0.8, 0.6, 0.5, 0.3],
+        );
+        expect(sliceNotifications, equals(0));
+        expect(
+          ComposerStaticUiSlice(beforeWave),
+          equals(ComposerStaticUiSlice(container.read(composerProvider))),
+        );
+
+        int rawStateEmissions = 0;
+        final ProviderSubscription<ComposerState> rawSub =
+            container.listen<ComposerState>(
+          composerProvider,
+          (_, __) => rawStateEmissions++,
+        );
+        addTearDown(rawSub.close);
+
+        await _sendPlatformVoiceCallback(tester, 'onTranscriptDelta', 'hello');
+        await _sendPlatformVoiceCallback(tester, 'onTranscriptDelta', 'hello');
+        await tester.pump();
+        // First delta sets text + flags (2 emissions max); duplicate 'hello' adds 0.
+        final int afterFirstDelta = rawStateEmissions;
+        expect(afterFirstDelta, lessThanOrEqualTo(2));
+        await _sendPlatformVoiceCallback(
+          tester,
+          'onTranscriptDelta',
+          'hello world',
+        );
+        await tester.pump();
+        // Subsequent delta only updates text once (flags already true).
+        expect(rawStateEmissions - afterFirstDelta, equals(1));
+
+        // Reset session to test diagnosticError on empty stop.
+        await notifier.cancelVoiceRecording();
+        await tester.pump();
+        await notifier.toggleVoiceRecording(supportsNativeAudio: false);
+        await tester.pump();
+        await notifier.toggleVoiceRecording(supportsNativeAudio: false);
+        await tester.pump();
+        expect(
+          container.read(composerProvider).errorMessage,
+          equals('Speech recognition service error.'),
+        );
+
+        // Stale post-stop callbacks are ignored once stopped.
+        await _sendPlatformVoiceCallback(
+          tester,
+          'onTranscriptDelta',
+          'stale after stop',
+        );
+        await tester.pump();
+        expect(container.read(composerProvider).displayText, isEmpty);
+
+        // 3. Cancel joining an in-flight silence-endpoint stop coalesces stopRecording()
+        //    and suppresses stale finalization resurrection.
+        stopCalls = 0;
+        stopGate = Completer<void>();
+        nextStopReply = <String, Object?>{
+          'transcript': 'Should stay cancelled',
+          'filename': 'voice_recording.wav',
+        };
+        await notifier.toggleVoiceRecording(supportsNativeAudio: false);
+        await tester.pump();
+        final Uint8List loudFrame = Uint8List(3200);
+        final ByteData loudView = ByteData.sublistView(loudFrame);
+        for (int i = 0; i < 1600; i++) {
+          loudView.setInt16(
+            i * 2,
+            (i ~/ 16).isEven ? 12000 : -12000,
+            Endian.little,
+          );
+        }
+        final Uint8List silentFrame700ms = Uint8List(16000 * 2 * 700 ~/ 1000);
+        await _sendPlatformVoiceCallback(tester, 'onPcmFrame', loudFrame);
+        await _sendPlatformVoiceCallback(
+          tester,
+          'onPcmFrame',
+          silentFrame700ms,
+        );
+        // Trigger silence endpoint without awaiting completion (blocked on stopGate).
+        final Future<void> endpointFrameFuture =
+            _sendPlatformVoiceCallback(tester, 'onPcmFrame', silentFrame700ms);
+        await tester.pump();
+        expect(stopCalls, equals(1));
+
+        final Future<void> cancelFuture = notifier.cancelVoiceRecording();
+        await tester.pump();
+        expect(stopCalls, equals(1));
+        stopGate.complete();
+        await Future.wait(<Future<void>>[endpointFrameFuture, cancelFuture]);
+        await tester.pump();
+
+        expect(container.read(composerProvider).isRecordingVoice, isFalse);
+        expect(container.read(composerProvider).displayText, isEmpty);
       },
     );
   });

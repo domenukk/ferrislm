@@ -57,6 +57,20 @@ class ComposerAttachmentTraySection extends ConsumerWidget {
         ),
     ];
 
+    Future<void> handleStopVoiceRecording() async {
+      final supportsAudio =
+          ref.read(modelManagerProvider).activeModel.supportsAudio;
+      await ref
+          .read(composerProvider.notifier)
+          .stopVoiceRecordingAndAttachWav(supportsNativeAudio: supportsAudio);
+      onSyncController();
+    }
+
+    Future<void> handleCancelVoiceRecording() async {
+      await ref.read(composerProvider.notifier).cancelVoiceRecording();
+      onSyncController();
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: LayoutConstants.spacingMedium,
@@ -68,8 +82,12 @@ class ComposerAttachmentTraySection extends ConsumerWidget {
             .toList(growable: false),
         extraContextItems: contextItems,
         isRecordingVoice: composer.isRecordingVoice,
-        voiceRecordingElapsed: composer.voiceRecordingElapsed,
-        voiceWaveformBars: composer.voiceWaveformBars,
+        voiceRecordingPill: composer.isRecordingVoice
+            ? _LiveVoiceRecordingPill(
+                onStopAndAttachWav: handleStopVoiceRecording,
+                onCancel: handleCancelVoiceRecording,
+              )
+            : null,
         isDragHovering: isDragHovering,
         onRemoveAttachment: (String hash) {
           final att = composer.attachments.firstWhere(
@@ -78,21 +96,37 @@ class ComposerAttachmentTraySection extends ConsumerWidget {
           );
           ref.read(composerProvider.notifier).removeAttachment(att.id);
         },
-        onStopVoiceRecording: () async {
-          final supportsAudio =
-              ref.read(modelManagerProvider).activeModel.supportsAudio;
-          await ref
-              .read(composerProvider.notifier)
-              .stopVoiceRecordingAndAttachWav(
-                supportsNativeAudio: supportsAudio,
-              );
-          onSyncController();
-        },
-        onCancelVoiceRecording: () async {
-          await ref.read(composerProvider.notifier).cancelVoiceRecording();
-          onSyncController();
-        },
+        onStopVoiceRecording: handleStopVoiceRecording,
+        onCancelVoiceRecording: handleCancelVoiceRecording,
       ),
+    );
+  }
+}
+
+/// Scoped consumer rebuilding only [VoiceRecordingPill] on live waveform frames
+/// and elapsed-duration ticks.
+class _LiveVoiceRecordingPill extends ConsumerWidget {
+  const _LiveVoiceRecordingPill({
+    required this.onStopAndAttachWav,
+    required this.onCancel,
+  });
+
+  final VoidCallback onStopAndAttachWav;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final Duration elapsed = ref.watch(
+      composerProvider.select((ComposerState s) => s.voiceRecordingElapsed),
+    );
+    final List<double> waveformBars = ref.watch(
+      composerProvider.select((ComposerState s) => s.voiceWaveformBars),
+    );
+    return VoiceRecordingPill(
+      elapsed: elapsed,
+      waveformBars: waveformBars,
+      onStopAndAttachWav: onStopAndAttachWav,
+      onCancel: onCancel,
     );
   }
 }

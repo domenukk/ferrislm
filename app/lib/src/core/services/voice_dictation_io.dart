@@ -28,6 +28,7 @@ abstract final class _VoiceDictationIoConstants {
   static const String callbackPcmFrame = 'onPcmFrame';
   static const String callbackError = 'onError';
   static const String keyTranscript = 'transcript';
+  static const String keyDiagnosticError = 'diagnosticError';
   static const String keyWavBytes = 'wavBytes';
   static const String keyWavPath = 'wavPath';
   static const String keyFilename = 'filename';
@@ -63,6 +64,9 @@ class IoVoiceDictationService implements VoiceDictationService {
   VoidCallback? _onSessionBargeIn;
   VoidCallback? _onSessionSilenceEndpoint;
   Future<void>? _pendingEndpointStopFuture;
+  Future<void>? _activeStopFuture;
+  bool _suppressSilenceEndpointCallback = false;
+  int _sessionGeneration = 0;
   bool _emittedLiveTranscript = false;
   String _lastLiveTranscript = '';
   String _sapiAccumulatedTranscript = '';
@@ -96,10 +100,8 @@ class IoVoiceDictationService implements VoiceDictationService {
       existingEndpoint?.call();
       onSilenceEndpoint?.call();
       onGlobalSilenceEndpoint?.call();
-      final VoidCallback? sessionEndpoint = _onSessionSilenceEndpoint;
-      final Future<void> stopFuture = stopRecording().whenComplete(() {
-        sessionEndpoint?.call();
-      });
+      final Future<void> stopFuture =
+          _stopRecordingInternal(triggeredBySilenceEndpoint: true);
       _pendingEndpointStopFuture = stopFuture;
       unawaited(stopFuture);
     };
@@ -135,6 +137,15 @@ class IoVoiceDictationService implements VoiceDictationService {
     return metrics;
   }
 
+  void _clearSessionCallbacks() {
+    _onTranscript = null;
+    _onAudioClip = null;
+    _onError = null;
+    _onWaveformUpdated = null;
+    _onSessionBargeIn = null;
+    _onSessionSilenceEndpoint = null;
+  }
+
   @override
   Future<void> startRecording({
     required ValueChanged<String> onTranscriptDelta,
@@ -143,7 +154,12 @@ class IoVoiceDictationService implements VoiceDictationService {
     ValueChanged<List<double>>? onWaveformUpdated,
     VoidCallback? onBargeInDetected,
     VoidCallback? onSilenceEndpoint,
+    bool preferRawAudio = false,
   }) async {
+    final int sessionId = ++_sessionGeneration;
+    _activeStopFuture = null;
+    _pendingEndpointStopFuture = null;
+    _suppressSilenceEndpointCallback = true;
     vadDetector.reset();
     _lastProcessedFileOffset = 44;
     _emittedLiveTranscript = false;
@@ -164,26 +180,40 @@ class IoVoiceDictationService implements VoiceDictationService {
     _onTranscript = onTranscriptDelta;
     _onAudioClip = onAudioClipRecorded;
     _voiceDictationChannel.setMethodCallHandler((MethodCall call) async {
+      if (sessionId != _sessionGeneration) {
+        return null;
+      }
       if (call.method == _VoiceDictationIoConstants.callbackTranscriptDelta) {
         final Object? arg = call.arguments;
         if (arg is String && arg.trim().isNotEmpty) {
           final String trimmed = arg.trim();
+          if (trimmed == _lastLiveTranscript) {
+            return null;
+          }
           _emittedLiveTranscript = true;
           _lastLiveTranscript = trimmed;
           _onTranscript?.call(trimmed);
         }
       } else if (call.method == _VoiceDictationIoConstants.callbackPcmFrame) {
         final Object? arg = call.arguments;
-        if (arg is Uint8List && arg.isNotEmpty) {
+        if (arg is Uint8List &&
+            arg.isNotEmpty &&
+            _usingChannel &&
+            _activeStopFuture == null) {
           await ingestPcm16Frame(arg);
         }
       } else if (call.method == _VoiceDictationIoConstants.callbackError) {
         final Object? arg = call.arguments;
         if (arg is String && arg.trim().isNotEmpty) {
-          debugPrint('[VoiceDictationIo] Platform STT error: $arg');
+          final String trimmed = arg.trim();
+          debugPrint('[VoiceDictationIo] Platform STT error: $trimmed');
+          final ValueChanged<String>? errCb = _onError;
           _usingChannel = false;
-          _lastDiagnosticError = arg.trim();
-          _onError?.call(arg.trim());
+          _lastDiagnosticError = trimmed;
+          _sessionGeneration++;
+          _clearSessionCallbacks();
+          _voiceDictationChannel.setMethodCallHandler(null);
+          errCb?.call(trimmed);
         }
       }
       return null;
@@ -193,34 +223,47 @@ class IoVoiceDictationService implements VoiceDictationService {
       await _voiceDictationChannel.invokeMethod<dynamic>(
         _VoiceDictationIoConstants.methodStart,
       );
+      if (sessionId != _sessionGeneration) {
+        return;
+      }
       _usingChannel = true;
       return;
     } on MissingPluginException catch (e, stackTrace) {
       debugPrint(
           '[VoiceDictationIo] voice_dictation plugin channel not registered: $e\n$stackTrace');
       _usingChannel = false;
+    } on PlatformException catch (err, st) {
+      debugPrint('voice_dictation channel start PlatformException: $err\n$st');
+      _usingChannel = false;
+      if (sessionId != _sessionGeneration) {
+        return;
+      }
+      final String detail = (err.message ?? '').trim();
+      final String message =
+          detail.isNotEmpty ? detail : kIoVoiceDictationUnavailableMessage;
+      _lastDiagnosticError = message;
+      final ValueChanged<String>? errCb = _onError;
+      _sessionGeneration++;
+      _clearSessionCallbacks();
+      _voiceDictationChannel.setMethodCallHandler(null);
+      errCb?.call(message);
+      return;
     } catch (err, st) {
       debugPrint('voice_dictation channel start error: $err\n$st');
       _usingChannel = false;
     }
 
     if (PlatformUtils.isTestEnvironment) {
-      _onTranscript = null;
-      _onAudioClip = null;
-      _onWaveformUpdated = null;
-      _onSessionBargeIn = null;
-      _onSessionSilenceEndpoint = null;
+      _clearSessionCallbacks();
+      _voiceDictationChannel.setMethodCallHandler(null);
       onError?.call(kIoVoiceDictationUnavailableMessage);
       return;
     }
 
     final bool startedCli = await _tryStartDesktopWavRecorder();
     if (!startedCli) {
-      _onTranscript = null;
-      _onAudioClip = null;
-      _onWaveformUpdated = null;
-      _onSessionBargeIn = null;
-      _onSessionSilenceEndpoint = null;
+      _clearSessionCallbacks();
+      _voiceDictationChannel.setMethodCallHandler(null);
       onError?.call(kIoVoiceDictationUnavailableMessage);
     }
   }
@@ -436,50 +479,87 @@ class IoVoiceDictationService implements VoiceDictationService {
   }
 
   @override
-  Future<void> stopRecording() async {
+  Future<void> stopRecording() =>
+      _stopRecordingInternal(triggeredBySilenceEndpoint: false);
+
+  Future<void> _stopRecordingInternal({
+    required bool triggeredBySilenceEndpoint,
+  }) {
+    final Future<void>? existing = _activeStopFuture;
+    if (existing != null) {
+      if (!triggeredBySilenceEndpoint) {
+        _suppressSilenceEndpointCallback = true;
+      }
+      return existing;
+    }
+
+    final int stopSessionId = _sessionGeneration;
+    _suppressSilenceEndpointCallback = !triggeredBySilenceEndpoint;
+    final VoidCallback? sessionEndpoint = _onSessionSilenceEndpoint;
     _pcmMonitorTimer?.cancel();
     _pcmMonitorTimer = null;
     final ValueChanged<String>? onTranscript = _onTranscript;
     final ValueChanged<AttachmentItem>? onAudioClip = _onAudioClip;
-    _onTranscript = null;
-    _onAudioClip = null;
-    _onError = null;
-    _onWaveformUpdated = null;
-    _onSessionBargeIn = null;
-    _onSessionSilenceEndpoint = null;
+    _clearSessionCallbacks();
 
-    if (_hasDebugSession) {
-      if (onTranscript == null || onAudioClip == null) {
-        return;
+    bool finished = false;
+    Future<void>? stopFuture;
+    final Future<void> future = () async {
+      try {
+        if (_hasDebugSession) {
+          if (onTranscript == null || onAudioClip == null) {
+            return;
+          }
+          final String? transcript =
+              VoiceDictationService.debugSimulatedTranscript;
+          if (transcript != null) {
+            onTranscript(transcript);
+          }
+          final AttachmentItem? clip =
+              VoiceDictationService.debugSimulatedAudioAttachment;
+          if (clip != null) {
+            onAudioClip(clip);
+          }
+        } else if (_usingChannel) {
+          _usingChannel = false;
+          await _stopChannelRecording(
+            stopSessionId: stopSessionId,
+            onTranscript: onTranscript,
+            onAudioClip: onAudioClip,
+          );
+          if (stopSessionId == _sessionGeneration) {
+            _voiceDictationChannel.setMethodCallHandler(null);
+          }
+        } else {
+          await _stopDesktopProcessRecording(
+            onTranscript: onTranscript,
+            onAudioClip: onAudioClip,
+          );
+        }
+        if (triggeredBySilenceEndpoint &&
+            !_suppressSilenceEndpointCallback &&
+            stopSessionId == _sessionGeneration) {
+          sessionEndpoint?.call();
+        }
+      } finally {
+        finished = true;
+        if (stopSessionId == _sessionGeneration) {
+          _sessionGeneration++;
+        }
+        if (stopFuture != null && identical(_activeStopFuture, stopFuture)) {
+          _activeStopFuture = null;
+        }
       }
-      final String? transcript = VoiceDictationService.debugSimulatedTranscript;
-      if (transcript != null) {
-        onTranscript(transcript);
-      }
-      final AttachmentItem? clip =
-          VoiceDictationService.debugSimulatedAudioAttachment;
-      if (clip != null) {
-        onAudioClip(clip);
-      }
-      return;
+    }();
+    if (!finished && stopSessionId == _sessionGeneration) {
+      stopFuture = future;
+      _activeStopFuture = future;
     }
-
-    if (_usingChannel) {
-      _usingChannel = false;
-      await _stopChannelRecording(
-        onTranscript: onTranscript,
-        onAudioClip: onAudioClip,
-      );
-      return;
-    }
-
-    await _stopDesktopProcessRecording(
-      onTranscript: onTranscript,
-      onAudioClip: onAudioClip,
-    );
+    return future;
   }
 
   Future<void> _stopChannelRecording({
+    required int stopSessionId,
     required ValueChanged<String>? onTranscript,
     required ValueChanged<AttachmentItem>? onAudioClip,
   }) async {
@@ -487,7 +567,17 @@ class IoVoiceDictationService implements VoiceDictationService {
       final Object? res = await _voiceDictationChannel.invokeMethod<dynamic>(
         _VoiceDictationIoConstants.methodStop,
       );
+      if (stopSessionId != _sessionGeneration) {
+        return;
+      }
       if (res is Map<Object?, Object?>) {
+        final Object? diagnosticObj =
+            res[_VoiceDictationIoConstants.keyDiagnosticError];
+        if (diagnosticObj is String &&
+            diagnosticObj.trim().isNotEmpty &&
+            _lastDiagnosticError == null) {
+          _lastDiagnosticError = diagnosticObj.trim();
+        }
         final Object? transcriptObj =
             res[_VoiceDictationIoConstants.keyTranscript];
         if (transcriptObj is String &&
@@ -509,7 +599,9 @@ class IoVoiceDictationService implements VoiceDictationService {
             filename: filename,
             audioBytes: wavObj,
           );
-          onAudioClip(item);
+          if (stopSessionId == _sessionGeneration) {
+            onAudioClip(item);
+          }
         }
       }
     } catch (err, st) {

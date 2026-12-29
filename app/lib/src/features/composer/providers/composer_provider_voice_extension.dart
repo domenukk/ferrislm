@@ -2,6 +2,20 @@ part of 'composer_provider.dart';
 
 const String _kNoAudioClipCapturedError =
     'No audio clip captured during voice recording. Check microphone input and try again.';
+const int _kVoiceWaveformBarCount = 6;
+const double _kVoiceWaveformMinDelta = 0.02;
+
+bool _waveformBarsDiffer(List<double> previous, List<double> next) {
+  if (previous.length != next.length) {
+    return true;
+  }
+  for (int i = 0; i < next.length; i++) {
+    if ((previous[i] - next[i]).abs() >= _kVoiceWaveformMinDelta) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /// Voice dictation recording lifecycle, audio clip persistence, and speech-to-text
 /// transcription ingestion extension for [ComposerNotifier].
@@ -128,6 +142,7 @@ extension ComposerProviderVoiceExtension on ComposerNotifier {
     _startVoiceElapsedTimer();
     try {
       await _voiceService.startRecording(
+        preferRawAudio: supportsNativeAudio,
         onTranscriptDelta: (String delta) {
           if (_isCancellingVoiceRecording || !mounted) {
             return;
@@ -136,15 +151,22 @@ extension ComposerProviderVoiceExtension on ComposerNotifier {
           if (trimmedDelta.isEmpty) {
             return;
           }
+          if (_receivedTranscriptDuringRecording &&
+              trimmedDelta == _activeVoiceSessionTranscript) {
+            return;
+          }
           _receivedTranscriptDuringRecording = true;
           final String sessionTranscript =
               _applyVoiceSessionTranscriptSnapshot(trimmedDelta);
           if (!_activeRecordingSupportsNativeAudio) {
             updateText(_composeWithVoiceSessionBase(sessionTranscript));
-            _currentState = _currentState.copyWith(
-              isFromSpeechToText: true,
-              isFromMicrophone: true,
-            );
+            if (!_currentState.isFromSpeechToText ||
+                !_currentState.isFromMicrophone) {
+              _currentState = _currentState.copyWith(
+                isFromSpeechToText: true,
+                isFromMicrophone: true,
+              );
+            }
           }
         },
         onAudioClipRecorded: (AttachmentItem audioAtt) {
@@ -164,7 +186,8 @@ extension ComposerProviderVoiceExtension on ComposerNotifier {
           if (mounted &&
               !_isCancellingVoiceRecording &&
               _currentState.isRecordingVoice &&
-              bars.length == 6) {
+              bars.length == _kVoiceWaveformBarCount &&
+              _waveformBarsDiffer(_currentState.voiceWaveformBars, bars)) {
             _currentState = _currentState.copyWith(voiceWaveformBars: bars);
           }
         },

@@ -27,6 +27,7 @@ class _StubVoiceDictationService implements VoiceDictationService {
     ValueChanged<List<double>>? onWaveformUpdated,
     VoidCallback? onBargeInDetected,
     VoidCallback? onSilenceEndpoint,
+    bool preferRawAudio = false,
   }) async {
     if (!_hasDebugSession) {
       onError?.call(kStubVoiceDictationUnavailableMessage);

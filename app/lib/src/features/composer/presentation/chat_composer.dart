@@ -756,7 +756,8 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final ComposerState composer = ref.watch(composerProvider);
+    final ComposerState composer =
+        ref.watch(composerProvider.select(ComposerStaticUiSlice.new)).state;
     final ContextBudget budget = ref.watch(contextBudgetProvider);
     final List<TrajectoryQuoteLink> quoteLinks = composer.quoteLinks.isNotEmpty
         ? composer.quoteLinks
@@ -917,9 +918,12 @@ class _ChatComposerState extends ConsumerState<ChatComposer> {
               supportsNativeAudio: supportsAudio,
             );
         if (!mounted) return;
-        _syncControllerFromComposer();
+        final ComposerState updatedComposer = ref.read(composerProvider);
+        if (_controller.text != updatedComposer.displayText) {
+          _syncControllerFromComposer();
+        }
         if (wasRecording &&
-            ref.read(composerProvider).isFromSpeechToText &&
+            updatedComposer.isFromSpeechToText &&
             _controller.text.trim().isNotEmpty) {
           _focusNode.requestFocus();
         }

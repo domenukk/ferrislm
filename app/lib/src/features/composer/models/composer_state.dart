@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show immutable;
+
 import 'attachment_item.dart';
 import 'line_review_comment.dart';
 import 'slash_command.dart';
@@ -227,4 +229,87 @@ class ComposerState {
           runtimeCatalogRefreshCount ?? this.runtimeCatalogRefreshCount,
     );
   }
+}
+
+/// Equality slice over [ComposerState] excluding high-frequency live voice
+/// telemetry (`voiceWaveformBars` and `voiceRecordingElapsed`) so [ChatComposer]
+/// does not rebuild its toolbar, model picker, and text field on every audio frame.
+@immutable
+final class ComposerStaticUiSlice {
+  final ComposerState state;
+
+  const ComposerStaticUiSlice(this.state);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! ComposerStaticUiSlice) return false;
+    final ComposerState a = state;
+    final ComposerState b = other.state;
+    return identical(a, b) ||
+        (a.text == b.text &&
+            identical(a.attachments, b.attachments) &&
+            identical(a.references, b.references) &&
+            identical(a.quoteLinks, b.quoteLinks) &&
+            identical(a.quoteLinkStatuses, b.quoteLinkStatuses) &&
+            identical(a.lineComments, b.lineComments) &&
+            identical(a.matchedCommands, b.matchedCommands) &&
+            a.estimatedTokens == b.estimatedTokens &&
+            a.thinkingMode == b.thinkingMode &&
+            a.planModeEnabled == b.planModeEnabled &&
+            a.isRecordingVoice == b.isRecordingVoice &&
+            a.isFromSpeechToText == b.isFromSpeechToText &&
+            a.isFromMicrophone == b.isFromMicrophone &&
+            identical(a.historyEntries, b.historyEntries) &&
+            a.historyCursor == b.historyCursor &&
+            a.savedDraft == b.savedDraft &&
+            identical(a.backlogEntries, b.backlogEntries) &&
+            a.selectedModelOverride == b.selectedModelOverride &&
+            a.errorMessage == b.errorMessage &&
+            a.isAddingQueueStep == b.isAddingQueueStep &&
+            a.editingQueueItemId == b.editingQueueItemId &&
+            identical(
+              a.editingQueueAttachmentIds,
+              b.editingQueueAttachmentIds,
+            ) &&
+            a.focusRequestVersion == b.focusRequestVersion &&
+            a.thinkingModeDescriptorsJson == b.thinkingModeDescriptorsJson &&
+            a.compactionModeDescriptorsJson ==
+                b.compactionModeDescriptorsJson &&
+            a.sessionModeDescriptorsJson == b.sessionModeDescriptorsJson &&
+            a.builtinToolDescriptorsJson == b.builtinToolDescriptorsJson &&
+            a.runtimeCatalogRefreshCount == b.runtimeCatalogRefreshCount);
+  }
+
+  @override
+  int get hashCode => Object.hashAll(<Object?>[
+        state.text,
+        identityHashCode(state.attachments),
+        identityHashCode(state.references),
+        identityHashCode(state.quoteLinks),
+        identityHashCode(state.quoteLinkStatuses),
+        identityHashCode(state.lineComments),
+        identityHashCode(state.matchedCommands),
+        state.estimatedTokens,
+        state.thinkingMode,
+        state.planModeEnabled,
+        state.isRecordingVoice,
+        state.isFromSpeechToText,
+        state.isFromMicrophone,
+        identityHashCode(state.historyEntries),
+        state.historyCursor,
+        state.savedDraft,
+        identityHashCode(state.backlogEntries),
+        state.selectedModelOverride,
+        state.errorMessage,
+        state.isAddingQueueStep,
+        state.editingQueueItemId,
+        identityHashCode(state.editingQueueAttachmentIds),
+        state.focusRequestVersion,
+        state.thinkingModeDescriptorsJson,
+        state.compactionModeDescriptorsJson,
+        state.sessionModeDescriptorsJson,
+        state.builtinToolDescriptorsJson,
+        state.runtimeCatalogRefreshCount,
+      ]);
 }

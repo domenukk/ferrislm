@@ -1,7 +1,6 @@
 package com.ferrislm.app.bridge
 
 import android.Manifest
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -22,11 +21,10 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 internal object AndroidVoiceCaptureHelper {
     private const val LOG_TAG = "AndroidVoiceCapture"
@@ -40,23 +38,23 @@ internal object AndroidVoiceCaptureHelper {
     const val PCM_CHUNK_BYTES = (SAMPLE_RATE_HZ * BYTES_PER_SAMPLE * PCM_FRAME_DURATION_MS) / 1000
     const val MAX_RECORDED_DURATION_SECONDS = 300
     const val MAX_RECORDED_PCM_BYTES = SAMPLE_RATE_HZ * BYTES_PER_SAMPLE * MAX_RECORDED_DURATION_SECONDS
-    const val FINAL_RESULTS_WAIT_TIMEOUT_MS = 300L
+    const val FINAL_RESULTS_WAIT_TIMEOUT_MS = 1500L
     const val AUDIO_THREAD_JOIN_TIMEOUT_MS = 400L
     const val PIPE_QUEUE_CAPACITY = 64
     const val PIPE_POLL_TIMEOUT_MS = 25L
     const val PIPE_WRITER_DRAIN_TIMEOUT_MS = 100L
     const val PIPE_WRITER_FORCE_JOIN_TIMEOUT_MS = 100L
+    const val UTTERANCE_RESTART_DELAY_MS = 150L
+    const val MAX_UTTERANCE_RESTARTS = 12
+    const val UI_PCM_BATCH_BYTES = PCM_CHUNK_BYTES * 2
+    const val UI_PCM_MAX_PENDING_BYTES = PCM_CHUNK_BYTES * 10
 
-    private const val WAV_HEADER_BYTES = 44
-    private const val WAV_RIFF_OVERHEAD_BYTES = 36
-    private const val WAV_FMT_SUBCHUNK_SIZE = 16
-    private const val WAV_AUDIO_FORMAT_PCM: Short = 1
-    private const val WAV_BLOCK_ALIGN: Short = (CHANNEL_COUNT * BYTES_PER_SAMPLE).toShort()
     private const val MIN_BUFFER_MULTIPLIER = 2
     private const val CHUNK_BUFFER_MULTIPLIER = 4
 
     const val DEFAULT_RECORDING_FILENAME = "voice_recording.wav"
     const val KEY_TRANSCRIPT = "transcript"
+    const val KEY_DIAGNOSTIC_ERROR = "diagnosticError"
     const val KEY_FILENAME = "filename"
     const val KEY_WAV_BYTES = "wavBytes"
     const val METHOD_ON_PCM_FRAME = "onPcmFrame"
@@ -73,6 +71,8 @@ internal object AndroidVoiceCaptureHelper {
     const val MSG_ERROR_VOICE_SETTINGS_UNAVAILABLE =
         "Unable to open Android voice input settings on this device."
     const val MSG_ERROR_AUDIO = "Microphone audio recording error."
+    const val MSG_ERROR_CLIENT = "Speech recognition client error."
+    const val MSG_ERROR_SERVER = "Speech recognition service error."
     const val MSG_ERROR_INSUFFICIENT_PERMISSIONS =
         "Microphone permission is required for speech recognition."
     const val MSG_ERROR_NO_MATCH =
@@ -93,41 +93,13 @@ internal object AndroidVoiceCaptureHelper {
     private const val PIPE_WRITER_THREAD_NAME = "FerrislmAndroidVoicePipeWriter"
     private const val STOPPER_THREAD_NAME = "FerrislmAndroidVoiceStopper"
 
-    private val RIFF_MAGIC = byteArrayOf(0x52, 0x49, 0x46, 0x46) // "RIFF"
-    private val WAVE_FMT_MAGIC = byteArrayOf(
-        0x57, 0x41, 0x56, 0x45, 0x66, 0x6D, 0x74, 0x20 // "WAVEfmt "
-    )
-    private val DATA_MAGIC = byteArrayOf(0x64, 0x61, 0x74, 0x61) // "data"
-
     /**
      * Wraps raw 16-bit signed little-endian mono PCM bytes in a standard 44-byte RIFF/WAVE header.
      */
     fun encodePcm16MonoWav(
         pcmBytes: ByteArray,
         sampleRateHz: Int = SAMPLE_RATE_HZ
-    ): ByteArray {
-        val alignedDataSize = pcmBytes.size and 1.inv()
-        val byteRate = sampleRateHz * CHANNEL_COUNT * BYTES_PER_SAMPLE
-        val riffChunkSize = WAV_RIFF_OVERHEAD_BYTES + alignedDataSize
-        val out = ByteBuffer.allocate(WAV_HEADER_BYTES + alignedDataSize)
-            .order(ByteOrder.LITTLE_ENDIAN)
-        out.put(RIFF_MAGIC)
-        out.putInt(riffChunkSize)
-        out.put(WAVE_FMT_MAGIC)
-        out.putInt(WAV_FMT_SUBCHUNK_SIZE)
-        out.putShort(WAV_AUDIO_FORMAT_PCM)
-        out.putShort(CHANNEL_COUNT.toShort())
-        out.putInt(sampleRateHz)
-        out.putInt(byteRate)
-        out.putShort(WAV_BLOCK_ALIGN)
-        out.putShort(BITS_PER_SAMPLE.toShort())
-        out.put(DATA_MAGIC)
-        out.putInt(alignedDataSize)
-        if (alignedDataSize > 0) {
-            out.put(pcmBytes, 0, alignedDataSize)
-        }
-        return out.array()
-    }
+    ): ByteArray = AndroidVoiceCaptureSupport.encodePcm16MonoWav(pcmBytes, sampleRateHz)
 
     internal fun createInitializedAudioRecord(ctx: Context): AudioRecord? {
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) !=
@@ -187,29 +159,8 @@ internal object AndroidVoiceCaptureHelper {
      * Opens Android's Voice Input / Offline Speech Recognition settings so users can download
      * missing offline language packs when `ERROR_LANGUAGE_UNAVAILABLE` occurs.
      */
-    fun openOfflineSpeechSettings(ctx: Context): Boolean {
-        val candidateActions = listOf(
-            ACTION_VOICE_INPUT_SETTINGS,
-            Settings.ACTION_INPUT_METHOD_SETTINGS,
-            Settings.ACTION_SETTINGS
-        )
-        for (action in candidateActions) {
-            val settingsIntent = Intent(action).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            try {
-                ctx.startActivity(settingsIntent)
-                Log.i(LOG_TAG, "Opened Android voice/speech settings via action=$action")
-                return true
-            } catch (err: ActivityNotFoundException) {
-                Log.w(LOG_TAG, "Settings action $action unavailable on device: ${err.message}")
-            } catch (err: SecurityException) {
-                Log.w(LOG_TAG, "Settings action $action denied by OS: ${err.message}")
-            }
-        }
-        Log.w(LOG_TAG, "Failed to open Android voice input settings: no settings activity available")
-        return false
-    }
+    fun openOfflineSpeechSettings(ctx: Context): Boolean =
+        AndroidVoiceCaptureSupport.openOfflineSpeechSettings(ctx)
 
     fun handleOpenOfflineSpeechSettings(ctx: Context, result: MethodChannel.Result) {
         if (openOfflineSpeechSettings(ctx)) {
@@ -235,14 +186,25 @@ internal class AndroidVoiceRecorderSession(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pcmLock = Any()
     private val pipeReadLock = Any()
+    private val uiPcmLock = Any()
     private val pcmBuffer = ByteArrayOutputStream()
+    private val uiPcmBuffer = ByteArrayOutputStream()
     private val pipeQueue = ArrayBlockingQueue<ByteArray>(AndroidVoiceCaptureHelper.PIPE_QUEUE_CAPACITY)
     private var capturedPcmBytes = 0
 
     @Volatile
     private var latestTranscript: String = ""
+    @Volatile
+    private var committedTranscript: String = ""
+    @Volatile
+    private var lastEmittedTranscript: String = ""
+    @Volatile
+    private var lastDiagnosticError: String? = null
     private val isRunning = AtomicBoolean(false)
     private val pipeWriterOpen = AtomicBoolean(false)
+    private val pipeGeneration = AtomicInteger(0)
+    private val uiPcmFlushScheduled = AtomicBoolean(false)
+    private val utteranceRestartCount = AtomicInteger(0)
     private val stopRequested = AtomicBoolean(false)
     private val isFinalized = AtomicBoolean(false)
     private val finalResultDelivered = AtomicBoolean(false)
@@ -266,6 +228,8 @@ internal class AndroidVoiceRecorderSession(
     private var usingDirectAudioRecord = false
     private var onFinalResultsOrError: (() -> Unit)? = null
     private var pendingFinalizeRunnable: Runnable? = null
+    @Volatile
+    private var pendingRestartRunnable: Runnable? = null
     private var pendingStopResult: MethodChannel.Result? = null
 
     private fun runOnMainThread(action: () -> Unit) {
@@ -455,42 +419,93 @@ internal class AndroidVoiceRecorderSession(
             )
         }
 
-    private fun retrySpeechRecognizerWithoutOfflinePreference(): Boolean {
-        if (stopRequested.get() || isFinalized.get()) {
-            return false
+    private fun startPipeWriterForGeneration(
+        generation: Int,
+        writeStream: OutputStream,
+        writeEnd: ParcelFileDescriptor?
+    ) {
+        pipeWriterOpen.set(true)
+        val writerWorker = Thread(
+            { runPipeWriterLoop(generation, writeStream, writeEnd) },
+            AndroidVoiceCaptureHelper.pipeWriterThreadName()
+        ).apply { isDaemon = true }
+        pipeWriterThread = writerWorker
+        writerWorker.start()
+    }
+
+    private fun recreatePipeAndStartWriter(): ParcelFileDescriptor? {
+        if (stopRequested.get() || isFinalized.get() || !isRunning.get()) {
+            return null
         }
+        val pipe = try {
+            ParcelFileDescriptor.createPipe()
+        } catch (err: IOException) {
+            Log.w(LOG_TAG, "Failed to recreate STT audio pipe: ${err.message}")
+            return null
+        }
+        val newReadEnd = pipe[0]
+        val newWriteEnd = pipe[1]
+        val newWriteStream = ParcelFileDescriptor.AutoCloseOutputStream(newWriteEnd)
+        val nextGen = pipeGeneration.incrementAndGet()
+        val previousWriter = pipeWriterThread
+        pipeQueue.clear()
+        val previousReadEnd = synchronized(pipeReadLock) {
+            val prev = pipeReadFd
+            pipeReadFd = newReadEnd
+            prev
+        }
+        closeLocalPipeEnds(previousReadEnd, null, null)
+        previousWriter?.interrupt()
+        startPipeWriterForGeneration(nextGen, newWriteStream, newWriteEnd)
+        return newReadEnd
+    }
+
+    private fun startRecognizerAttempt(preferOffline: Boolean): Boolean {
+        if (stopRequested.get() || isFinalized.get()) return false
         val ctx = sessionContext ?: return false
         return try {
+            destroySpeechRecognizerSafely()
             if (usingDirectAudioRecord) {
-                val currentReadEnd = synchronized(pipeReadLock) { pipeReadFd }
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                    currentReadEnd == null ||
-                    !pipeWriterOpen.get()
-                ) {
-                    return false
-                }
-                pipeQueue.clear()
-                destroySpeechRecognizerSafely()
-                val retryRecognizer = createAndAttachRecognizer(ctx)
-                speechRecognizer = retryRecognizer
-                retryRecognizer.startListening(
-                    buildPipedSttIntent(readEnd = currentReadEnd, preferOffline = false)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+                val freshReadEnd = recreatePipeAndStartWriter() ?: return false
+                val recognizer = createAndAttachRecognizer(ctx)
+                speechRecognizer = recognizer
+                recognizer.startListening(
+                    buildPipedSttIntent(readEnd = freshReadEnd, preferOffline = preferOffline)
                 )
             } else {
-                destroySpeechRecognizerSafely()
-                val retryRecognizer = createAndAttachRecognizer(ctx)
-                speechRecognizer = retryRecognizer
-                retryRecognizer.startListening(buildBaseSttIntent(preferOffline = false))
+                val recognizer = createAndAttachRecognizer(ctx)
+                speechRecognizer = recognizer
+                recognizer.startListening(buildBaseSttIntent(preferOffline = preferOffline))
             }
             true
         } catch (err: Exception) {
-            Log.w(
-                LOG_TAG,
-                "SpeechRecognizer fallback retry (EXTRA_PREFER_OFFLINE=false) failed to start: ${err.message}"
-            )
+            Log.w(LOG_TAG, "SpeechRecognizer restart (preferOffline=$preferOffline) failed: ${err.message}")
             destroySpeechRecognizerSafely()
             false
         }
+    }
+
+    private fun retrySpeechRecognizerWithoutOfflinePreference(): Boolean =
+        startRecognizerAttempt(preferOffline = false)
+
+    private fun scheduleUtteranceRestart() {
+        cancelPendingRestart()
+        val runnable = Runnable {
+            pendingRestartRunnable = null
+            if (stopRequested.get() || isFinalized.get() || !isRunning.get()) return@Runnable
+            val preferOffline = !hasRetriedWithoutOfflinePref.get()
+            if (!startRecognizerAttempt(preferOffline = preferOffline)) {
+                finalResultDelivered.set(true)
+            }
+        }
+        pendingRestartRunnable = runnable
+        mainHandler.postDelayed(runnable, AndroidVoiceCaptureHelper.UTTERANCE_RESTART_DELAY_MS)
+    }
+
+    private fun cancelPendingRestart() {
+        pendingRestartRunnable?.let { mainHandler.removeCallbacks(it) }
+        pendingRestartRunnable = null
     }
 
     private fun beginAudioRecordLoop(
@@ -528,15 +543,7 @@ internal class AndroidVoiceRecorderSession(
         isRunning.set(true)
 
         if (writeStream != null) {
-            pipeWriterOpen.set(true)
-            val writerWorker = Thread(
-                { runPipeWriterLoop(writeStream, writeEnd) },
-                AndroidVoiceCaptureHelper.pipeWriterThreadName()
-            ).apply {
-                isDaemon = true
-            }
-            pipeWriterThread = writerWorker
-            writerWorker.start()
+            startPipeWriterForGeneration(pipeGeneration.incrementAndGet(), writeStream, writeEnd)
         }
 
         val worker = Thread(
@@ -571,14 +578,7 @@ internal class AndroidVoiceRecorderSession(
                 appendPcmBytes(chunk)
                 enqueueChunkForPipeWriter(chunk)
                 if (isRunning.get() && !stopRequested.get()) {
-                    mainHandler.post {
-                        if (isRunning.get() && !isFinalized.get()) {
-                            channelVoiceDictation?.invokeMethod(
-                                AndroidVoiceCaptureHelper.METHOD_ON_PCM_FRAME,
-                                chunk
-                            )
-                        }
-                    }
+                    enqueueUiPcmFrame(chunk)
                 }
             }
         } finally {
@@ -611,9 +611,44 @@ internal class AndroidVoiceRecorderSession(
         }
     }
 
-    private fun runPipeWriterLoop(writeStream: OutputStream, writeEnd: ParcelFileDescriptor?) {
+    private fun enqueueUiPcmFrame(chunk: ByteArray) {
+        val shouldSchedule = synchronized(uiPcmLock) {
+            val pending = uiPcmBuffer.size()
+            if (pending + chunk.size > AndroidVoiceCaptureHelper.UI_PCM_MAX_PENDING_BYTES) {
+                uiPcmBuffer.reset()
+            }
+            uiPcmBuffer.write(chunk)
+            uiPcmBuffer.size() >= AndroidVoiceCaptureHelper.UI_PCM_BATCH_BYTES
+        }
+        if (shouldSchedule && uiPcmFlushScheduled.compareAndSet(false, true)) {
+            mainHandler.post {
+                uiPcmFlushScheduled.set(false)
+                if (!isRunning.get() || stopRequested.get() || isFinalized.get()) {
+                    synchronized(uiPcmLock) { uiPcmBuffer.reset() }
+                    return@post
+                }
+                val batch = synchronized(uiPcmLock) {
+                    val bytes = uiPcmBuffer.toByteArray()
+                    uiPcmBuffer.reset()
+                    bytes
+                }
+                if (batch.isNotEmpty()) {
+                    channelVoiceDictation?.invokeMethod(
+                        AndroidVoiceCaptureHelper.METHOD_ON_PCM_FRAME,
+                        batch
+                    )
+                }
+            }
+        }
+    }
+
+    private fun runPipeWriterLoop(
+        generation: Int,
+        writeStream: OutputStream,
+        writeEnd: ParcelFileDescriptor?
+    ) {
         try {
-            while (true) {
+            while (pipeGeneration.get() == generation) {
                 val chunk = try {
                     pipeQueue.poll(
                         AndroidVoiceCaptureHelper.PIPE_POLL_TIMEOUT_MS,
@@ -621,6 +656,9 @@ internal class AndroidVoiceRecorderSession(
                     )
                 } catch (err: InterruptedException) {
                     Log.d(LOG_TAG, "Pipe writer interrupted: ${err.message}")
+                    break
+                }
+                if (pipeGeneration.get() != generation) {
                     break
                 }
                 if (chunk == null) {
@@ -633,13 +671,14 @@ internal class AndroidVoiceRecorderSession(
                     writeStream.write(chunk)
                 } catch (err: IOException) {
                     Log.d(LOG_TAG, "SpeechRecognizer pipe closed early; stopping pipe writer: ${err.message}")
-                    pipeWriterOpen.set(false)
                     break
                 }
             }
         } finally {
-            pipeWriterOpen.set(false)
-            pipeQueue.clear()
+            if (pipeGeneration.get() == generation) {
+                pipeWriterOpen.set(false)
+                pipeQueue.clear()
+            }
             closeLocalPipeEnds(null, writeEnd, writeStream)
         }
     }
@@ -691,12 +730,31 @@ internal class AndroidVoiceRecorderSession(
 
             override fun onError(error: Int) {
                 if (isFinalized.get() || speechRecognizer !== recognizer) return
+                val message = mapSpeechRecognizerError(error)
                 if (error == SpeechRecognizer.ERROR_CLIENT) {
+                    if (lastDiagnosticError == null) {
+                        lastDiagnosticError = message
+                    }
+                    destroySpeechRecognizerSafely()
                     finalResultDelivered.set(true)
-                    onFinalResultsOrError?.invoke()
+                    if (stopRequested.get()) {
+                        runOnMainThread { onFinalResultsOrError?.invoke() }
+                    } else if (usingDirectAudioRecord) {
+                        signalPipeWriterShutdown(forceCloseReadEnd = true)
+                    } else {
+                        stopRequested.set(true)
+                        isRunning.set(false)
+                        runOnMainThread {
+                            if (!isFinalized.get()) {
+                                channelVoiceDictation?.invokeMethod(
+                                    AndroidVoiceCaptureHelper.METHOD_ON_ERROR,
+                                    message
+                                )
+                            }
+                        }
+                    }
                     return
                 }
-                val message = mapSpeechRecognizerError(error)
                 if (isOfflineLanguagePackError(error) &&
                     !stopRequested.get() &&
                     !isFinalized.get() &&
@@ -714,6 +772,7 @@ internal class AndroidVoiceRecorderSession(
                 }
                 val effectiveMessage = formatEffectiveErrorMessage(error, message)
                 Log.w(LOG_TAG, "Android SpeechRecognizer error ($error): $effectiveMessage")
+                lastDiagnosticError = effectiveMessage
                 finalResultDelivered.set(true)
                 if (stopRequested.get()) {
                     onFinalResultsOrError?.invoke()
@@ -724,7 +783,8 @@ internal class AndroidVoiceRecorderSession(
                 val isExhaustedOfflinePackError =
                     isOfflineLanguagePackError(error) || initialOfflinePackErrorCode != null
                 if (usingDirectAudioRecord && !isFatalMicError && !isExhaustedOfflinePackError) {
-                    // Keep AudioRecord WAV capture alive for native-audio models even if OS STT fails.
+                    // Keep AudioRecord WAV capture alive for native-audio models; surface diagnosticError on stop.
+                    destroySpeechRecognizerSafely()
                     signalPipeWriterShutdown(forceCloseReadEnd = true)
                     return
                 }
@@ -749,19 +809,22 @@ internal class AndroidVoiceRecorderSession(
                 if (isFinalized.get() || speechRecognizer !== recognizer) return
                 val best = extractBestRecognitionText(results)
                 if (best.isNotEmpty()) {
-                    latestTranscript = best
-                    runOnMainThread {
-                        if (!isFinalized.get()) {
-                            channelVoiceDictation?.invokeMethod(
-                                AndroidVoiceCaptureHelper.METHOD_ON_TRANSCRIPT_DELTA,
-                                best
-                            )
-                        }
-                    }
+                    val combined = composeSessionTranscript(committedTranscript, best)
+                    committedTranscript = combined
+                    emitTranscriptIfChanged(combined)
                 }
-                finalResultDelivered.set(true)
-                runOnMainThread {
-                    onFinalResultsOrError?.invoke()
+                if (stopRequested.get() || isFinalized.get()) {
+                    finalResultDelivered.set(true)
+                    runOnMainThread { onFinalResultsOrError?.invoke() }
+                    return
+                }
+                destroySpeechRecognizerSafely()
+                if (best.isNotEmpty() &&
+                    utteranceRestartCount.getAndIncrement() < AndroidVoiceCaptureHelper.MAX_UTTERANCE_RESTARTS
+                ) {
+                    runOnMainThread { scheduleUtteranceRestart() }
+                } else {
+                    finalResultDelivered.set(true)
                 }
             }
 
@@ -769,21 +832,27 @@ internal class AndroidVoiceRecorderSession(
                 if (isFinalized.get() || speechRecognizer !== recognizer) return
                 val best = extractBestRecognitionText(partialResults)
                 if (best.isNotEmpty()) {
-                    latestTranscript = best
-                    runOnMainThread {
-                        if (!isFinalized.get()) {
-                            channelVoiceDictation?.invokeMethod(
-                                AndroidVoiceCaptureHelper.METHOD_ON_TRANSCRIPT_DELTA,
-                                best
-                            )
-                        }
-                    }
+                    emitTranscriptIfChanged(composeSessionTranscript(committedTranscript, best))
                 }
             }
 
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
         return recognizer
+    }
+
+    private fun emitTranscriptIfChanged(fullTranscript: String) {
+        if (fullTranscript.isEmpty() || fullTranscript == lastEmittedTranscript) return
+        lastEmittedTranscript = fullTranscript
+        latestTranscript = fullTranscript
+        runOnMainThread {
+            if (!isFinalized.get()) {
+                channelVoiceDictation?.invokeMethod(
+                    AndroidVoiceCaptureHelper.METHOD_ON_TRANSCRIPT_DELTA,
+                    fullTranscript
+                )
+            }
+        }
     }
 
     fun stopAndFinalize(result: MethodChannel.Result) {
@@ -801,6 +870,8 @@ internal class AndroidVoiceRecorderSession(
         }
         pendingStopResult = result
         isRunning.set(false)
+        cancelPendingRestart()
+        synchronized(uiPcmLock) { uiPcmBuffer.reset() }
         stopAudioRecordSafely()
 
         val worker = captureThread
@@ -882,6 +953,7 @@ internal class AndroidVoiceRecorderSession(
 
     private fun finalizeResponseOnMainThread(result: MethodChannel.Result) {
         if (!isFinalized.compareAndSet(false, true)) return
+        cancelPendingRestart()
         pendingFinalizeRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingFinalizeRunnable = null
         pendingStopResult = null
@@ -895,6 +967,10 @@ internal class AndroidVoiceRecorderSession(
             AndroidVoiceCaptureHelper.KEY_FILENAME to
                 AndroidVoiceCaptureHelper.DEFAULT_RECORDING_FILENAME
         )
+        val diagnostic = lastDiagnosticError
+        if (latestTranscript.isEmpty() && !diagnostic.isNullOrBlank()) {
+            payload[AndroidVoiceCaptureHelper.KEY_DIAGNOSTIC_ERROR] = diagnostic
+        }
         if (pcmBytes.isNotEmpty()) {
             payload[AndroidVoiceCaptureHelper.KEY_WAV_BYTES] =
                 AndroidVoiceCaptureHelper.encodePcm16MonoWav(
@@ -913,6 +989,8 @@ internal class AndroidVoiceRecorderSession(
     fun abortAndRelease(deliverPendingResult: Boolean = true) {
         stopRequested.set(true)
         isRunning.set(false)
+        cancelPendingRestart()
+        synchronized(uiPcmLock) { uiPcmBuffer.reset() }
         stopAudioRecordSafely()
         signalPipeWriterShutdown(forceCloseReadEnd = true)
         captureThread = null
@@ -935,6 +1013,7 @@ internal class AndroidVoiceRecorderSession(
     }
 
     private fun signalPipeWriterShutdown(forceCloseReadEnd: Boolean) {
+        pipeGeneration.incrementAndGet()
         pipeWriterOpen.set(false)
         pipeQueue.clear()
         if (forceCloseReadEnd) {
@@ -1040,26 +1119,10 @@ internal class AndroidVoiceRecorderSession(
                 ?.trim()
                 ?: ""
 
+        internal fun composeSessionTranscript(committed: String, current: String): String =
+            AndroidVoiceCaptureSupport.composeSessionTranscript(committed, current)
+
         internal fun mapSpeechRecognizerError(error: Int): String =
-            when (error) {
-                SpeechRecognizer.ERROR_AUDIO ->
-                    AndroidVoiceCaptureHelper.MSG_ERROR_AUDIO
-                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                    AndroidVoiceCaptureHelper.MSG_ERROR_INSUFFICIENT_PERMISSIONS
-                SpeechRecognizer.ERROR_NO_MATCH ->
-                    AndroidVoiceCaptureHelper.MSG_ERROR_NO_MATCH
-                SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
-                    AndroidVoiceCaptureHelper.MSG_ERROR_SPEECH_TIMEOUT
-                SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
-                    AndroidVoiceCaptureHelper.MSG_ERROR_RECOGNIZER_BUSY
-                SpeechRecognizer.ERROR_NETWORK,
-                SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                    AndroidVoiceCaptureHelper.MSG_ERROR_NETWORK
-                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ->
-                    AndroidVoiceCaptureHelper.MSG_ERROR_LANGUAGE_NOT_SUPPORTED
-                SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
-                    AndroidVoiceCaptureHelper.MSG_ERROR_LANGUAGE_UNAVAILABLE
-                else -> "Speech recognition failed (Android error code $error)."
-            }
+            AndroidVoiceCaptureSupport.mapSpeechRecognizerError(error)
     }
 }

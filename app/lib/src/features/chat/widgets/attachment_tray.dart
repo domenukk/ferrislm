@@ -26,6 +26,7 @@ class AttachmentTray extends StatefulWidget {
   final bool isRecordingVoice;
   final Duration voiceRecordingElapsed;
   final List<double> voiceWaveformBars;
+  final Widget? voiceRecordingPill;
   final bool isDragHovering;
   final bool initiallyExpanded;
   final bool initiallyMinimized;
@@ -43,6 +44,7 @@ class AttachmentTray extends StatefulWidget {
     this.isRecordingVoice = false,
     this.voiceRecordingElapsed = Duration.zero,
     this.voiceWaveformBars = const <double>[0.3, 0.7, 1.0, 0.6, 0.85, 0.4],
+    this.voiceRecordingPill,
     this.isDragHovering = false,
     this.initiallyExpanded = false,
     this.initiallyMinimized = false,
@@ -222,12 +224,13 @@ class _AttachmentTrayState extends State<AttachmentTray> {
           if (widget.isRecordingVoice)
             Padding(
               padding: EdgeInsets.only(bottom: totalCount > 0 ? 4 : 0),
-              child: VoiceRecordingPill(
-                elapsed: widget.voiceRecordingElapsed,
-                waveformBars: widget.voiceWaveformBars,
-                onStopAndAttachWav: widget.onStopVoiceRecording,
-                onCancel: widget.onCancelVoiceRecording,
-              ),
+              child: widget.voiceRecordingPill ??
+                  VoiceRecordingPill(
+                    elapsed: widget.voiceRecordingElapsed,
+                    waveformBars: widget.voiceWaveformBars,
+                    onStopAndAttachWav: widget.onStopVoiceRecording,
+                    onCancel: widget.onCancelVoiceRecording,
+                  ),
             ),
           if (totalCount > 0) ...<Widget>[
             if (!_isExpanded)
