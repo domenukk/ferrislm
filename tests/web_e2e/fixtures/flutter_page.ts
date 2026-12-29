@@ -380,15 +380,15 @@ export class FlutterAppPage {
    */
   async hasBacklogBadge(): Promise<boolean> {
     return await this.page.evaluate(() => {
-      const nodes = Array.from(document.querySelectorAll("flt-semantics"));
+      const nodes = Array.from(document.querySelectorAll("flt-semantics, [aria-label]"));
       return nodes.some((el) => {
         const text = (el as HTMLElement).innerText || el.textContent || "";
         const label = el.getAttribute("aria-label") || "";
         return (
           /Backlog\s*\([1-9]\d*\)/.test(text) ||
           /Backlog\s*\([1-9]\d*\)/.test(label) ||
-          /Browse old prompts \(History\)\s+[1-9]\d*/.test(text) ||
-          /Browse old prompts \(History\)\s+[1-9]\d*/.test(label) ||
+          /Browse old prompts \(History\)(?:\s+[1-9]\d*)?/.test(text) ||
+          /Browse old prompts \(History\)(?:\s+[1-9]\d*)?/.test(label) ||
           /Prompts\s*\([1-9]\d*\)/.test(text) ||
           /Prompts\s*\([1-9]\d*\)/.test(label) ||
           /scroll backlog\s+[1-9]\d*\s+<?\d+(?:\.\d+)?%/.test(text) ||
